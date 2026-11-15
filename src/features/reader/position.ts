@@ -68,7 +68,8 @@ export function pageOfAnchor(content: HTMLElement, anchor: Anchor, step: number)
   return pageOfRect(content, rects[i], step)
 }
 
-export function pageOfElement(content: HTMLElement, el: Element, step: number): number {
+/** The page holding an element, or a text range (a sentence being read aloud). */
+export function pageOfElement(content: HTMLElement, el: Element | Range, step: number): number {
   return pageOfRect(content, el.getBoundingClientRect(), step)
 }
 

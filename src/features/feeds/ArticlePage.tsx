@@ -1,11 +1,15 @@
-import { ArrowLeft, ExternalLink } from 'lucide-react'
-import { useEffect, useMemo, type CSSProperties } from 'react'
+import { ArrowLeft, ExternalLink, Headphones } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useParams } from 'react-router'
 import { prepareArticle } from '../../feeds/article.ts'
 import { markRead } from '../../feeds/engine.ts'
 import { useArticle } from '../../feeds/hooks.ts'
 import { NotFound, Spinner } from '../../ui/AppShell.tsx'
+import { offsetsToRange } from '../quotes/quotes.ts'
 import { FONTS, useSettings } from '../reader/settings.ts'
+import type { Segment } from '../tts/segments.ts'
+import { SpeechPlayer } from '../tts/SpeechPlayer.tsx'
+import { useSpeech } from '../tts/useSpeech.ts'
 
 /** One article, read in-app with the reader's typography. */
 export function ArticlePage() {
@@ -25,6 +29,37 @@ export function ArticlePage() {
     () => (contentHtml ? prepareArticle(contentHtml, url) : ''),
     [contentHtml, url],
   )
+
+  // Read aloud: follow the sentence by scrolling when it leaves the screen.
+  const contentRef = useRef<HTMLDivElement>(null)
+  const [speaking, setSpeaking] = useState(false)
+  const follow = (seg: Segment) => {
+    const content = contentRef.current
+    if (!content) return
+    const range = offsetsToRange(content, {
+      start: { block: seg.block, offset: seg.start },
+      end: { block: seg.block, offset: seg.end },
+    })
+    const rect = range?.getBoundingClientRect()
+    if (!rect) return
+    if (rect.top < 64 || rect.bottom > window.innerHeight - 96)
+      window.scrollBy({ top: rect.top - window.innerHeight / 3, behavior: 'smooth' })
+  }
+  const speech = useSpeech(contentRef, html, {
+    title: article?.title ?? 'Article',
+    artist: source?.title,
+    onSegment: follow,
+    onEnd: () => setSpeaking(false),
+  })
+  const toggleSpeech = () => {
+    if (speaking) {
+      speech.close()
+      setSpeaking(false)
+      return
+    }
+    setSpeaking(true)
+    speech.play(firstVisibleBlock(contentRef.current))
+  }
 
   if (data === undefined) return <Spinner />
   if (!article) return <NotFound />
@@ -61,6 +96,17 @@ export function ArticlePage() {
               {published.toLocaleDateString(undefined, { dateStyle: 'long' })}
             </time>
           </p>
+          {html && (
+            <button
+              type="button"
+              onClick={toggleSpeech}
+              aria-pressed={speaking}
+              className={`mt-4 inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-sm hover:bg-surface-2 ${speaking ? 'text-accent' : ''}`}
+            >
+              <Headphones className="size-4" aria-hidden />
+              {speaking ? 'Stop listening' : 'Listen'}
+            </button>
+          )}
         </header>
 
         {!article.fullText && (
@@ -72,6 +118,7 @@ export function ArticlePage() {
 
         {html ? (
           <div
+            ref={contentRef}
             className="reader-content article-content"
             dangerouslySetInnerHTML={{ __html: html }}
           />
@@ -94,6 +141,15 @@ export function ArticlePage() {
           )}
         </footer>
       </article>
+
+      {speaking && <SpeechPlayer speech={speech} onClose={toggleSpeech} style={{ bottom: 16 }} />}
     </div>
   )
+}
+
+/** The first block at least partly on screen, so listening starts where you're reading. */
+function firstVisibleBlock(content: HTMLElement | null): number {
+  if (!content) return 0
+  const i = [...content.children].findIndex((el) => el.getBoundingClientRect().bottom > 64)
+  return Math.max(0, i)
 }

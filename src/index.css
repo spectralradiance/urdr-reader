@@ -279,3 +279,8 @@ body {
 .article-content hr {
   margin: 2.5em 0;
 }
+
+/* The sentence being read aloud. */
+::highlight(urdr-speech) {
+  background-color: color-mix(in srgb, var(--accent) 28%, transparent);
+}

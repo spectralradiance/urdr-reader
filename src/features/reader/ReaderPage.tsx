@@ -1,4 +1,13 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, List, Type, Undo2, X } from 'lucide-react'
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Headphones,
+  List,
+  Type,
+  Undo2,
+  X,
+} from 'lucide-react'
 import {
   useCallback,
   useEffect,
@@ -16,6 +25,10 @@ import type { BookManifest } from '../../books/types.ts'
 import { db, type ReadingPosition } from '../../db/db.ts'
 import { displayHeading, readingTime, shortTitle } from '../../lib/format.ts'
 import { ErrorNote, Spinner } from '../../ui/AppShell.tsx'
+import { offsetsToRange } from '../quotes/quotes.ts'
+import type { Segment } from '../tts/segments.ts'
+import { SpeechPlayer } from '../tts/SpeechPlayer.tsx'
+import { useSpeech } from '../tts/useSpeech.ts'
 import { prepareChapter } from './content.ts'
 import {
   countPages,
@@ -406,6 +419,59 @@ function Reader({
     else setChrome((c) => !c)
   }
 
+  // ---- Read aloud --------------------------------------------------------------------------
+
+  const [speaking, setSpeaking] = useState(false)
+
+  /** Keep the sentence being spoken on screen. */
+  const follow = (seg: Segment) => {
+    const content = contentRef.current
+    if (!content) return
+    const range = offsetsToRange(content, {
+      start: { block: seg.block, offset: seg.start },
+      end: { block: seg.block, offset: seg.end },
+    })
+    if (!range) return
+    if (paged) {
+      const p = pageOfElement(content, range, layout.step)
+      if (p !== page) {
+        setPage(p)
+        capture(p, pages)
+      }
+      return
+    }
+    const r = range.getBoundingClientRect()
+    if (r.top < HEADER + 8 || r.bottom > window.innerHeight - FOOTER - 96)
+      window.scrollTo({
+        top: Math.max(0, window.scrollY + r.top - window.innerHeight / 3),
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          ? 'instant'
+          : 'smooth',
+      })
+  }
+
+  const speech = useSpeech(contentRef, html, {
+    lang: book.language,
+    title: displayHeading(chapter.title),
+    artist: shortTitle(book.title),
+    onSegment: follow,
+    onEnd: () => {
+      if (index + 1 >= book.chapters.length) return
+      speech.continueOnLoad(0)
+      goChapter(index + 1)
+    },
+  })
+
+  const toggleSpeech = () => {
+    if (speaking) {
+      speech.close()
+      setSpeaking(false)
+    } else {
+      setSpeaking(true)
+      speech.play(anchorRef.current.block)
+    }
+  }
+
   // ---- Render ------------------------------------------------------------------------------
 
   const readerVars = {
@@ -440,6 +506,16 @@ function Reader({
           <p className="truncate text-xs text-muted">{shortTitle(book.title)}</p>
           <p className="truncate text-sm font-medium">{displayHeading(chapter.title)}</p>
         </div>
+        <button
+          type="button"
+          onClick={toggleSpeech}
+          className={`grid size-10 place-items-center rounded-full hover:bg-surface-2 ${speaking ? 'text-accent' : ''}`}
+          aria-label={speaking ? 'Stop reading aloud' : 'Read aloud'}
+          aria-pressed={speaking}
+          title="Read aloud"
+        >
+          <Headphones className="size-5" aria-hidden />
+        </button>
         <button
           type="button"
           onClick={() => setPanel(panel === 'toc' ? null : 'toc')}
@@ -578,7 +654,11 @@ function Reader({
         </div>
       </footer>
 
-      {back && (
+      {speaking && (
+        <SpeechPlayer speech={speech} onClose={toggleSpeech} style={{ bottom: FOOTER + 12 }} />
+      )}
+
+      {back && !speaking && (
         // Two sibling buttons: a control nested inside a <button> can't be reached by keyboard.
         <div className="fixed bottom-20 left-1/2 z-30 flex -translate-x-1/2 items-center rounded-full border border-border bg-surface text-sm shadow-lg">
           <button

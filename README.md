@@ -4,9 +4,9 @@ One calm place to read anything long, shown in-app. Today it reads public-domain
 Project Gutenberg, starting with mythology and epics, with scroll and paged reading, a real
 table of contents, and a feed reader: follow any RSS or Atom feed (Substack, blogs, news
 sites), group them with tags, filter out what you don't want, import and export OPML,
-and read the articles in-app, in full when the feed carries them. Next come full-text
-extraction for excerpt-only feeds, EPUB import, Wikipedia, offline reading and
-text-to-speech. It has no social features and keeps your data on your device.
+and read the articles in-app, in full when the feed carries them. Any chapter or article
+can be read aloud, sentence by sentence, with the sentence highlighted. Next come your own
+EPUB library, full-text extraction for excerpt-only feeds, Wikipedia and offline reading. It has no social features and keeps your data on your device.
 
 Urdr is one of three Norn apps: **Verdandi Writer** is for writing and **Skuldr Social** for
 publishing and people. See [docs/PLAN.md](docs/PLAN.md) for the plan.

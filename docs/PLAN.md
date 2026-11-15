@@ -292,6 +292,13 @@ Text-to-speech for any chapter or article, following along with a highlight and 
 the reading position. The Web Speech API on web and desktop; a native TTS plugin on mobile
 so audio keeps playing with the screen off.
 
+Built (web): `src/features/tts/`. Each top-level block is split into sentence-sized pieces
+(Intl.Segmenter; short sentences joined, long ones split under 280 characters) with the same
+block/offset anchors as positions and quotes. One utterance per piece, so pause means
+stop-and-remember, which works on every engine. The sentence is painted with the CSS Custom
+Highlight API, the page follows it, the reader continues into the next chapter, and speed
+and voice are saved in reader settings. Media Session handles lock-screen and headset keys.
+
 ### Quick lookup
 
 Select or long-press a word for a short definition popover. It's a definition only; a
@@ -345,11 +352,11 @@ Your note, if any.
 | Done | Read feed articles in-app | Full text from the feed; excerpt-only feeds say so |
 | Done | Tags, filter rules, OPML import/export | Manage page at `/feeds/manage` |
 | Done | Follow a Substack profile's Reads | Public profile, no sign-in; undocumented endpoint, may change |
+| Done | Text-to-speech for chapters and articles | Web Speech API; native plugin on mobile later |
 | Next | Grid and magazine layouts | |
 | Next | Readability fallback for excerpt-only feeds | Needs a page relay on the web build |
 | v1 | EPUB import | Existing parser |
 | v1 | Offline reading | Service worker + IndexedDB; native storage on mobile |
-| v1 | Text-to-speech | |
 | v1 | Reading stats | |
 | v1 | Highlights export to Verdandi | Format above |
 | v1 | Wikipedia articles | Wikimedia REST API |

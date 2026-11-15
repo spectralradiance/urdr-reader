@@ -14,6 +14,10 @@ export type ReaderSettings = {
   width: number
   justify: boolean
   spread: boolean
+  /** Text-to-speech speed, 0.5 to 2. */
+  ttsRate: number
+  /** voiceURI of the chosen voice; unset means the best match for the text's language. */
+  ttsVoice?: string
 }
 
 export const DEFAULT_SETTINGS: ReaderSettings = {
@@ -25,6 +29,7 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   width: 38,
   justify: false,
   spread: true,
+  ttsRate: 1,
 }
 
 export const FONTS: Record<ReaderSettings['font'], { label: string; stack: string }> = {

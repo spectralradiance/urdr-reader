@@ -2,6 +2,8 @@
 // feeds are fetched from here. Only the network hop differs by platform (fetchFeedXml).
 
 import { db, type Article, type Source } from '../db/db.ts'
+import { normalizeTags } from './filters.ts'
+import { buildOpml, type OpmlEntry } from './opml.ts'
 import { parseFeed, type ParsedFeed } from './parse.ts'
 import { hashId, httpUrl } from './text.ts'
 
@@ -85,9 +87,10 @@ export async function addSource(input: string): Promise<Source> {
 }
 
 export async function removeSource(id: string): Promise<void> {
-  await db.transaction('rw', db.sources, db.articles, async () => {
+  await db.transaction('rw', db.sources, db.articles, db.filters, async () => {
     await db.articles.where('sourceId').equals(id).delete()
     await db.sources.delete(id)
+    await db.filters.filter((f) => f.scope.kind === 'source' && f.scope.sourceId === id).delete()
   })
 }
 
@@ -201,4 +204,50 @@ async function storeArticles(sourceId: string, feed: ParsedFeed): Promise<void> 
 
 export async function markRead(id: string, read = true): Promise<void> {
   await db.articles.update(id, { readAt: read ? Date.now() : undefined })
+}
+
+/** Replace a source's tags. */
+export async function setSourceTags(id: string, tags: string[]): Promise<void> {
+  await db.sources.update(id, { tags: normalizeTags(tags) })
+}
+
+/**
+ * Add OPML entries as sources without fetching them; the next refresh does. Sources that
+ * already exist keep their title and gain the entry's tags. Returns how many were new.
+ */
+export async function importOpml(entries: OpmlEntry[]): Promise<number> {
+  let added = 0
+  await db.transaction('rw', db.sources, async () => {
+    for (const [i, e] of entries.entries()) {
+      const existing = await db.sources.where('feedUrl').equals(e.xmlUrl).first()
+      if (existing) {
+        await db.sources.update(existing.id, { tags: normalizeTags([...existing.tags, ...e.tags]) })
+        continue
+      }
+      await db.sources.add({
+        id: hashId(e.xmlUrl),
+        feedUrl: e.xmlUrl,
+        siteUrl: e.htmlUrl ?? undefined,
+        title: e.title ?? new URL(e.xmlUrl).hostname,
+        tags: normalizeTags(e.tags),
+        // Keeps the file's order in lists sorted by addedAt.
+        addedAt: Date.now() + i,
+      })
+      added++
+    }
+  })
+  return added
+}
+
+export async function exportOpml(): Promise<string> {
+  const sources = await db.sources.orderBy('addedAt').toArray()
+  return buildOpml(
+    'Urdr feeds',
+    sources.map((s) => ({
+      title: s.title,
+      xmlUrl: s.feedUrl,
+      htmlUrl: s.siteUrl ?? null,
+      tags: s.tags,
+    })),
+  )
 }

@@ -70,6 +70,23 @@ export type Article = {
   readAt?: number
 }
 
+export type FilterField = 'any' | 'title' | 'text' | 'author' | 'category'
+
+/**
+ * A rule that hides articles: those that don't contain `value` (op "contains") or that do
+ * (op "not_contains"). Scoped to every source, one tag's sources, or one source.
+ */
+export type ContentFilter = {
+  id: string
+  field: FilterField
+  op: 'contains' | 'not_contains'
+  value: string
+  caseSensitive: boolean
+  scope: { kind: 'all' } | { kind: 'tag'; tag: string } | { kind: 'source'; sourceId: string }
+  enabled: boolean
+  createdAt: number
+}
+
 export type SettingsRow = { key: string; value: unknown }
 
 /** A passage saved from the reader. Offsets are character offsets into top-level blocks. */
@@ -93,6 +110,7 @@ export const db = new Dexie('urdr') as Dexie & {
   shelf: EntityTable<ShelfBook, 'bookId'>
   sources: EntityTable<Source, 'id'>
   articles: EntityTable<Article, 'id'>
+  filters: EntityTable<ContentFilter, 'id'>
   settings: EntityTable<SettingsRow, 'key'>
   quotes: EntityTable<Quote, 'id'>
 }
@@ -138,6 +156,12 @@ db.version(4)
       })
     await tx.table('sources').bulkPut(sources)
   })
+
+// Tags get an index so a tag view is one query; filter rules get a table.
+db.version(5).stores({
+  sources: 'id, &feedUrl, addedAt, *tags',
+  filters: 'id, createdAt',
+})
 
 /** The database's name before the app was renamed from Echtra to Urdr. */
 export const LEGACY_DB_NAME = 'echtra'

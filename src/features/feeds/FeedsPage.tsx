@@ -1,34 +1,45 @@
-import { Plus, RefreshCw, Rss, X } from 'lucide-react'
+import { Hash, Plus, RefreshCw, Rss, Settings2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { Article, Source } from '../../db/db.ts'
-import { addSource, removeSource } from '../../feeds/engine.ts'
-import { useArticles, useAutoRefresh, useSources, useUnreadCounts } from '../../feeds/hooks.ts'
+import { addSource } from '../../feeds/engine.ts'
+import {
+  useArticles,
+  useAutoRefresh,
+  useSources,
+  useTags,
+  useUnreadCounts,
+} from '../../feeds/hooks.ts'
 import { timeAgo } from '../../lib/format.ts'
 import { Spinner } from '../../ui/AppShell.tsx'
 
 export function FeedsPage() {
   const [params, setParams] = useSearchParams()
   const sourceId = params.get('source') ?? undefined
+  const tag = sourceId ? undefined : (params.get('tag') ?? undefined)
   const sources = useSources()
-  const articles = useArticles(sourceId)
+  const result = useArticles({ sourceId, tag })
   const { refreshing, refreshNow } = useAutoRefresh()
 
   const byId = new Map(sources?.map((s) => [s.id, s]))
   const current = sourceId ? byId.get(sourceId) : undefined
-  const failing = (sources ?? []).filter((s) => s.lastError && (!sourceId || s.id === sourceId))
+  const failing = (sources ?? []).filter(
+    (s) => s.lastError && (sourceId ? s.id === sourceId : tag ? s.tags.includes(tag) : true),
+  )
+  const title = current?.title ?? (tag ? `#${tag}` : 'Feeds')
+  const subtitle = current
+    ? (current.description ?? 'Newest first.')
+    : tag
+      ? 'Newest first, from the feeds with this tag.'
+      : 'Newest first, from everything you follow. No algorithm.'
 
   return (
     <div className="mx-auto grid max-w-6xl gap-8 px-4 py-8 lg:grid-cols-[1fr_300px]">
       <section className="min-w-0">
         <div className="mb-5 flex items-center justify-between gap-4">
           <div className="min-w-0">
-            <h1 className="truncate font-serif text-3xl">{current?.title ?? 'Feeds'}</h1>
-            <p className="mt-1 text-sm text-muted">
-              {current
-                ? (current.description ?? 'Newest first.')
-                : 'Newest first, from everything you follow. No algorithm.'}
-            </p>
+            <h1 className="truncate font-serif text-3xl">{title}</h1>
+            <p className="mt-1 text-sm text-muted">{subtitle}</p>
           </div>
           {sources && sources.length > 0 && (
             <button
@@ -50,22 +61,35 @@ export function FeedsPage() {
           </p>
         ))}
 
-        {sources === undefined || articles === undefined ? (
+        {result !== undefined && result.hidden > 0 && (
+          <p className="mb-3 text-xs text-muted">
+            {result.hidden} {result.hidden === 1 ? 'article is' : 'articles are'} hidden by your{' '}
+            <Link to="/feeds/manage#filters" className="underline hover:text-fg">
+              filters
+            </Link>
+            .
+          </p>
+        )}
+
+        {sources === undefined || result === undefined ? (
           <Spinner />
         ) : sources.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border p-8 text-center text-muted">
             <Rss className="mx-auto mb-3 size-6" aria-hidden />
             <p className="font-medium text-fg">No feeds yet</p>
             <p className="mt-2 text-sm">
-              Follow a newsletter, blog or news site. Its articles are read here, in full when the
-              feed carries them.
+              Follow a newsletter, blog or news site, or{' '}
+              <Link to="/feeds/manage#import" className="underline hover:text-fg">
+                import an OPML file
+              </Link>
+              . Articles are read here, in full when the feed carries them.
             </p>
           </div>
-        ) : articles.length === 0 ? (
+        ) : result.articles.length === 0 ? (
           <p className="text-sm text-muted">{refreshing ? 'Fetching…' : 'Nothing here yet.'}</p>
         ) : (
           <ul className="divide-y divide-border">
-            {articles.map((a) => (
+            {result.articles.map((a) => (
               <ArticleRow
                 key={a.id}
                 article={a}
@@ -78,10 +102,10 @@ export function FeedsPage() {
       </section>
 
       <aside className="lg:sticky lg:top-20 lg:self-start">
-        <SourceManager
+        <Sidebar
           sources={sources}
-          selected={sourceId}
-          onSelect={(id) => setParams(id ? { source: id } : {})}
+          selected={sourceId ? { source: sourceId } : tag ? { tag } : {}}
+          onSelect={(next) => setParams(next)}
         />
       </aside>
     </div>
@@ -132,19 +156,26 @@ function ArticleRow({
   )
 }
 
-const rowClass = (active: boolean) =>
-  `flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1.5 text-left ${active ? 'bg-surface-2 font-medium' : 'hover:bg-surface-2'}`
+type Selection = { source?: string; tag?: string }
 
-function SourceManager({
+const rowClass = (active: boolean) =>
+  `flex w-full min-w-0 items-center gap-2 rounded px-2 py-1.5 text-left ${active ? 'bg-surface-2 font-medium' : 'hover:bg-surface-2'}`
+
+function Count({ n }: { n: number | undefined }) {
+  return n ? <span className="text-xs text-muted">{n}</span> : null
+}
+
+function Sidebar({
   sources,
   selected,
   onSelect,
 }: {
   sources: Source[] | undefined
-  selected: string | undefined
-  onSelect: (id: string | undefined) => void
+  selected: Selection
+  onSelect: (next: Selection) => void
 }) {
   const unread = useUnreadCounts()
+  const tags = useTags()
   const [input, setInput] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -157,7 +188,7 @@ function SourceManager({
     try {
       const source = await addSource(input)
       setInput('')
-      onSelect(source.id)
+      onSelect({ source: source.id })
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -166,6 +197,10 @@ function SourceManager({
   }
 
   const total = [...(unread?.values() ?? [])].reduce((a, b) => a + b, 0)
+  const tagCount = (tag: string) =>
+    (sources ?? [])
+      .filter((s) => s.tags.includes(tag))
+      .reduce((sum, s) => sum + (unread?.get(s.id) ?? 0), 0)
 
   return (
     <div className="rounded-lg border border-border bg-surface p-4">
@@ -197,50 +232,77 @@ function SourceManager({
       </p>
 
       {sources && sources.length > 0 && (
-        <ul className="mt-4 space-y-0.5 text-sm">
-          <li className="flex">
-            <button
-              type="button"
-              onClick={() => onSelect(undefined)}
-              className={rowClass(!selected)}
-            >
-              <span className="flex-1">All feeds</span>
-              {total > 0 && <span className="text-xs text-muted">{total}</span>}
-            </button>
-          </li>
-          {sources.map((s) => (
-            <li key={s.id} className="group flex items-center">
-              <button
-                type="button"
-                onClick={() => onSelect(s.id)}
-                className={rowClass(selected === s.id)}
-              >
-                {s.icon ? (
-                  <img src={s.icon} alt="" className="size-4 shrink-0 rounded-sm" loading="lazy" />
-                ) : (
-                  <Rss className="size-4 shrink-0 text-muted" aria-hidden />
-                )}
-                <span className="min-w-0 flex-1 truncate">{s.title}</span>
-                {!!unread?.get(s.id) && (
-                  <span className="text-xs text-muted">{unread.get(s.id)}</span>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (!confirm(`Unfollow ${s.title}? Its saved articles are removed too.`)) return
-                  if (selected === s.id) onSelect(undefined)
-                  void removeSource(s.id)
-                }}
-                className="ml-1 grid size-6 shrink-0 place-items-center rounded text-muted opacity-0 group-hover:opacity-100 hover:text-fg focus:opacity-100"
-                aria-label={`Unfollow ${s.title}`}
-              >
-                <X className="size-3.5" aria-hidden />
-              </button>
-            </li>
-          ))}
-        </ul>
+        <nav className="mt-4 space-y-4 text-sm" aria-label="Feeds">
+          <button
+            type="button"
+            onClick={() => onSelect({})}
+            className={rowClass(!selected.source && !selected.tag)}
+          >
+            <span className="flex-1">All feeds</span>
+            <Count n={total} />
+          </button>
+
+          {tags && tags.length > 0 && (
+            <div>
+              <h2 className="mb-1 px-2 text-xs font-medium tracking-wide text-muted uppercase">
+                Tags
+              </h2>
+              <ul className="space-y-0.5">
+                {tags.map((t) => (
+                  <li key={t}>
+                    <button
+                      type="button"
+                      onClick={() => onSelect({ tag: t })}
+                      className={rowClass(selected.tag === t)}
+                    >
+                      <Hash className="size-4 shrink-0 text-muted" aria-hidden />
+                      <span className="min-w-0 flex-1 truncate">{t}</span>
+                      <Count n={tagCount(t)} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div>
+            <h2 className="mb-1 px-2 text-xs font-medium tracking-wide text-muted uppercase">
+              Sources
+            </h2>
+            <ul className="space-y-0.5">
+              {sources.map((s) => (
+                <li key={s.id}>
+                  <button
+                    type="button"
+                    onClick={() => onSelect({ source: s.id })}
+                    className={rowClass(selected.source === s.id)}
+                  >
+                    {s.icon ? (
+                      <img
+                        src={s.icon}
+                        alt=""
+                        className="size-4 shrink-0 rounded-sm"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <Rss className="size-4 shrink-0 text-muted" aria-hidden />
+                    )}
+                    <span className="min-w-0 flex-1 truncate">{s.title}</span>
+                    <Count n={unread?.get(s.id)} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </nav>
       )}
+
+      <Link
+        to="/feeds/manage"
+        className="mt-4 flex items-center gap-2 border-t border-border px-2 pt-3 text-sm text-muted hover:text-fg"
+      >
+        <Settings2 className="size-4" aria-hidden /> Manage feeds, tags and filters
+      </Link>
     </div>
   )
 }

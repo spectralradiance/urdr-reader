@@ -47,7 +47,8 @@ export function firstImage(html: string | undefined | null): string | null {
 export function httpUrl(raw: string | undefined | null, base?: string): string | null {
   if (!raw) return null
   try {
-    const u = new URL(raw.trim(), base)
+    // A literal "&amp;" in a URL is always an escaping mistake (some XML parsers leave it).
+    const u = new URL(raw.trim().replace(/&amp;/g, '&'), base)
     return u.protocol === 'http:' || u.protocol === 'https:' ? u.toString() : null
   } catch {
     return null

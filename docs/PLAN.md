@@ -40,8 +40,8 @@ linking out to ad-filled pages. It grows from a Gutenberg reader into a general 
 - **Books:** a curated Gutenberg library we pre-process and host, on-demand Gutenberg
   import, and your own EPUBs.
 - **Reference:** Wikipedia articles, read in the same view as books.
-- **Feeds:** RSS, Substack, news sites and YouTube, taken over from rhyza, with full text
-  shown in-app.
+- **Feeds:** RSS, Substack and news sites, taken over from rhyza, with full text shown
+  in-app.
 
 Around that: offline reading, text-to-speech, reading stats, and highlights you can send
 to Verdandi.
@@ -57,7 +57,7 @@ to Verdandi.
 | Urdr owns | Hands off to |
 | --- | --- |
 | Books (Gutenberg, EPUB), Wikipedia | |
-| RSS, Substack, news and YouTube feeds; OPML; tags and filter rules | |
+| RSS, Substack and news feeds; OPML; tags and filter rules | |
 | Full-text extraction (feed content, Readability fallback) | Skuldr may use it for link previews |
 | Offline reading, text-to-speech, reading stats | |
 | Highlights and notes | **Verdandi:** export as Markdown or a `verdandi://` link |
@@ -206,7 +206,7 @@ Taken over from rhyza, which built and tested this server-side.
 
 ### What moves from rhyza
 
-- Sources: RSS/Atom (Substack, YouTube, news sites), feed auto-discovery, and the
+- Sources: RSS/Atom (Substack, blogs, news sites), feed auto-discovery, and the
   directory search (bundled verified feeds plus typeahead).
 - OPML import and export.
 - Tags per source, tag views, and filter rules (contains / does not contain by field,
@@ -214,7 +214,8 @@ Taken over from rhyza, which built and tested this server-side.
 - Timeline, grid and magazine layouts.
 - The feed worker with ETag/Last-Modified caching, and the SSRF-safe fetch layer.
 
-Not moving: Bluesky accounts and feeds as sources.
+Not moving: Bluesky accounts and feeds as sources, and YouTube (no video integration;
+decided Nov 15).
 
 ### Where fetching runs: on the device
 
@@ -239,7 +240,6 @@ fetches feeds itself while it's open (on open, on refresh, and on a timer).
    a "read more" link.
 2. **Readability fallback:** otherwise fetch the page through the Worker and extract the
    article with Mozilla's Readability, as Firefox's reader view does. Sanitize the result.
-3. **YouTube:** show the video embed, description and (if available) transcript.
 
 Feed images load directly. An optional image relay on the web can come later if hiding
 readers' IPs from sources matters.
@@ -342,7 +342,8 @@ Your note, if any.
 | Done | Quotes with notes, filters and Markdown export | Becomes highlights |
 | Done | Feed engine core, on the device | RSS/Atom/RDF, discovery, Dexie storage, unread state |
 | Done | Read feed articles in-app | Full text from the feed; excerpt-only feeds say so |
-| Next | Rest of the feed engine from rhyza | Tags, filter rules, OPML, timeline/grid/magazine layouts, YouTube |
+| Done | Tags, filter rules, OPML import/export | Manage page at `/feeds/manage` |
+| Next | Grid and magazine layouts | |
 | Next | Readability fallback for excerpt-only feeds | Needs a page relay on the web build |
 | v1 | EPUB import | Existing parser |
 | v1 | Offline reading | Service worker + IndexedDB; native storage on mobile |
@@ -374,7 +375,7 @@ scripts/
   build-library/      catalog.ts, fetch.ts, epub.ts, html.ts, text.ts, toc.ts, report.ts
 src/
   books/              hosted.ts, gutendex.ts, epubImport.ts, wikipedia.ts, parse/ (shared with scripts)
-  feeds/              parse, engine (sources, refresh), article cleanup; next opml, tags, filters, fulltext
+  feeds/              parse, engine (sources, refresh), article cleanup, filters, opml; next fulltext
   db/                 dexie.ts (library, progress, highlights, feeds, items, stats, settings)
   features/
     discover/         browse, search, book detail
@@ -401,8 +402,8 @@ worker/               Cloudflare Worker (assets, plus a stateless fetch relay fo
 4. **Reader (paginated)** ✅
 5. **Discover and library:** hosted catalog, search, shelf, offline. Scale the library up
    to a few hundred titles.
-6. **Feed engine:** on the device, with the Worker as the web build's feed relay. Core and
-   in-app reading done (Nov 15); next tags, filters, OPML and layouts.
+6. **Feed engine:** on the device, with the Worker as the web build's feed relay. Core,
+   in-app reading, tags, filters and OPML done (Nov 15); layouts next.
 7. **Full text:** feed content detection ✅, then the Readability fallback.
 8. **Reading features:** highlights (from Quotes) with Verdandi export, EPUB import,
    offline, text-to-speech, reading stats.

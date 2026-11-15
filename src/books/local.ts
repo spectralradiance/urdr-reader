@@ -1,5 +1,6 @@
-// Your own EPUBs and PDFs: read once on import and kept in IndexedDB, never uploaded. EPUBs
-// become chapters in the same shape as hosted books; PDFs keep their pages (see pdf.ts).
+// Your own EPUBs, PDFs, Markdown and text files: read once on import and kept in IndexedDB,
+// never uploaded. EPUBs, Markdown and text become chapters in the same shape as hosted books;
+// PDFs keep their pages (see pdf.ts).
 
 import JSZip from 'jszip'
 import { db, type BookFile } from '../db/db.ts'
@@ -7,9 +8,20 @@ import { chooseMeta } from './fileNames.ts'
 import { detectDrm } from './parse/drm.ts'
 import { parseEpub, type DomParserLike } from './parse/epub.ts'
 import { inspectPdf, openPdf, PdfPasswordError } from './pdf.ts'
-import type { BookManifest } from './types.ts'
+import { chapterize, decodeText, markdownBlocks, textBlocks } from './textBook.ts'
+import type { BookManifest, BookSource, FileSource } from './types.ts'
 
-export const isLocalBook = (id: string) => /^(epub|pdf)-/.test(id)
+export const isLocalBook = (id: string) => /^(epub|pdf|md|txt)-/.test(id)
+
+export const isFileSource = (s: BookSource): s is FileSource => 'fileName' in s
+
+/** Where each kind of import keeps its original file. */
+const ORIGINALS: Record<string, string> = {
+  epub: 'original.epub',
+  pdf: 'original.pdf',
+  md: 'original.md',
+  txt: 'original.txt',
+}
 
 export type ImportResult =
   | { status: 'added'; id: string; title: string; warnings: string[] }
@@ -30,12 +42,24 @@ type NamedFile = Blob & { name: string }
 export const isPdfFile = (f: NamedFile) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf'
 export const isEpubFile = (f: NamedFile) =>
   /\.epub$/i.test(f.name) || f.type === 'application/epub+zip'
+export const isMarkdownFile = (f: NamedFile) =>
+  /\.(md|markdown|mdown|mkd)$/i.test(f.name) || f.type === 'text/markdown'
+export const isTextFile = (f: NamedFile) =>
+  /\.txt$/i.test(f.name) || (f.type === 'text/plain' && !/\.\w+$/.test(f.name))
+export const isBookFile = (f: NamedFile) =>
+  isEpubFile(f) || isPdfFile(f) || isMarkdownFile(f) || isTextFile(f)
 
-/** Import an EPUB or a PDF, by its name or type. */
+/** File types the import picker offers. */
+export const BOOK_FILE_ACCEPT =
+  '.epub,.pdf,.md,.markdown,.txt,application/epub+zip,application/pdf,text/markdown,text/plain'
+
+/** Import an EPUB, PDF, Markdown or text file, by its name or type. */
 export function importFile(file: NamedFile): Promise<ImportResult> {
   if (isPdfFile(file)) return importPdf(file)
   if (isEpubFile(file)) return importEpub(file)
-  return Promise.reject(new ImportError('Urdr can open EPUB and PDF files.'))
+  if (isMarkdownFile(file)) return importText(file, 'md')
+  if (isTextFile(file)) return importText(file, 'txt')
+  return Promise.reject(new ImportError('Urdr can open EPUB, PDF, Markdown and text files.'))
 }
 
 async function readFile(file: NamedFile, prefix: string) {
@@ -116,6 +140,54 @@ export async function importPdf(file: NamedFile): Promise<ImportResult> {
   if (details.cover) files.push({ bookId: id, path: 'cover.jpg', blob: details.cover })
   await storeBook(manifest, files)
   return { status: 'added', id, title: manifest.title, warnings: [] }
+}
+
+/** Markdown or plain text, split into chapters at its headings. */
+export async function importText(file: NamedFile, kind: 'md' | 'txt'): Promise<ImportResult> {
+  const { data, id, existing } = await readFile(file, kind)
+  if (existing) return { status: 'exists', id, title: existing.manifest.title }
+
+  const text = decodeText(data)
+  const { blocks, meta } = kind === 'md' ? markdownBlocks(text) : textBlocks(text)
+  const { chapters, toc, anchors } = chapterize(blocks)
+  const totalWords = chapters.reduce((n, ch) => n + ch.words, 0)
+  if (!totalWords) throw new ImportError('This file has no text in it.')
+
+  const { title, authors } = chooseMeta(file.name, meta)
+  const manifest: BookManifest = {
+    id,
+    title,
+    authors,
+    language: meta.language ?? navigator.language,
+    subjects: [],
+    collections: [],
+    source: {
+      name: kind === 'md' ? 'Markdown' : 'Text',
+      fileName: file.name,
+      size: file.size,
+      imported: today(),
+    },
+    toc,
+    chapters: chapters.map((ch, index) => ({
+      index,
+      title: ch.title,
+      file: `ch-${index}.html`,
+      words: ch.words,
+    })),
+    anchors,
+    totalWords,
+    hasLicense: false,
+  }
+  const files: BookFile[] = [
+    ...chapters.map((ch, i) => ({ bookId: id, path: `ch-${i}.html`, text: ch.html })),
+    {
+      bookId: id,
+      path: ORIGINALS[kind],
+      blob: new Blob([data], { type: kind === 'md' ? 'text/markdown' : 'text/plain' }),
+    },
+  ]
+  await storeBook(manifest, files)
+  return { status: 'added', id, title, warnings: [] }
 }
 
 const IMAGE_TYPES: Record<string, string> = {
@@ -238,8 +310,8 @@ export async function localFileUrl(id: string, path: string): Promise<string | n
 
 /** The original file, as imported. */
 export async function originalFile(id: string): Promise<Blob | undefined> {
-  const path = id.startsWith('pdf-') ? 'original.pdf' : 'original.epub'
-  return (await db.bookFiles.get([id, path]))?.blob
+  const path = ORIGINALS[id.split('-')[0]]
+  return path ? (await db.bookFiles.get([id, path]))?.blob : undefined
 }
 
 /**

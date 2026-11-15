@@ -14,7 +14,7 @@ import {
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useLicense, useManifest } from '../../books/hosted.ts'
-import { deleteLocalBook, updateLocalBook } from '../../books/local.ts'
+import { deleteLocalBook, isFileSource, updateLocalBook } from '../../books/local.ts'
 import { reflowManifest } from '../../books/pdfReflow.ts'
 import type { BookManifest, FileSource } from '../../books/types.ts'
 import { downloadOriginal, formatBytes } from '../library/localBooks.ts'
@@ -88,7 +88,7 @@ export function BookPage() {
               <Play className="size-4" aria-hidden />
               {position ? `Continue · ${Math.round(position.percent * 100)}%` : 'Start reading'}
             </Link>
-            {book.source.name !== 'EPUB' && (
+            {!isFileSource(book.source) && (
               <button
                 type="button"
                 onClick={toggleShelf}
@@ -145,7 +145,7 @@ export function BookPage() {
             </section>
 
             <aside className="space-y-8">
-              {book.source.name === 'EPUB' || book.source.name === 'PDF' ? (
+              {isFileSource(book.source) ? (
                 <LocalSource book={book} source={book.source} />
               ) : (
                 <Citation book={book} />

@@ -216,6 +216,19 @@ DRM: Urdr refuses Adobe ADEPT, Apple FairPlay and Readium LCP books and won't re
 Supporting them legitimately means licensing Adobe RMSDK or a Readium LCP implementation,
 both closed and incompatible with the GPL as things stand.
 
+### 3c. Markdown and text files
+
+Built (web): `src/books/textBook.ts`. Both become blocks (headings and body), then chapters
+split at the shallowest heading level that repeats; an article's many short sections are
+grouped into chapters of about 2,000 words, while the contents keep every heading as a link.
+Markdown goes through `marked` (front matter gives title, author and language; a lone `#`
+heading is the title; images and links to files beside it are dropped, web ones kept). Plain
+text loses Project Gutenberg's header and licence (keeping its Title, Author and Language),
+joins hard-wrapped lines into paragraphs, keeps verse line breaks, and finds headings:
+"Chapter …" lines, numbered outlines ("2.", "a.", "iv."), and short lines standing alone,
+but not runs of them, which are lists such as a table of contents. Files that aren't UTF-8
+are read as Windows-1252.
+
 ### 4. Wikipedia
 
 Look up an article by title and read it in the book view: sections become the TOC, and
@@ -403,6 +416,7 @@ Your note, if any.
 | Done | PDF page view | pdf.js, lazy pages, bookmarks, zoom, editable title/author |
 | Done | PDF reflow view | Layout analysis, per-book choice, read-aloud and quotes for PDFs |
 | Done | Your own EPUB library | Import, DRM refusal, search/filter/sort, download, delete |
+| Done | Markdown and text import | Chapters from headings; Gutenberg .txt cleaned up |
 | Done | Text-to-speech for chapters and articles | Web Speech API; native plugin on mobile later |
 | Next | Grid and magazine layouts | |
 | Next | Readability fallback for excerpt-only feeds | Needs a page relay on the web build |

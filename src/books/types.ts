@@ -23,7 +23,7 @@ export type GutenbergSource = {
 
 /** A file the reader opened from their device. Stored only there. */
 export type FileSource = {
-  name: 'EPUB' | 'PDF'
+  name: 'EPUB' | 'PDF' | 'Markdown' | 'Text'
   fileName: string
   /** Bytes of the original file. */
   size: number

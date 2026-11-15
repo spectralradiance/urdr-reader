@@ -6,9 +6,9 @@ import {
   deleteLocalBook,
   ImportError,
   importFile,
-  isEpubFile,
   isLocalBook,
-  isPdfFile,
+  isBookFile,
+  BOOK_FILE_ACCEPT,
   persistStorage,
 } from '../../books/local.ts'
 import { db, type ShelfBook } from '../../db/db.ts'
@@ -22,6 +22,8 @@ import {
   type LibraryFilter,
   type LibrarySort,
 } from './localBooks.ts'
+
+const FORMAT_LABELS: Record<string, string> = { epub: 'EPUB', pdf: 'PDF', md: 'MD', txt: 'TXT' }
 
 type ImportRow = {
   key: string
@@ -78,7 +80,7 @@ export function LibraryPage() {
     setImports((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)))
 
   const importFiles = async (files: File[]) => {
-    const epubs = files.filter((f) => isEpubFile(f) || isPdfFile(f))
+    const epubs = files.filter(isBookFile)
     const others = files.filter((f) => !epubs.includes(f))
     const rows: ImportRow[] = [
       ...epubs.map((f) => ({ key: crypto.randomUUID(), name: f.name, state: 'working' as const })),
@@ -86,7 +88,7 @@ export function LibraryPage() {
         key: crypto.randomUUID(),
         name: f.name,
         state: 'error' as const,
-        message: 'Not an EPUB or PDF file.',
+        message: 'Not an EPUB, PDF, Markdown or text file.',
       })),
     ]
     setImports((prev) => [...rows, ...prev.filter((r) => r.state !== 'working')])
@@ -143,7 +145,7 @@ export function LibraryPage() {
         <input
           ref={fileInput}
           type="file"
-          accept=".epub,.pdf,application/epub+zip,application/pdf"
+          accept={BOOK_FILE_ACCEPT}
           multiple
           hidden
           onChange={(e) => {
@@ -153,7 +155,8 @@ export function LibraryPage() {
         />
       </div>
       <p className="mt-1 text-sm text-muted">
-        Open DRM-free EPUBs and PDFs from your device, or drop them here. They stay on this device.
+        Open DRM-free EPUBs, PDFs, Markdown or text files from your device, or drop them here. They
+        stay on this device.
       </p>
 
       {imports.length > 0 && (
@@ -245,7 +248,7 @@ export function LibraryPage() {
           <Link to="/" className="text-accent underline">
             Find something to read
           </Link>{' '}
-          or add an EPUB or PDF.
+          or add an EPUB, PDF, Markdown or text file.
         </p>
       )}
       {Boolean(shelf?.length) && books.length === 0 && (
@@ -279,7 +282,7 @@ export function LibraryPage() {
                   ) : (
                     local && (
                       <span className="text-[10px] text-muted uppercase">
-                        {b.bookId.startsWith('pdf-') ? 'PDF' : 'EPUB'}
+                        {FORMAT_LABELS[b.bookId.split('-')[0]]}
                       </span>
                     )
                   )}
@@ -302,7 +305,7 @@ export function LibraryPage() {
       {dragging && (
         <div className="pointer-events-none fixed inset-0 z-40 grid place-items-center bg-bg/80 backdrop-blur-sm">
           <p className="rounded-xl border-2 border-dashed border-accent px-10 py-8 font-serif text-xl">
-            Drop EPUBs or PDFs to add them
+            Drop EPUBs, PDFs, Markdown or text files to add them
           </p>
         </div>
       )}

@@ -3,6 +3,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
 import { checkHostName, isPrivateIp, relayFeed } from './worker/feed.ts'
+import { relaySubstackProfile } from './worker/substackProfile.ts'
 
 async function checkHost(url: URL) {
   checkHostName(url)
@@ -40,6 +41,16 @@ function feedRelay(): Plugin {
           res.end(await out.text())
         }
         // Connect ignores returned promises: pass failures on, or the request hangs.
+        respond().catch(next)
+      })
+      server.middlewares.use('/proxy/substack-profile', (req, res, next) => {
+        const respond = async () => {
+          const params = new URL(req.url ?? '', 'http://localhost').searchParams
+          const out = await relaySubstackProfile(params.get('handle'))
+          res.statusCode = out.status
+          out.headers.forEach((value, key) => res.setHeader(key, value))
+          res.end(await out.text())
+        }
         respond().catch(next)
       })
     },

@@ -211,11 +211,14 @@ export async function setSourceTags(id: string, tags: string[]): Promise<void> {
   await db.sources.update(id, { tags: normalizeTags(tags) })
 }
 
+/** A feed to follow from a list (an OPML file, a Substack profile). */
+export type ImportEntry = OpmlEntry & { icon?: string }
+
 /**
- * Add OPML entries as sources without fetching them; the next refresh does. Sources that
+ * Follow a list of feeds without fetching them; the next refresh does. Sources that
  * already exist keep their title and gain the entry's tags. Returns how many were new.
  */
-export async function importOpml(entries: OpmlEntry[]): Promise<number> {
+export async function importSources(entries: ImportEntry[]): Promise<number> {
   let added = 0
   await db.transaction('rw', db.sources, async () => {
     for (const [i, e] of entries.entries()) {
@@ -229,8 +232,9 @@ export async function importOpml(entries: OpmlEntry[]): Promise<number> {
         feedUrl: e.xmlUrl,
         siteUrl: e.htmlUrl ?? undefined,
         title: e.title ?? new URL(e.xmlUrl).hostname,
+        icon: e.icon,
         tags: normalizeTags(e.tags),
-        // Keeps the file's order in lists sorted by addedAt.
+        // Keeps the list's order in views sorted by addedAt.
         addedAt: Date.now() + i,
       })
       added++

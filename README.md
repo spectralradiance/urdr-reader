@@ -47,6 +47,10 @@ routes (`worker/index.ts`):
   and only ever returns a feed, so it isn't an open proxy (`worker/feed.ts`; the Vite dev
   server runs the same code, plus a DNS check). Desktop and mobile builds will fetch feeds
   directly.
+- `/proxy/substack-profile` looks up the publications a Substack user shows publicly on
+  their profile, so you can follow them in one go. It only ever calls substack.com for
+  one valid handle and returns names, feed addresses and logos. Substack doesn't document
+  this endpoint, so it may change (`worker/substackProfile.ts`).
 - `/proxy/gutendex` is a cached route to Gutendex, for on-demand imports later.
 
 ```bash

@@ -1,8 +1,9 @@
 import { Hash, Plus, RefreshCw, Rss, Settings2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import type { Article, Source } from '../../db/db.ts'
 import { addSource } from '../../feeds/engine.ts'
+import { parseProfileHandle } from '../../feeds/substackProfile.ts'
 import {
   useArticles,
   useAutoRefresh,
@@ -176,6 +177,7 @@ function Sidebar({
 }) {
   const unread = useUnreadCounts()
   const tags = useTags()
+  const navigate = useNavigate()
   const [input, setInput] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -183,6 +185,12 @@ function Sidebar({
   const add = async (e: FormEvent) => {
     e.preventDefault()
     if (!input.trim()) return
+    // A Substack profile (substack.com/@name or @name) is a list of publications, not a feed.
+    const profile = input.includes('@') ? parseProfileHandle(input) : null
+    if (profile) {
+      void navigate(`/feeds/manage?substack=${encodeURIComponent(profile)}#substack`)
+      return
+    }
     setBusy(true)
     setError(null)
     try {

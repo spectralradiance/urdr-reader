@@ -24,7 +24,8 @@ own. Your library, feeds and highlights live on your device.
   (the feed is discovered). Sources and articles live in Dexie; feeds are fetched on the
   device and refreshed while the app is open, with ETag/Last-Modified. Articles open
   in-app with the reader's typography, in full when the feed carries the whole article
-  (Substack does, apart from paywalled posts).
+  (Substack does, apart from paywalled posts). Tags, filter rules and OPML import/export
+  on `/feeds/manage`, plus following everything a Substack profile lists under Reads.
 - **Hosting:** a Cloudflare Worker serves the app and library as static assets, with an
   `/proxy/*`: a feed-only relay for the web build, and Gutendex.
 
@@ -343,6 +344,7 @@ Your note, if any.
 | Done | Feed engine core, on the device | RSS/Atom/RDF, discovery, Dexie storage, unread state |
 | Done | Read feed articles in-app | Full text from the feed; excerpt-only feeds say so |
 | Done | Tags, filter rules, OPML import/export | Manage page at `/feeds/manage` |
+| Done | Follow a Substack profile's Reads | Public profile, no sign-in; undocumented endpoint, may change |
 | Next | Grid and magazine layouts | |
 | Next | Readability fallback for excerpt-only feeds | Needs a page relay on the web build |
 | v1 | EPUB import | Existing parser |

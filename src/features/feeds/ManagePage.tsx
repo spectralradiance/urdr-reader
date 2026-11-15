@@ -1,10 +1,10 @@
 import { ArrowLeft, Download, Rss, Trash2, Upload } from 'lucide-react'
 import { useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import { db, type ContentFilter, type FilterField, type Source } from '../../db/db.ts'
 import {
   exportOpml,
-  importOpml,
+  importSources,
   refreshAll,
   removeSource,
   setSourceTags,
@@ -13,6 +13,7 @@ import { describeFilter, FILTER_FIELDS } from '../../feeds/filters.ts'
 import { useFilters, useSources, useTags } from '../../feeds/hooks.ts'
 import { parseOpml } from '../../feeds/opml.ts'
 import { Spinner } from '../../ui/AppShell.tsx'
+import { SubstackProfileImport } from './SubstackProfileImport.tsx'
 
 const input =
   'rounded-md border border-border bg-bg px-2.5 py-1.5 text-sm focus:border-accent focus:outline-none'
@@ -21,6 +22,7 @@ const input =
 export function ManagePage() {
   const sources = useSources()
   const { hash } = useLocation()
+  const [params] = useSearchParams()
 
   // Jump to #filters or #import once the page has content to scroll to.
   const ready = sources !== undefined
@@ -60,6 +62,17 @@ export function ManagePage() {
         </p>
         <FilterList sources={sources} />
         <FilterForm sources={sources} />
+      </Section>
+
+      <Section id="substack" title="From a Substack profile">
+        <p className="mb-3 text-sm text-muted">
+          Paste someone's Substack profile, yours included, to follow the publications it lists
+          under Reads. No sign-in: only publications they show publicly appear.
+        </p>
+        <SubstackProfileImport
+          sources={sources}
+          initialHandle={params.get('substack') ?? undefined}
+        />
       </Section>
 
       <Section id="import" title="Import and export">
@@ -298,7 +311,7 @@ function OpmlTools({ count }: { count: number }) {
         setMessage('No feeds found in that file.')
         return
       }
-      const added = await importOpml(entries)
+      const added = await importSources(entries)
       const existing = entries.length - added
       setMessage(
         `Added ${added} ${added === 1 ? 'feed' : 'feeds'}` +

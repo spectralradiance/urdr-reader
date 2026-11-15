@@ -1,10 +1,12 @@
-// Cloudflare Worker: serves the built app + hosted library as static assets, plus two small
+// Cloudflare Worker: serves the built app + hosted library as static assets, plus small
 // routes for things the browser can't fetch itself (CORS):
 //   /proxy/feed       any RSS or Atom feed, for the web build's feed reader (see feed.ts)
+//   /proxy/substack-profile   the publications a Substack user shows publicly (substackProfile.ts)
 //   /proxy/gutendex   Gutendex, for on-demand imports later (fixed host, cached)
-// Neither is an open proxy. Both are GET only and store nothing about the reader.
+// None is an open proxy. All are GET only and store nothing about the reader.
 
 import { checkHostName, relayFeed } from './feed.ts'
+import { relaySubstackProfile } from './substackProfile.ts'
 
 interface Env {
   ASSETS: Fetcher
@@ -20,7 +22,7 @@ const CACHE_SECONDS = 60 * 60 * 24
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url)
-    const match = url.pathname.match(/^\/proxy\/([a-z]+)(\/.*)?$/)
+    const match = url.pathname.match(/^\/proxy\/([a-z-]+)(\/.*)?$/)
     if (!match) return env.ASSETS.fetch(request)
     if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 })
 
@@ -35,6 +37,9 @@ export default {
         checkHostName,
       )
     }
+
+    if (url.pathname === '/proxy/substack-profile')
+      return relaySubstackProfile(url.searchParams.get('handle'))
 
     const upstream = UPSTREAMS[match[1]]
     if (!upstream) return new Response('Unknown upstream', { status: 404 })

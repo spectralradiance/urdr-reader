@@ -2,7 +2,15 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { BookUp, Check, CircleAlert, LoaderCircle, Search, X } from 'lucide-react'
 import { useRef, useState, type DragEvent } from 'react'
 import { Link } from 'react-router'
-import { deleteLocalBook, ImportError, importEpub, persistStorage } from '../../books/local.ts'
+import {
+  deleteLocalBook,
+  ImportError,
+  importFile,
+  isEpubFile,
+  isLocalBook,
+  isPdfFile,
+  persistStorage,
+} from '../../books/local.ts'
 import { db, type ShelfBook } from '../../db/db.ts'
 import { authorName, shortTitle } from '../../lib/format.ts'
 import { Cover } from '../../ui/Cover.tsx'
@@ -25,7 +33,7 @@ type ImportRow = {
 
 /** Imported books are deleted from the device; hosted ones just leave the shelf. */
 const removeBook = async (b: ShelfBook) => {
-  if (b.bookId.startsWith('epub-')) {
+  if (isLocalBook(b.bookId)) {
     if (!window.confirm(`Delete “${b.title}” from this device? Saved quotes are kept.`)) return
     await deleteLocalBook(b.bookId)
   } else {
@@ -70,7 +78,7 @@ export function LibraryPage() {
     setImports((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)))
 
   const importFiles = async (files: File[]) => {
-    const epubs = files.filter((f) => /\.epub$/i.test(f.name) || f.type === 'application/epub+zip')
+    const epubs = files.filter((f) => isEpubFile(f) || isPdfFile(f))
     const others = files.filter((f) => !epubs.includes(f))
     const rows: ImportRow[] = [
       ...epubs.map((f) => ({ key: crypto.randomUUID(), name: f.name, state: 'working' as const })),
@@ -78,7 +86,7 @@ export function LibraryPage() {
         key: crypto.randomUUID(),
         name: f.name,
         state: 'error' as const,
-        message: 'Not an EPUB file.',
+        message: 'Not an EPUB or PDF file.',
       })),
     ]
     setImports((prev) => [...rows, ...prev.filter((r) => r.state !== 'working')])
@@ -87,7 +95,7 @@ export function LibraryPage() {
     for (const [i, file] of epubs.entries()) {
       const key = rows[i].key
       try {
-        const result = await importEpub(file)
+        const result = await importFile(file)
         update(key, {
           state: result.status,
           bookId: result.id,
@@ -130,12 +138,12 @@ export function LibraryPage() {
           onClick={() => fileInput.current?.click()}
           className="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-fg hover:opacity-90"
         >
-          <BookUp className="size-4" aria-hidden /> Add EPUBs
+          <BookUp className="size-4" aria-hidden /> Add books
         </button>
         <input
           ref={fileInput}
           type="file"
-          accept=".epub,application/epub+zip"
+          accept=".epub,.pdf,application/epub+zip,application/pdf"
           multiple
           hidden
           onChange={(e) => {
@@ -145,7 +153,7 @@ export function LibraryPage() {
         />
       </div>
       <p className="mt-1 text-sm text-muted">
-        Open DRM-free EPUBs from your device, or drop them here. They stay on this device.
+        Open DRM-free EPUBs and PDFs from your device, or drop them here. They stay on this device.
       </p>
 
       {imports.length > 0 && (
@@ -237,7 +245,7 @@ export function LibraryPage() {
           <Link to="/" className="text-accent underline">
             Find something to read
           </Link>{' '}
-          or add an EPUB.
+          or add an EPUB or PDF.
         </p>
       )}
       {Boolean(shelf?.length) && books.length === 0 && (
@@ -248,7 +256,7 @@ export function LibraryPage() {
         {books.map((b) => {
           const p = progress.get(b.bookId)
           const percent = Math.round((p?.percent ?? 0) * 100)
-          const local = b.bookId.startsWith('epub-')
+          const local = isLocalBook(b.bookId)
           return (
             <li key={b.bookId} className="group relative">
               <Link to={p ? `/read/${b.bookId}` : `/book/${b.bookId}`} className="block">
@@ -269,7 +277,11 @@ export function LibraryPage() {
                   {isFinished(b, p) ? (
                     <span className="text-[10px] text-muted uppercase">Done</span>
                   ) : (
-                    local && <span className="text-[10px] text-muted uppercase">EPUB</span>
+                    local && (
+                      <span className="text-[10px] text-muted uppercase">
+                        {b.bookId.startsWith('pdf-') ? 'PDF' : 'EPUB'}
+                      </span>
+                    )
                   )}
                 </div>
               </Link>
@@ -290,7 +302,7 @@ export function LibraryPage() {
       {dragging && (
         <div className="pointer-events-none fixed inset-0 z-40 grid place-items-center bg-bg/80 backdrop-blur-sm">
           <p className="rounded-xl border-2 border-dashed border-accent px-10 py-8 font-serif text-xl">
-            Drop EPUBs to add them
+            Drop EPUBs or PDFs to add them
           </p>
         </div>
       )}

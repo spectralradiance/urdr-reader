@@ -179,6 +179,30 @@ downloaded again or deleted (quotes are kept). The app asks for persistent stora
 first import. Parsing runs on the main thread for now, because the parser needs a DOMParser,
 which workers lack. Moving it to a worker means a DOM-free XML parser.
 
+### 3b. Your own PDFs
+
+PDFs differ too much for one treatment: novels reflow well, while magazines, textbooks and
+scans only make sense as printed. So a PDF gets both views, chosen per book.
+
+Built (web), page view: `src/books/pdf.ts` and `src/features/pdf/PdfReader.tsx`. pdf.js is
+loaded only when a PDF is opened or imported and parses in its own worker. Import keeps the
+original file plus a manifest with the page count, each page's size (so pages are laid out
+before they're drawn), the PDF's bookmarks as the TOC (page-indexed), and a cover drawn
+from page 1. Title and author come from the PDF's metadata only when it looks deliberate,
+else from the file name ("Author - Title"); either can be edited on the book page.
+Password-protected PDFs are refused. The reader draws only the pages near the screen,
+zooms from 50% to 300% while keeping your place, jumps by page number or bookmark, and saves
+the page as the reading position.
+
+Next for PDFs: a reflow view for text PDFs (text with layout analysis into the normal
+reader, which also brings read-aloud and quotes); a text layer in the page view for
+selection and search; OCR for scans is out of scope for now.
+
+DRM: Urdr refuses Adobe ADEPT, Apple FairPlay and Readium LCP books and won't remove DRM
+(circumvention is unlawful in the US even for owned books, and app stores reject it).
+Supporting them legitimately means licensing Adobe RMSDK or a Readium LCP implementation,
+both closed and incompatible with the GPL as things stand.
+
 ### 4. Wikipedia
 
 Look up an article by title and read it in the book view: sections become the TOC, and
@@ -363,6 +387,8 @@ Your note, if any.
 | Done | Read feed articles in-app | Full text from the feed; excerpt-only feeds say so |
 | Done | Tags, filter rules, OPML import/export | Manage page at `/feeds/manage` |
 | Done | Follow a Substack profile's Reads | Public profile, no sign-in; undocumented endpoint, may change |
+| Done | PDF page view | pdf.js, lazy pages, bookmarks, zoom, editable title/author |
+| Next | PDF reflow view | Per-book choice; brings read-aloud and quotes to PDFs |
 | Done | Your own EPUB library | Import, DRM refusal, search/filter/sort, download, delete |
 | Done | Text-to-speech for chapters and articles | Web Speech API; native plugin on mobile later |
 | Next | Grid and magazine layouts | |

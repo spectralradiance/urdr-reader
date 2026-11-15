@@ -6,8 +6,8 @@ table of contents, and a feed reader: follow any RSS or Atom feed (Substack, blo
 sites), group them with tags, filter out what you don't want, import and export OPML,
 and read the articles in-app, in full when the feed carries them. Any chapter or article
 can be read aloud, sentence by sentence, with the sentence highlighted. You can add your own
-DRM-free EPUBs to the library, where they're stored on the device and can be searched,
-sorted and filtered. Next come full-text extraction for excerpt-only feeds, Wikipedia and
+DRM-free EPUBs and PDFs to the library, where they're stored on the device and can be
+searched, sorted, filtered and renamed; PDFs open page by page, as printed. Next come full-text extraction for excerpt-only feeds, Wikipedia and
 offline reading. It has no social features and keeps your data on your device.
 
 Urdr is one of three Norn apps: **Verdandi Writer** is for writing and **Skuldr Social** for

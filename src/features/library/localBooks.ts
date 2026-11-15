@@ -1,4 +1,4 @@
-import { originalEpub } from '../../books/local.ts'
+import { isLocalBook, originalFile } from '../../books/local.ts'
 import type { ReadingPosition, ShelfBook } from '../../db/db.ts'
 
 export function formatBytes(n: number): string {
@@ -9,12 +9,12 @@ export function formatBytes(n: number): string {
 
 /** Save the imported EPUB back to the device, as it was imported. */
 export async function downloadOriginal(id: string, fileName: string) {
-  const blob = await originalEpub(id)
+  const blob = await originalFile(id)
   if (!blob) return
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = fileName.endsWith('.epub') ? fileName : `${fileName}.epub`
+  a.download = fileName
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
@@ -27,7 +27,7 @@ export const FILTERS: { id: LibraryFilter; label: string }[] = [
   { id: 'reading', label: 'Reading' },
   { id: 'unread', label: 'Not started' },
   { id: 'finished', label: 'Finished' },
-  { id: 'imported', label: 'Your EPUBs' },
+  { id: 'imported', label: 'Your files' },
 ]
 
 export const SORTS: { id: LibrarySort; label: string }[] = [
@@ -62,7 +62,7 @@ export function arrangeShelf(
       case 'finished':
         return isFinished(b, p)
       case 'imported':
-        return b.bookId.startsWith('epub-')
+        return isLocalBook(b.bookId)
       default:
         return true
     }

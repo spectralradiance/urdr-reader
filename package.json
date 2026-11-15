@@ -32,6 +32,7 @@
     "dompurify": "^3.4.16",
     "jszip": "^3.10.2",
     "lucide-react": "^1.55.0",
+    "pdfjs-dist": "6.4.299",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-router": "^8.4.0"

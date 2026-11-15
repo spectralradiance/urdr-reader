@@ -43,6 +43,8 @@ import {
 import { FONTS, useSettings, type ReaderSettings } from './settings.ts'
 import { SelectionToolbar } from './SelectionToolbar.tsx'
 import { SettingsPanel } from './SettingsPanel.tsx'
+import { PdfReader } from '../pdf/PdfReader.tsx'
+import { Sheet } from './Sheet.tsx'
 import { TocList } from './TocList.tsx'
 import { useQuoteHighlights } from './useQuoteHighlights.ts'
 
@@ -74,6 +76,11 @@ export function ReaderPage() {
     return <Spinner label="Opening book…" />
   if (manifest.error || !manifest.data)
     return <ErrorNote error={manifest.error ?? 'Book not found'} />
+  const { pdf } = manifest.data
+  if (pdf) {
+    const page = Math.min(Math.max(0, Number(chapter) || 0), pdf.pages - 1)
+    return <PdfReader key={manifest.data.id} book={{ ...manifest.data, pdf }} page={page} />
+  }
   const index = Math.min(Math.max(0, Number(chapter) || 0), manifest.data.chapters.length - 1)
   return <Reader book={manifest.data} index={index} saved={saved.position} />
 }
@@ -763,41 +770,6 @@ function ChapterScrubber({
         }}
         className="block h-1 w-full cursor-pointer accent-[var(--accent)]"
       />
-    </div>
-  )
-}
-
-function Sheet({
-  side,
-  title,
-  onClose,
-  children,
-}: {
-  side: 'left' | 'right'
-  title: string
-  onClose: () => void
-  children: React.ReactNode
-}) {
-  return (
-    <div className="fixed inset-0 z-40" role="dialog" aria-label={title}>
-      {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- the backdrop; Escape and the Close button close the sheet from the keyboard */}
-      <div className="absolute inset-0 bg-black/30" onClick={onClose} />
-      <div
-        className={`absolute inset-y-0 ${side === 'left' ? 'left-0' : 'right-0'} flex w-[min(380px,90vw)] flex-col border-border bg-bg shadow-xl ${side === 'left' ? 'border-r' : 'border-l'}`}
-      >
-        <div className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4">
-          <h2 className="font-medium">{title}</h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="grid size-9 place-items-center rounded-full hover:bg-surface-2"
-            aria-label="Close"
-          >
-            <X className="size-5" aria-hidden />
-          </button>
-        </div>
-        <div className="flex-1 overflow-y-auto p-2">{children}</div>
-      </div>
     </div>
   )
 }

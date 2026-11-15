@@ -21,16 +21,16 @@ export type GutenbergSource = {
   processed: string
 }
 
-/** An EPUB the reader opened from their device. Stored only there. */
-export type EpubSource = {
-  name: 'EPUB'
+/** A file the reader opened from their device. Stored only there. */
+export type FileSource = {
+  name: 'EPUB' | 'PDF'
   fileName: string
   /** Bytes of the original file. */
   size: number
   imported: string
 }
 
-export type BookSource = GutenbergSource | EpubSource
+export type BookSource = GutenbergSource | FileSource
 
 export type BookManifest = {
   id: string
@@ -48,6 +48,17 @@ export type BookManifest = {
   anchors: Record<string, number>
   totalWords: number
   hasLicense: boolean
+  /**
+   * PDFs are shown as pages, not reflowed chapters: `chapters` is empty, and positions and TOC
+   * entries use the page index where other books use the chapter index.
+   */
+  pdf?: PdfInfo
+}
+
+export type PdfInfo = {
+  pages: number
+  /** Each page's size in PDF points, so the page view can lay out pages before drawing them. */
+  sizes: [number, number][]
 }
 
 export type CatalogEntry = Pick<

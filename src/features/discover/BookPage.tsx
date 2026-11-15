@@ -1,11 +1,21 @@
 import { DOMPurify } from '../../lib/sanitize.ts'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { BookmarkPlus, Check, Download, ExternalLink, Play, Quote, Trash2 } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import {
+  BookmarkPlus,
+  Check,
+  Download,
+  ExternalLink,
+  Pencil,
+  Play,
+  Quote,
+  Trash2,
+} from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useLicense, useManifest } from '../../books/hosted.ts'
-import { deleteLocalBook } from '../../books/local.ts'
-import type { BookManifest, EpubSource } from '../../books/types.ts'
+import { deleteLocalBook, updateLocalBook } from '../../books/local.ts'
+import type { BookManifest, FileSource } from '../../books/types.ts'
 import { downloadOriginal, formatBytes } from '../library/localBooks.ts'
 import { db } from '../../db/db.ts'
 import { authorName, readingTime, shortTitle, subtitle } from '../../lib/format.ts'
@@ -54,8 +64,14 @@ export function BookPage() {
           {sub && <p className="mt-2 font-serif text-lg text-muted italic">{sub}</p>}
           <p className="mt-3 text-fg">{book.authors.map(authorName).join(', ') || 'Anonymous'}</p>
           <p className="mt-1 text-sm text-muted">
-            {book.chapters.length} chapters · about {readingTime(book.totalWords)} ·{' '}
-            {book.totalWords.toLocaleString()} words
+            {book.pdf ? (
+              `PDF · ${book.pdf.pages.toLocaleString()} pages`
+            ) : (
+              <>
+                {book.chapters.length} chapters · about {readingTime(book.totalWords)} ·{' '}
+                {book.totalWords.toLocaleString()} words
+              </>
+            )}
           </p>
 
           <div className="mt-6 flex flex-wrap gap-3">
@@ -104,19 +120,26 @@ export function BookPage() {
           <div className="mt-10 grid gap-10 lg:grid-cols-[1fr_340px]">
             <section>
               <h2 className="mb-3 font-serif text-xl">Contents</h2>
-              <div className="rounded-lg border border-border bg-surface p-2">
-                <TocList
-                  book={book}
-                  currentChapter={position?.chapterIndex}
-                  linkTo={(e) =>
-                    `/read/${book.id}/${e.chapterIndex}${e.anchor ? `#${e.anchor}` : ''}`
-                  }
-                />
-              </div>
+              {book.toc.length === 0 && (
+                <p className="text-sm text-muted">
+                  This {book.pdf ? 'PDF has no bookmarks' : 'book has no contents list'}.
+                </p>
+              )}
+              {book.toc.length > 0 && (
+                <div className="rounded-lg border border-border bg-surface p-2">
+                  <TocList
+                    book={book}
+                    currentChapter={position?.chapterIndex}
+                    linkTo={(e) =>
+                      `/read/${book.id}/${e.chapterIndex}${e.anchor ? `#${e.anchor}` : ''}`
+                    }
+                  />
+                </div>
+              )}
             </section>
 
             <aside className="space-y-8">
-              {book.source.name === 'EPUB' ? (
+              {book.source.name === 'EPUB' || book.source.name === 'PDF' ? (
                 <LocalSource book={book} source={book.source} />
               ) : (
                 <Citation book={book} />
@@ -130,8 +153,61 @@ export function BookPage() {
 }
 
 /** An EPUB the reader imported: where it came from, and getting it back out. */
-function LocalSource({ book, source }: { book: BookManifest; source: EpubSource }) {
+/** Fix the title and authors of an imported book, which files often get wrong. */
+function EditDetails({ book, onDone }: { book: BookManifest; onDone: () => void }) {
+  const queryClient = useQueryClient()
+  const save = async (form: FormData) => {
+    const title = String(form.get('title') ?? '').trim()
+    const authors = String(form.get('authors') ?? '')
+      .split(';')
+      .map((a) => a.trim())
+      .filter(Boolean)
+    if (!title) return
+    await updateLocalBook(book.id, { title, authors })
+    await queryClient.invalidateQueries({ queryKey: ['manifest', book.id] })
+    onDone()
+  }
+  return (
+    <form action={(form) => void save(form)} className="mt-4 space-y-3 border-t border-border pt-4">
+      <label className="block">
+        <span className="text-xs text-muted">Title</span>
+        <input
+          name="title"
+          defaultValue={book.title}
+          required
+          className="mt-1 w-full rounded-md border border-border bg-bg px-2 py-1.5"
+        />
+      </label>
+      <label className="block">
+        <span className="text-xs text-muted">Authors, separated by semicolons</span>
+        <input
+          name="authors"
+          defaultValue={book.authors.join('; ')}
+          className="mt-1 w-full rounded-md border border-border bg-bg px-2 py-1.5"
+        />
+      </label>
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          className="rounded-full bg-accent px-4 py-1.5 font-medium text-accent-fg hover:opacity-90"
+        >
+          Save
+        </button>
+        <button
+          type="button"
+          onClick={onDone}
+          className="rounded-full px-3 py-1.5 text-muted hover:text-fg"
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
+  )
+}
+
+function LocalSource({ book, source }: { book: BookManifest; source: FileSource }) {
   const navigate = useNavigate()
+  const [editing, setEditing] = useState(false)
   const remove = async () => {
     if (!window.confirm(`Delete “${book.title}” from this device? Saved quotes are kept.`)) return
     await deleteLocalBook(book.id)
@@ -139,7 +215,7 @@ function LocalSource({ book, source }: { book: BookManifest; source: EpubSource 
   }
   return (
     <section className="rounded-lg border border-border p-4 text-sm">
-      <h2 className="font-medium">Your EPUB</h2>
+      <h2 className="font-medium">Your {source.name}</h2>
       <p className="mt-2 break-all text-muted">{source.fileName}</p>
       <p className="mt-1 text-muted">
         {formatBytes(source.size)} · imported {source.imported}. Stored on this device only.
@@ -154,12 +230,21 @@ function LocalSource({ book, source }: { book: BookManifest; source: EpubSource 
         </button>
         <button
           type="button"
+          onClick={() => setEditing((v) => !v)}
+          aria-expanded={editing}
+          className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 hover:bg-surface-2"
+        >
+          <Pencil className="size-3.5" aria-hidden /> Edit details
+        </button>
+        <button
+          type="button"
           onClick={() => void remove()}
           className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-red-600 hover:bg-surface-2 dark:text-red-400"
         >
           <Trash2 className="size-3.5" aria-hidden /> Delete
         </button>
       </div>
+      {editing && <EditDetails book={book} onDone={() => setEditing(false)} />}
     </section>
   )
 }

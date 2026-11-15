@@ -1,10 +1,10 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { BookOpen, Check, Copy, Download, NotebookPen, Send, Trash2 } from 'lucide-react'
+import { BookOpen, Check, Copy, Download, NotebookPen, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { db, type Quote } from '../../db/db.ts'
 import { authorName, displayHeading, shortTitle } from '../../lib/format.ts'
-import { blueskyIntentUrl, quotesToMarkdown, quoteWithCitation } from './quotes.ts'
+import { quotesToMarkdown, quoteWithCitation } from './quotes.ts'
 
 export function QuotesPage() {
   const [params, setParams] = useSearchParams()
@@ -205,14 +205,6 @@ function QuoteCard({ quote: q }: { quote: Quote }) {
           )}{' '}
           {copied ? 'Copied' : 'Copy'}
         </button>
-        <a
-          href={blueskyIntentUrl(q)}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 hover:bg-surface-2 hover:text-fg"
-        >
-          <Send className="size-3.5" aria-hidden /> Share on Bluesky
-        </a>
         <span className="ml-auto">{new Date(q.createdAt).toLocaleDateString()}</span>
         <button
           type="button"

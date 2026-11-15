@@ -2,9 +2,10 @@
 
 One calm place to read anything long, shown in-app. Today it reads public-domain books from
 Project Gutenberg, starting with mythology and epics, with scroll and paged reading, a real
-table of contents, and a "Reading Room" built from public Bluesky feeds and Substack RSS.
-Next it takes over feed reading (RSS, Substack, news, YouTube) from Skuldr, with full text,
-and adds EPUB import, Wikipedia, offline reading and text-to-speech.
+table of contents, and a Feeds page for Substack publications. Next it takes over feed
+reading (RSS, Substack, news, YouTube) from Skuldr, with full text fetched on your device,
+and adds EPUB import, Wikipedia, offline reading and text-to-speech. It has no social
+features and keeps your data on your device.
 
 Urdr is one of three Norn apps: **Verdandi Writer** is for writing and **Skuldr Social** for
 publishing and people. See [docs/PLAN.md](docs/PLAN.md) for the plan.
@@ -57,9 +58,9 @@ move it to R2 and set `VITE_LIBRARY_URL`.
 ```
 scripts/build-library/   EPUB → static library (Node)
 src/books/               shared types, EPUB parser + serializer (Node and browser), hosted-library hooks
-src/db/                  Dexie (IndexedDB): positions, shelf, follows, settings
-src/social/              Bluesky (public API) and Substack (RSS) adapters, merged timeline, post→book matching
-src/features/            discover, library, reader, social (Reading Room)
+src/db/                  Dexie (IndexedDB): positions, shelf, quotes, followed feeds, settings
+src/feeds/               Substack (RSS) adapter and the merged feed
+src/features/            discover, library, reader, quotes, feeds
 worker/                  Cloudflare Worker (assets + allowlisted proxy)
 ```
 

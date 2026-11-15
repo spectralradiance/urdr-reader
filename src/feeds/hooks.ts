@@ -1,31 +1,38 @@
 import { useQueries } from '@tanstack/react-query'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Follow } from '../db/db.ts'
-import { fetchFollow } from './sources.ts'
-import type { SocialItem } from './types.ts'
+import { fetchSubstack } from './substack.ts'
+import type { FeedItem } from './types.ts'
 
 export function useFollows(): Follow[] | undefined {
-  return useLiveQuery(() => db.follows.orderBy('addedAt').toArray(), [])
+  // The filter drops Bluesky follows a copied Echtra database may still carry.
+  return useLiveQuery(
+    () =>
+      db.follows
+        .orderBy('addedAt')
+        .filter((f) => f.source === 'substack')
+        .toArray(),
+    [],
+  )
 }
 
-/** First page of every follow, merged newest-first. Polls only while mounted. */
-export function useMergedTimeline(follows: Follow[] | undefined) {
+/** Every followed feed, merged newest-first. Polls only while mounted. */
+export function useMergedFeeds(follows: Follow[] | undefined) {
   const results = useQueries({
     queries: (follows ?? []).map((follow) => ({
-      queryKey: ['social', follow.id],
-      queryFn: () => fetchFollow(follow),
+      queryKey: ['feed', follow.id],
+      queryFn: () => fetchSubstack(follow),
       staleTime: 5 * 60_000,
       refetchInterval: 10 * 60_000,
     })),
   })
 
   const seen = new Set<string>()
-  const items: SocialItem[] = []
+  const items: FeedItem[] = []
   for (const r of results)
-    for (const item of r.data?.items ?? []) {
-      const key = item.url
-      if (!seen.has(key)) {
-        seen.add(key)
+    for (const item of r.data ?? []) {
+      if (!seen.has(item.url)) {
+        seen.add(item.url)
         items.push(item)
       }
     }

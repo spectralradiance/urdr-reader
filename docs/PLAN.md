@@ -1,10 +1,12 @@
 # Urdr Reader: Project Plan
 
-Oct 10, 2026 · Matthew Cooper · Updated Nov 13, 2026 to match *The Norn Apps: Feature Boundaries*
+Oct 10, 2026 · Matthew Cooper · Updated Nov 13, 2026 to match *The Norn Apps: Feature Boundaries*;
+Nov 15, 2026: no social features, feeds fetched on the device
 
 Urdr Reader is one of the three Norn apps. **Urdr is where you take things
 in.** Verdandi Writer is where you write, and Skuldr Social is where you publish and talk
-with people. Urdr hands off to them instead of copying them.
+with people. Urdr is self-contained: it has no social features and needs no server of its
+own. Your library, feeds and highlights live on your device.
 
 ## Status (Oct 10, 2026)
 
@@ -17,17 +19,15 @@ with people. Urdr hands off to them instead of copying them.
   anchor, plus a TOC drawer, scrubber, "back to where you were", themes, fonts, keyboard
   and swipe controls, wake lock, and a saved position.
 - **Quotes:** select text in the reader to save a quote (highlighted in place), copy it
-  with a citation, or share it to Bluesky via the compose link. The Quotes page adds notes,
-  per-book filters and Markdown export.
-- **Social:** Bluesky public feeds (accounts, custom feeds, lists) and Substack publications
-  (RSS via the Worker, custom domains included) in the Reading Room, with source filters
-  and a per-book "possibly related" panel.
+  with a citation. The Quotes page adds notes, per-book filters and Markdown export.
+- **Feeds:** Substack publications (RSS via the Worker, custom domains included) on the
+  Feeds page, newest first.
 - **Hosting:** a Cloudflare Worker serves the app and library as static assets, with an
   allowlisted `/proxy/*`.
 
-**What changes (Nov 13):** Substack stays, as a feed source. The Bluesky part of the
-Reading Room goes to Skuldr; Urdr keeps a small "conversation about this book" panel that
-opens there. Rhyza's feed engine moves in.
+**What changed (Nov 15):** the Reading Room, the per-book conversation panel and
+"share to Bluesky" are gone. Urdr has no social component. Substack stays as a feed
+source, and Rhyza's feed engine moves in.
 
 ## Overview
 
@@ -59,16 +59,16 @@ to Verdandi.
 | Offline reading, text-to-speech, reading stats | |
 | Highlights and notes | **Verdandi:** export as Markdown or a `verdandi://` link |
 | Quick word lookup (definition only) | **Verdandi:** vocabulary and deeper dictionary work |
-| A small "conversation about this book" panel | **Skuldr:** posting, replies, following people |
 
 Rule of thumb: if it means *staying in a long piece of text*, it's here (or Verdandi's,
-for writing). If it means *other people*, it's Skuldr's.
+for writing). Nothing here involves other people.
 
 ## Goals and non-goals
 
 **Goals**
 
 1. Instant, offline-capable reading of books and articles, on web, desktop and phone.
+   Self-contained: no accounts, and no server holding your data.
 2. Every book has a clean table of contents and chapter structure.
 3. Reading feels good in both **scroll** and **paginated** modes, and your place is kept
    when you switch between them.
@@ -80,8 +80,8 @@ for writing). If it means *other people*, it's Skuldr's.
 **Non-goals**
 
 - Copyrighted books, DRM, store integrations.
-- Social features: posting, replies, follows, a social timeline. Those are Skuldr's. Urdr
-  hands off a link or quote to share.
+- Any social component: posting, sharing, replies, following people, a social timeline,
+  or posts about a book. Copy with a citation and Markdown export cover getting text out.
 - Writing and editing, and vocabulary work beyond a quick definition. Those are Verdandi's.
 - Closed platforms (Goodreads, Instagram, X): no usable public API for this.
 - Scraping anything a platform's terms prohibit.
@@ -211,20 +211,23 @@ Taken over from rhyza, which built and tested this server-side.
 - Timeline, grid and magazine layouts.
 - The feed worker with ETag/Last-Modified caching, and the SSRF-safe fetch layer.
 
-Not moving: Bluesky accounts and feeds as sources. Bluesky is people, so it's Skuldr's.
+Not moving: Bluesky accounts and feeds as sources.
 
-### Where fetching runs
+### Where fetching runs: on the device
 
-Rhyza's worker is a Node process over Postgres, with one shared fetch per feed per
-instance. Urdr is a static app with a Cloudflare Worker and Dexie on the device. Decide
-before porting:
+Decided Nov 15. Rhyza's worker is a Node process over Postgres; Urdr doesn't take that
+part. Subscriptions, tags, filter rules and items live in Dexie on the device, and the app
+fetches feeds itself while it's open (on open, on refresh, and on a timer).
 
-| Option | How | Trade-off |
-| --- | --- | --- |
-| **Worker** | Cloudflare Worker fetches feeds on request (and on a Cron Trigger for followed feeds), caching in KV or the Cache API. Subscriptions, tags and items stay in Dexie on the device. | No server to run; fits the current setup. Fetches are per request, so the shared-fetch saving comes from the cache. |
-| **Small service** | Run rhyza's worker as-is next to Postgres; Urdr syncs from it. | Reuses tested code; adds a server and an account system. |
-
-The Worker option is the default unless it can't handle feed volume.
+- **Desktop and mobile:** Electron's main process and Capacitor's native HTTP aren't bound
+  by CORS, so they fetch feeds and article pages directly. No server at all.
+- **Web:** browsers block reading most feeds cross-origin, so the web build goes through
+  a stateless relay: the existing Cloudflare Worker in production, the Vite dev server
+  locally. It stores nothing, only fetches and caches briefly. It stays narrow: http(s)
+  only, no private or local addresses, size and time limits (port rhyza's SSRF-safe fetch).
+- One `fetchText(url)` function picks direct or relay, so the feed code doesn't care
+  which platform it runs on.
+- ETag/Last-Modified caching moves to the client: store them per source in Dexie.
 
 ### Full text
 
@@ -235,17 +238,8 @@ The Worker option is the default unless it can't handle feed volume.
    article with Mozilla's Readability, as Firefox's reader view does. Sanitize the result.
 3. **YouTube:** show the video embed, description and (if available) transcript.
 
-Feed images go through the Worker's image proxy so sources don't see readers' IPs.
-
-### Book conversation panel
-
-The Reading Room shrinks to a panel on each book's page: a few recent posts and Substack
-essays that mention the title or author, labelled "possibly related". Bluesky posts open in
-Skuldr. Matching stays simple: the exact title plus the author's surname, hashtags
-(`#booksky`, `#bookstodon`) and links to `gutenberg.org/ebooks/{n}`.
-
-**Polite fetching:** cache social responses (5 to 15 minutes), poll only while the panel
-is open, and route through the allowlisted Worker when CORS blocks the browser.
+Feed images load directly. An optional image relay on the web can come later if hiding
+readers' IPs from sources matters.
 
 ## Reading experience
 
@@ -306,8 +300,7 @@ Select or long-press a word for a short definition popover. It's a definition on
 - A "My highlights" view per book and per article.
 - **Export to Verdandi:** Markdown, or a `verdandi://` deep link that lands each highlight
   in a section's notes block with a source link (format below).
-- **Share:** a highlight or link opens Skuldr's share URL with the text prefilled. Until
-  that exists, keep Bluesky's compose intent.
+- **Copy with citation:** already there for quotes.
 
 ### Reading stats
 
@@ -327,8 +320,7 @@ Time spent, words or pages read, and streaks, per book and overall. Stored local
 | From | To | What moves | How |
 | --- | --- | --- | --- |
 | Urdr | Verdandi | Highlights, notes, quotes with source | Markdown export or a `verdandi://` deep link |
-| Urdr | Skuldr | A link or quote to share | Skuldr's share URL with prefilled text |
-| Skuldr | Urdr | A link someone posted | Opens in Urdr's full-text view |
+| Skuldr | Urdr | A link someone posted | Opens in Urdr's full-text view (Skuldr's side; Urdr just accepts the link) |
 
 **Highlight export format** (to agree with Verdandi):
 
@@ -346,9 +338,8 @@ Your note, if any.
 | Done | Hosted curated library, scroll and paged modes, TOC, settings | |
 | Done | Quotes with notes, filters and Markdown export | Becomes highlights |
 | Done | Substack feeds via the Worker | Becomes a feed source |
-| Next | Feed engine from rhyza | Sources, OPML, tags, filters, layouts |
+| Next | Feed engine from rhyza, fetched on the device | Sources, OPML, tags, filters, layouts |
 | Next | Full text from feeds + Readability fallback | |
-| Next | Shrink the Reading Room to a book conversation panel | Bluesky opens in Skuldr |
 | v1 | EPUB import | Existing parser |
 | v1 | Offline reading | Service worker + IndexedDB; native storage on mobile |
 | v1 | Text-to-speech | |
@@ -358,8 +349,7 @@ Your note, if any.
 | v1 | On-demand Gutenberg import | Gutendex + Worker proxy |
 | v1 | In-book search, bookmarks | |
 | v1 | Quick word lookup | Definition only |
-| Later | Share via Skuldr's share URL | Once it exists |
-| Later | Sync across devices | AT Protocol identity from Skuldr (see open questions) |
+| Later | Sync across devices | Optional; see open questions |
 | Later | LibriVox audiobook pairing | |
 
 ## Platforms
@@ -370,7 +360,7 @@ Your note, if any.
 | Desktop | Electron wrapper | Library and positions stay local |
 | Mobile | Capacitor for Android and iOS | Offline reading and text-to-speech matter most here |
 
-The Worker proxy serves Substack feeds, Readability fetches and images for all three.
+Only the web build needs the Worker relay. Desktop and mobile fetch directly.
 
 ## App structure
 
@@ -379,8 +369,7 @@ scripts/
   build-library/      catalog.ts, fetch.ts, epub.ts, html.ts, text.ts, toc.ts, report.ts
 src/
   books/              hosted.ts, gutendex.ts, epubImport.ts, wikipedia.ts, parse/ (shared with scripts)
-  feeds/              sources, discovery, opml, tags, filters, fulltext (from rhyza)
-  social/             bluesky.ts, substack.ts, match.ts (book conversation panel only)
+  feeds/              sources, discovery, opml, tags, filters, fulltext (from rhyza), substack.ts
   db/                 dexie.ts (library, progress, highlights, feeds, items, stats, settings)
   features/
     discover/         browse, search, book detail
@@ -389,9 +378,8 @@ src/
     feeds/            timeline, grid, magazine, source manager
     highlights/       highlights view, export
     stats/            reading stats
-    social/           ConversationPanel
   ui/                 shared Tailwind components
-worker/               Cloudflare Worker (assets, allowlisted proxy, Readability fetch, image proxy)
+worker/               Cloudflare Worker (assets, plus a stateless fetch relay for the web build)
 ```
 
 - **Routing:** React Router, with `/`, `/book/:id`, `/read/:id/:chapter`, `/library`,
@@ -408,14 +396,13 @@ worker/               Cloudflare Worker (assets, allowlisted proxy, Readability 
 4. **Reader (paginated)** ✅
 5. **Discover and library:** hosted catalog, search, shelf, offline. Scale the library up
    to a few hundred titles.
-6. **Feed engine:** port rhyza's sources, OPML, tags, filters and layouts; decide Worker
-   or service first.
+6. **Feed engine:** port rhyza's sources, OPML, tags, filters and layouts to run on the
+   device, with the Worker as the web build's fetch relay.
 7. **Full text:** feed content detection, then the Readability fallback.
-8. **Shrink the Reading Room** to the book conversation panel.
-9. **Reading features:** highlights (from Quotes) with Verdandi export, EPUB import,
+8. **Reading features:** highlights (from Quotes) with Verdandi export, EPUB import,
    offline, text-to-speech, reading stats.
-10. **Wikipedia** and **on-demand Gutenberg import**.
-11. **Platforms:** Electron and Capacitor shells.
+9. **Wikipedia** and **on-demand Gutenberg import**.
+10. **Platforms:** Electron and Capacitor shells.
 
 ## Risks and open questions
 
@@ -426,17 +413,14 @@ worker/               Cloudflare Worker (assets, allowlisted proxy, Readability 
 - **TOC quality:** EPUB-first plus manual overrides keeps it manageable for the hosted set.
 - **Readability quality:** some sites extract badly or block fetches. Always offer
   "open original".
-- **Post-to-book matching:** noisy. Label it honestly and let users hide or report bad
-  matches.
 - **Platform terms change:** each source sits behind its own adapter. Re-check terms
   before launch.
 
 **Open questions**
 
 - [ ] Which titles and collections go in the first hosted batch?
-- [ ] Feed fetching: Cloudflare Worker or a small service?
-- [ ] Mastodon profiles: feeds here, or people to follow in Skuldr?
-- [ ] Sync to the PDS: AT Protocol repos are public, so a shelf and highlights synced there
-      reveal what you read. Make it opt-in and labelled public, or sync some other way?
+- [x] Feed fetching: on the device, with a stateless relay for the web build only (Nov 15).
+- [ ] Sync across devices, if ever: a file in the user's own cloud storage, or something
+      else that needs no Urdr server? (An AT Protocol PDS is ruled out: it's public.)
 - [ ] Which feeds should be seeded as defaults?
 - [ ] Will Urdr ever be commercial? This affects how the PG trademark text is handled.

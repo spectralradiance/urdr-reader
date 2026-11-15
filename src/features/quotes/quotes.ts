@@ -88,23 +88,6 @@ export function quoteWithCitation(q: Quote): string {
   return `“${q.text}”\n— ${citation(q)} (Project Gutenberg #${q.ebookNo})`
 }
 
-const BLUESKY_LIMIT = 300
-
-/** Bluesky's compose intent: opens the user's own composer with the text prefilled. */
-export function blueskyIntentUrl(q: Quote): string {
-  const tail = `\n— ${citation(q)}`
-  const room = BLUESKY_LIMIT - tail.length - 2
-  const chars = [...q.text]
-  const body =
-    chars.length > room
-      ? `${chars
-          .slice(0, room - 1)
-          .join('')
-          .trimEnd()}…`
-      : q.text
-  return `https://bsky.app/intent/compose?text=${encodeURIComponent(`“${body}”${tail}`)}`
-}
-
 export function quotesToMarkdown(quotes: Quote[]): string {
   const byBook = new Map<string, Quote[]>()
   for (const q of quotes) byBook.set(q.bookId, [...(byBook.get(q.bookId) ?? []), q])

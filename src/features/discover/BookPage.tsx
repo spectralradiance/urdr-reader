@@ -10,7 +10,6 @@ import { authorName, readingTime, shortTitle, subtitle } from '../../lib/format.
 import { Cover } from '../../ui/Cover.tsx'
 import { ErrorNote, Spinner } from '../../ui/AppShell.tsx'
 import { TocList } from '../reader/TocList.tsx'
-import { ConversationPanel } from '../social/ConversationPanel.tsx'
 
 export function BookPage() {
   const { id } = useParams()
@@ -113,7 +112,6 @@ export function BookPage() {
             </section>
 
             <aside className="space-y-8">
-              <ConversationPanel book={book} />
               <Citation book={book} />
             </aside>
           </div>

@@ -1,10 +1,10 @@
-import { createBrowserRouter } from 'react-router'
+import { createBrowserRouter, Navigate } from 'react-router'
 import { BookPage } from './features/discover/BookPage.tsx'
 import { DiscoverPage } from './features/discover/DiscoverPage.tsx'
+import { FeedsPage } from './features/feeds/FeedsPage.tsx'
 import { LibraryPage } from './features/library/LibraryPage.tsx'
 import { QuotesPage } from './features/quotes/QuotesPage.tsx'
 import { ReaderPage } from './features/reader/ReaderPage.tsx'
-import { ReadingRoomPage } from './features/social/ReadingRoomPage.tsx'
 import { AppShell, NotFound, RootLayout } from './ui/AppShell.tsx'
 
 export const router = createBrowserRouter([
@@ -18,7 +18,8 @@ export const router = createBrowserRouter([
           { path: 'book/:id', element: <BookPage /> },
           { path: 'library', element: <LibraryPage /> },
           { path: 'quotes', element: <QuotesPage /> },
-          { path: 'room', element: <ReadingRoomPage /> },
+          { path: 'feeds', element: <FeedsPage /> },
+          { path: 'room', element: <Navigate to="/feeds" replace /> },
           { path: '*', element: <NotFound /> },
         ],
       },

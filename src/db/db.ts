@@ -20,11 +20,12 @@ export type ShelfBook = {
   finishedAt?: number
 }
 
+/** A feed the reader subscribes to. Only Substack publications so far. */
 export type Follow = {
   id: string
-  source: 'bluesky' | 'substack'
-  kind: 'author' | 'feed' | 'list' | 'publication'
-  /** Bluesky: DID for authors, at:// URI for feeds and lists. Substack: the publication's feed URL. */
+  source: 'substack'
+  kind: 'publication'
+  /** The publication's origin; its RSS feed is at `${target}/feed`. */
   target: string
   avatar?: string
   label: string
@@ -68,6 +69,11 @@ db.version(1).stores({
 db.version(2).stores({
   quotes: 'id, bookId, [bookId+chapterIndex], createdAt',
 })
+
+// Bluesky follows went away with the Reading Room.
+db.version(3)
+  .stores({})
+  .upgrade((tx) => tx.table('follows').where('source').notEqual('substack').delete())
 
 /** The database's name before the app was renamed from Echtra to Urdr. */
 export const LEGACY_DB_NAME = 'echtra'

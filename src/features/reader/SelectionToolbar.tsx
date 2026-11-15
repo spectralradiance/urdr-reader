@@ -1,19 +1,14 @@
-import { Check, Copy, Quote as QuoteIcon, Send } from 'lucide-react'
+import { Check, Copy, Quote as QuoteIcon } from 'lucide-react'
 import { useEffect, useState, type RefObject } from 'react'
 import type { BookManifest } from '../../books/types.ts'
 import { db, type Quote } from '../../db/db.ts'
-import {
-  blueskyIntentUrl,
-  cleanQuoteText,
-  quoteWithCitation,
-  rangeToOffsets,
-} from '../quotes/quotes.ts'
+import { cleanQuoteText, quoteWithCitation, rangeToOffsets } from '../quotes/quotes.ts'
 
 type Pending = { quote: Quote; rect: DOMRect }
 
 const MAX_QUOTE_CHARS = 4000
 
-/** Floating actions for a text selection in the reader: save as quote, copy, share. */
+/** Floating actions for a text selection in the reader: save as quote, or copy with a citation. */
 export function SelectionToolbar({
   contentRef,
   book,
@@ -133,16 +128,6 @@ export function SelectionToolbar({
           >
             <Copy className="size-4" aria-hidden />
           </button>
-          <a
-            href={blueskyIntentUrl(quote)}
-            target="_blank"
-            rel="noreferrer"
-            className="grid size-8 place-items-center rounded-full hover:bg-surface-2"
-            aria-label="Share on Bluesky"
-            title="Share on Bluesky (opens your composer)"
-          >
-            <Send className="size-4" aria-hidden />
-          </a>
         </>
       )}
     </div>

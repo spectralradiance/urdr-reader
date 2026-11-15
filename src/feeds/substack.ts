@@ -3,7 +3,7 @@
 // We don't use Substack's undocumented JSON endpoints; their terms restrict scraping.
 
 import type { Follow } from '../db/db.ts'
-import type { Page, SocialItem } from './types.ts'
+import type { FeedItem } from './types.ts'
 
 const PROXY = '/proxy/substack'
 const DC = 'http://purl.org/dc/elements/1.1/'
@@ -66,36 +66,28 @@ export async function resolveSubstack(input: string): Promise<Follow> {
   }
 }
 
-export async function fetchSubstack(follow: Follow): Promise<Page> {
+export async function fetchSubstack(follow: Follow): Promise<FeedItem[]> {
   const doc = await getFeed(follow.target)
-  const host = new URL(follow.target).hostname
-  const items: SocialItem[] = [...doc.getElementsByTagName('item')].map((item) => {
+  return [...doc.getElementsByTagName('item')].map((item) => {
     const link = childText(item, 'link')
     const html = item.getElementsByTagNameNS(CONTENT, 'encoded')[0]?.textContent ?? ''
     const subtitle = childText(item, 'description')
     const author = item.getElementsByTagNameNS(DC, 'creator')[0]?.textContent?.trim()
-    const enclosure = item.getElementsByTagName('enclosure')[0]?.getAttribute('url')
     const pubDate = childText(item, 'pubDate')
     return {
       id: `substack:${childText(item, 'guid') || link}`,
-      source: 'substack',
-      author: {
-        name: author ? `${author} · ${follow.label}` : follow.label,
-        handle: host,
-        avatar: follow.avatar,
-        url: follow.url,
-      },
       title: childText(item, 'title'),
       text: subtitle || excerpt(html),
       url: link,
       createdAt: new Date(pubDate || Date.now()).toISOString(),
-      // Only Gutenberg links matter for book matching; don't keep every link in a long essay.
-      links: [link, ...(html.match(/https?:\/\/(?:www\.)?gutenberg\.org\/[^\s"'<>]+/g) ?? [])],
-      images: enclosure ? [{ thumb: enclosure, alt: '' }] : undefined,
-      via: follow.label,
+      author: {
+        name: author ? `${author} · ${follow.label}` : follow.label,
+        avatar: follow.avatar,
+        url: follow.url,
+      },
+      cover: item.getElementsByTagName('enclosure')[0]?.getAttribute('url') ?? undefined,
     }
   })
-  return { items }
 }
 
 function excerpt(html: string, max = 280): string {

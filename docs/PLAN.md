@@ -20,10 +20,13 @@ own. Your library, feeds and highlights live on your device.
   and swipe controls, wake lock, and a saved position.
 - **Quotes:** select text in the reader to save a quote (highlighted in place), copy it
   with a citation. The Quotes page adds notes, per-book filters and Markdown export.
-- **Feeds:** Substack publications (RSS via the Worker, custom domains included) on the
-  Feeds page, newest first.
+- **Feeds:** follow any RSS or Atom feed by pasting a site, feed address or Substack name
+  (the feed is discovered). Sources and articles live in Dexie; feeds are fetched on the
+  device and refreshed while the app is open, with ETag/Last-Modified. Articles open
+  in-app with the reader's typography, in full when the feed carries the whole article
+  (Substack does, apart from paywalled posts).
 - **Hosting:** a Cloudflare Worker serves the app and library as static assets, with an
-  allowlisted `/proxy/*`.
+  `/proxy/*`: a feed-only relay for the web build, and Gutendex.
 
 **What changed (Nov 15):** the Reading Room, the per-book conversation panel and
 "share to Bluesky" are gone. Urdr has no social component. Substack stays as a feed
@@ -337,9 +340,10 @@ Your note, if any.
 | --- | --- | --- |
 | Done | Hosted curated library, scroll and paged modes, TOC, settings | |
 | Done | Quotes with notes, filters and Markdown export | Becomes highlights |
-| Done | Substack feeds via the Worker | Becomes a feed source |
-| Next | Feed engine from rhyza, fetched on the device | Sources, OPML, tags, filters, layouts |
-| Next | Full text from feeds + Readability fallback | |
+| Done | Feed engine core, on the device | RSS/Atom/RDF, discovery, Dexie storage, unread state |
+| Done | Read feed articles in-app | Full text from the feed; excerpt-only feeds say so |
+| Next | Rest of the feed engine from rhyza | Tags, filter rules, OPML, timeline/grid/magazine layouts, YouTube |
+| Next | Readability fallback for excerpt-only feeds | Needs a page relay on the web build |
 | v1 | EPUB import | Existing parser |
 | v1 | Offline reading | Service worker + IndexedDB; native storage on mobile |
 | v1 | Text-to-speech | |
@@ -349,6 +353,7 @@ Your note, if any.
 | v1 | On-demand Gutenberg import | Gutendex + Worker proxy |
 | v1 | In-book search, bookmarks | |
 | v1 | Quick word lookup | Definition only |
+| Later | Open links from Skuldr in the article view | Takes a URL; see Handoffs |
 | Later | Sync across devices | Optional; see open questions |
 | Later | LibriVox audiobook pairing | |
 
@@ -369,7 +374,7 @@ scripts/
   build-library/      catalog.ts, fetch.ts, epub.ts, html.ts, text.ts, toc.ts, report.ts
 src/
   books/              hosted.ts, gutendex.ts, epubImport.ts, wikipedia.ts, parse/ (shared with scripts)
-  feeds/              sources, discovery, opml, tags, filters, fulltext (from rhyza), substack.ts
+  feeds/              parse, engine (sources, refresh), article cleanup; next opml, tags, filters, fulltext
   db/                 dexie.ts (library, progress, highlights, feeds, items, stats, settings)
   features/
     discover/         browse, search, book detail
@@ -396,9 +401,9 @@ worker/               Cloudflare Worker (assets, plus a stateless fetch relay fo
 4. **Reader (paginated)** ✅
 5. **Discover and library:** hosted catalog, search, shelf, offline. Scale the library up
    to a few hundred titles.
-6. **Feed engine:** port rhyza's sources, OPML, tags, filters and layouts to run on the
-   device, with the Worker as the web build's fetch relay.
-7. **Full text:** feed content detection, then the Readability fallback.
+6. **Feed engine:** on the device, with the Worker as the web build's feed relay. Core and
+   in-app reading done (Nov 15); next tags, filters, OPML and layouts.
+7. **Full text:** feed content detection ✅, then the Readability fallback.
 8. **Reading features:** highlights (from Quotes) with Verdandi export, EPUB import,
    offline, text-to-speech, reading stats.
 9. **Wikipedia** and **on-demand Gutenberg import**.

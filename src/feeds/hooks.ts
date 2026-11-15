@@ -1,49 +1,56 @@
-import { useQueries } from '@tanstack/react-query'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, type Follow } from '../db/db.ts'
-import { fetchSubstack } from './substack.ts'
-import type { FeedItem } from './types.ts'
+import { useEffect, useSyncExternalStore } from 'react'
+import { db, type Article, type Source } from '../db/db.ts'
+import { refreshAll, refreshState, STALE_MS } from './engine.ts'
 
-export function useFollows(): Follow[] | undefined {
-  // The filter drops Bluesky follows a copied Echtra database may still carry.
+export function useSources(): Source[] | undefined {
+  return useLiveQuery(() => db.sources.orderBy('addedAt').toArray(), [])
+}
+
+/** Newest first, from one source or all of them. */
+export function useArticles(sourceId?: string, limit = 300): Article[] | undefined {
   return useLiveQuery(
     () =>
-      db.follows
-        .orderBy('addedAt')
-        .filter((f) => f.source === 'substack')
-        .toArray(),
-    [],
+      sourceId
+        ? db.articles
+            .where('[sourceId+publishedAt]')
+            .between([sourceId, -Infinity], [sourceId, Infinity])
+            // oxlint-disable-next-line unicorn/no-array-reverse -- Dexie's Collection.reverse() sets the query order; it isn't Array#reverse
+            .reverse()
+            .limit(limit)
+            .toArray()
+        : // oxlint-disable-next-line unicorn/no-array-reverse -- Dexie's Collection.reverse()
+          db.articles.orderBy('publishedAt').reverse().limit(limit).toArray(),
+    [sourceId, limit],
   )
 }
 
-/** Every followed feed, merged newest-first. Polls only while mounted. */
-export function useMergedFeeds(follows: Follow[] | undefined) {
-  const results = useQueries({
-    queries: (follows ?? []).map((follow) => ({
-      queryKey: ['feed', follow.id],
-      queryFn: () => fetchSubstack(follow),
-      staleTime: 5 * 60_000,
-      refetchInterval: 10 * 60_000,
-    })),
-  })
+export function useArticle(id: string | undefined) {
+  return useLiveQuery(async () => {
+    const article = id ? await db.articles.get(id) : undefined
+    const source = article ? await db.sources.get(article.sourceId) : undefined
+    return { article, source }
+  }, [id])
+}
 
-  const seen = new Set<string>()
-  const items: FeedItem[] = []
-  for (const r of results)
-    for (const item of r.data ?? []) {
-      if (!seen.has(item.url)) {
-        seen.add(item.url)
-        items.push(item)
-      }
-    }
-  items.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+/** Unread counts per source id. */
+export function useUnreadCounts(): Map<string, number> | undefined {
+  return useLiveQuery(async () => {
+    const counts = new Map<string, number>()
+    await db.articles.each((a) => {
+      if (!a.readAt) counts.set(a.sourceId, (counts.get(a.sourceId) ?? 0) + 1)
+    })
+    return counts
+  }, [])
+}
 
-  return {
-    items,
-    loading: results.some((r) => r.isLoading),
-    errors: results.flatMap((r, i) =>
-      r.error && follows ? [{ follow: follows[i], message: r.error.message }] : [],
-    ),
-    refetch: () => results.forEach((r) => r.refetch()),
-  }
+/** Refreshes stale sources on mount and every few minutes while mounted. */
+export function useAutoRefresh() {
+  const refreshing = useSyncExternalStore(refreshState.subscribe, refreshState.get)
+  useEffect(() => {
+    void refreshAll()
+    const timer = setInterval(() => void refreshAll(), STALE_MS)
+    return () => clearInterval(timer)
+  }, [])
+  return { refreshing, refreshNow: () => refreshAll({ force: true }) }
 }

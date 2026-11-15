@@ -223,3 +223,59 @@ body {
   background-color: var(--highlight);
   color: inherit;
 }
+
+/* ---- Articles from feeds: same typography, web-article conventions ---------------------- */
+
+.article-content h1,
+.article-content h2,
+.article-content h3,
+.article-content h4 {
+  text-align: start;
+}
+.article-content blockquote {
+  font-style: normal;
+  margin: 1.2em 0;
+  padding-left: 1em;
+  border-left: 3px solid var(--border);
+  color: var(--muted);
+}
+.article-content figure {
+  margin: 1.5em 0;
+}
+.article-content figure img {
+  margin-bottom: 0.4em;
+}
+.article-content figcaption {
+  font-size: 0.8em;
+  color: var(--muted);
+  text-align: center;
+}
+.article-content ul,
+.article-content ol {
+  margin: 0 0 0.9em;
+  padding-left: 1.4em;
+}
+.article-content ul {
+  list-style: disc;
+}
+.article-content ol {
+  list-style: decimal;
+}
+.article-content li {
+  margin: 0.25em 0;
+}
+.article-content pre,
+.article-content code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85em;
+}
+.article-content pre {
+  white-space: pre;
+  overflow-x: auto;
+  padding: 0.8em;
+  background: var(--surface-2);
+  border-radius: 6px;
+}
+.article-content hr {
+  margin: 2.5em 0;
+}

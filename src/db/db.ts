@@ -1,4 +1,5 @@
 import { Dexie, type EntityTable } from 'dexie'
+import { hashId } from '../feeds/text.ts'
 
 export type ReadingPosition = {
   bookId: string
@@ -20,17 +21,53 @@ export type ShelfBook = {
   finishedAt?: number
 }
 
-/** A feed the reader subscribes to. Only Substack publications so far. */
-export type Follow = {
+/** Substack follows from before the feed engine; v4 turns them into sources. */
+type LegacyFollow = {
   id: string
-  source: 'substack'
-  kind: 'publication'
-  /** The publication's origin; its RSS feed is at `${target}/feed`. */
+  source: string
   target: string
   avatar?: string
   label: string
   url: string
   addedAt: number
+}
+
+/** A feed the reader follows. Lives only on this device. */
+export type Source = {
+  /** hashId(feedUrl) */
+  id: string
+  feedUrl: string
+  siteUrl?: string
+  title: string
+  description?: string
+  icon?: string
+  tags: string[]
+  addedAt: number
+  lastFetchedAt?: number
+  /** Sent back on the next fetch so an unchanged feed costs almost nothing. */
+  etag?: string
+  lastModified?: string
+  lastError?: string
+}
+
+/** One article from a source. Kept on the device, never sent anywhere. */
+export type Article = {
+  /** hashId(sourceId + guid) */
+  id: string
+  sourceId: string
+  guid: string
+  url?: string
+  title?: string
+  author?: string
+  summary?: string
+  /** As the feed carries it; sanitized when shown. */
+  contentHtml?: string
+  fullText: boolean
+  image?: string
+  categories: string[]
+  publishedAt: number
+  fetchedAt: number
+  readAt?: number
 }
 
 export type SettingsRow = { key: string; value: unknown }
@@ -54,7 +91,8 @@ export type Quote = {
 export const db = new Dexie('urdr') as Dexie & {
   positions: EntityTable<ReadingPosition, 'bookId'>
   shelf: EntityTable<ShelfBook, 'bookId'>
-  follows: EntityTable<Follow, 'id'>
+  sources: EntityTable<Source, 'id'>
+  articles: EntityTable<Article, 'id'>
   settings: EntityTable<SettingsRow, 'key'>
   quotes: EntityTable<Quote, 'id'>
 }
@@ -74,6 +112,32 @@ db.version(2).stores({
 db.version(3)
   .stores({})
   .upgrade((tx) => tx.table('follows').where('source').notEqual('substack').delete())
+
+// The feed engine: follows become sources, and articles are stored on the device.
+db.version(4)
+  .stores({
+    sources: 'id, &feedUrl, addedAt',
+    articles: 'id, sourceId, publishedAt, [sourceId+publishedAt]',
+    follows: null,
+  })
+  .upgrade(async (tx) => {
+    const follows: LegacyFollow[] = await tx.table('follows').toArray()
+    const sources: Source[] = follows
+      .filter((f) => f.source === 'substack')
+      .map((f) => {
+        const feedUrl = new URL('/feed', f.target).href
+        return {
+          id: hashId(feedUrl),
+          feedUrl,
+          siteUrl: f.url,
+          title: f.label,
+          icon: f.avatar,
+          tags: [],
+          addedAt: f.addedAt,
+        }
+      })
+    await tx.table('sources').bulkPut(sources)
+  })
 
 /** The database's name before the app was renamed from Echtra to Urdr. */
 export const LEGACY_DB_NAME = 'echtra'

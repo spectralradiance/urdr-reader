@@ -1,17 +1,40 @@
+import { lookup } from 'node:dns/promises'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, type Plugin } from 'vite'
-import { fetchSubstackFeed } from './worker/substack.ts'
+import { checkHostName, isPrivateIp, relayFeed } from './worker/feed.ts'
 
-/** Dev stand-in for the Worker's /proxy/substack route (same code path). */
-function substackProxy(): Plugin {
+async function checkHost(url: URL) {
+  checkHostName(url)
+  const addrs = await lookup(url.hostname.replace(/^\[|\]$/g, ''), { all: true })
+  if (addrs.length === 0 || addrs.some((a) => isPrivateIp(a.address)))
+    throw new Error('That address is not publicly reachable')
+}
+
+/**
+ * Dev stand-in for the Worker's /proxy/feed route (same code). This one runs on your own
+ * machine, so it also resolves each host and refuses private addresses (SSRF).
+ */
+function feedRelay(): Plugin {
   return {
-    name: 'urdr-substack-proxy',
+    name: 'urdr-feed-relay',
     configureServer(server) {
-      server.middlewares.use('/proxy/substack', (req, res, next) => {
+      server.middlewares.use('/proxy/feed', (req, res, next) => {
         const respond = async () => {
           const params = new URL(req.url ?? '', 'http://localhost').searchParams
-          const out = await fetchSubstackFeed(params.get('url'))
+          const header = (name: string) => {
+            const v = req.headers[name]
+            return typeof v === 'string' ? v : null
+          }
+          const out = await relayFeed(
+            {
+              url: params.get('url'),
+              discover: params.get('discover') === '1',
+              etag: header('x-etag'),
+              lastModified: header('x-last-modified'),
+            },
+            checkHost,
+          )
           res.statusCode = out.status
           out.headers.forEach((value, key) => res.setHeader(key, value))
           res.end(await out.text())
@@ -25,7 +48,7 @@ function substackProxy(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss(), substackProxy()],
+  plugins: [react(), tailwindcss(), feedRelay()],
   server: {
     proxy: {
       // Dev stand-in for the Cloudflare Worker proxy (worker/index.ts).

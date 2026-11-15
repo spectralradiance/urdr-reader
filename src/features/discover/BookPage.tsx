@@ -1,4 +1,4 @@
-import DOMPurify from 'dompurify'
+import { DOMPurify } from '../../lib/sanitize.ts'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { BookmarkPlus, Check, ExternalLink, Play, Quote } from 'lucide-react'
 import { useState } from 'react'

@@ -2,9 +2,10 @@
 
 One calm place to read anything long, shown in-app. Today it reads public-domain books from
 Project Gutenberg, starting with mythology and epics, with scroll and paged reading, a real
-table of contents, and a Feeds page for Substack publications. Next it takes over feed
-reading (RSS, Substack, news, YouTube) from Skuldr, with full text fetched on your device,
-and adds EPUB import, Wikipedia, offline reading and text-to-speech. It has no social
+table of contents, and a feed reader: follow any RSS or Atom feed (Substack, blogs, news
+sites) and read the articles in-app, in full when the feed carries them. Next come tags,
+filters, OPML, full-text extraction for excerpt-only feeds, EPUB import, Wikipedia,
+offline reading and text-to-speech. It has no social
 features and keeps your data on your device.
 
 Urdr is one of three Norn apps: **Verdandi Writer** is for writing and **Skuldr Social** for
@@ -38,11 +39,15 @@ shows this as `copyright: false`).
 
 ## Deploying (Cloudflare)
 
-One Worker serves the built app and the library as static assets. It also serves a
-cached `/proxy/*` route (`worker/index.ts`): Substack RSS feeds, which send no CORS headers,
-and Gutendex/Gutenberg for on-demand imports later. The Substack route only fetches `/feed`
-over https and only passes through responses Substack served, so it isn't an open proxy
-(`worker/substack.ts`; the Vite dev server runs the same code).
+One Worker serves the built app and the library as static assets, plus two `/proxy/*`
+routes (`worker/index.ts`):
+
+- `/proxy/feed` fetches RSS and Atom feeds for the web build, because most sites send no
+  CORS headers. It stores nothing, refuses private and local addresses, caps size and time,
+  and only ever returns a feed, so it isn't an open proxy (`worker/feed.ts`; the Vite dev
+  server runs the same code, plus a DNS check). Desktop and mobile builds will fetch feeds
+  directly.
+- `/proxy/gutendex` is a cached route to Gutendex, for on-demand imports later.
 
 ```bash
 npx wrangler login
@@ -59,7 +64,7 @@ move it to R2 and set `VITE_LIBRARY_URL`.
 scripts/build-library/   EPUB → static library (Node)
 src/books/               shared types, EPUB parser + serializer (Node and browser), hosted-library hooks
 src/db/                  Dexie (IndexedDB): positions, shelf, quotes, followed feeds, settings
-src/feeds/               Substack (RSS) adapter and the merged feed
+src/feeds/               feed engine: RSS/Atom parsing, sources and articles in Dexie, article cleanup
 src/features/            discover, library, reader, quotes, feeds
 worker/                  Cloudflare Worker (assets + allowlisted proxy)
 ```

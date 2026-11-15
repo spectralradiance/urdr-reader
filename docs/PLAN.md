@@ -194,9 +194,22 @@ Password-protected PDFs are refused. The reader draws only the pages near the sc
 zooms from 50% to 300% while keeping your place, jumps by page number or bookmark, and saves
 the page as the reading position.
 
-Next for PDFs: a reflow view for text PDFs (text with layout analysis into the normal
-reader, which also brings read-aloud and quotes); a text layer in the page view for
-selection and search; OCR for scans is out of scope for now.
+Built (web), reflow view: `src/books/pdfText.ts` (layout analysis), `src/books/pdfReflow.ts`
+(chapters and storage) and `src/books/ligatures.ts`. "Show as text" in the page view builds it
+once, in about a second for a novel, and stores it beside the PDF; the book then opens in
+whichever view was used last, and each view's button switches back at the same place
+(positions convert through a page-to-block map). Layout analysis groups text into lines,
+finds a two-column gutter, drops running heads and page numbers, mends hyphenated words and
+paragraphs split across pages, and tells headings (by size) and verse (ragged, unpunctuated
+line ends) from prose. Chapters split at the bookmarks (at a level that gives sensibly sized
+chapters, so Dante's 100 cantos rather than its 3 parts), else at large headings, else by
+length; near-empty chapters fold into the next. Ligatures that fonts map to placeholder
+characters are restored from the document's own vocabulary. Scans without a text layer get
+a notice instead. Known limits: images are left out, line numbers in verse stay in the text,
+and multi-column magazine layouts come out readable but rough.
+
+Next for PDFs: a text layer in the page view for selection and search; OCR for scans is out
+of scope for now.
 
 DRM: Urdr refuses Adobe ADEPT, Apple FairPlay and Readium LCP books and won't remove DRM
 (circumvention is unlawful in the US even for owned books, and app stores reject it).
@@ -388,7 +401,7 @@ Your note, if any.
 | Done | Tags, filter rules, OPML import/export | Manage page at `/feeds/manage` |
 | Done | Follow a Substack profile's Reads | Public profile, no sign-in; undocumented endpoint, may change |
 | Done | PDF page view | pdf.js, lazy pages, bookmarks, zoom, editable title/author |
-| Next | PDF reflow view | Per-book choice; brings read-aloud and quotes to PDFs |
+| Done | PDF reflow view | Layout analysis, per-book choice, read-aloud and quotes for PDFs |
 | Done | Your own EPUB library | Import, DRM refusal, search/filter/sort, download, delete |
 | Done | Text-to-speech for chapters and articles | Web Speech API; native plugin on mobile later |
 | Next | Grid and magazine layouts | |

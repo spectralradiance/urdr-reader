@@ -53,6 +53,20 @@ export type BookManifest = {
    * entries use the page index where other books use the chapter index.
    */
   pdf?: PdfInfo
+  /** A PDF's text laid out as chapters, once the reader has asked for it. */
+  reflow?: ReflowInfo
+  /** Which view a PDF opens in. */
+  pdfView?: 'page' | 'reflow'
+}
+
+export type ReflowInfo = {
+  chapters: ChapterInfo[]
+  toc: TocEntry[]
+  anchors: Record<string, number>
+  totalWords: number
+  language: string
+  /** For each PDF page: the reflow chapter and top-level block where its text starts. */
+  pages: [number, number][]
 }
 
 export type PdfInfo = {

@@ -120,6 +120,11 @@ body {
 .reader-content p + p {
   text-indent: var(--reader-indent, 0);
 }
+.reader-content p.verse {
+  text-indent: 0;
+  text-align: start;
+  hyphens: manual;
+}
 .reader-content h1,
 .reader-content h2,
 .reader-content h3,

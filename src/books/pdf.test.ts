@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pageAt, pageLayout } from '../features/pdf/PdfReader.tsx'
+import { pageAt, pageLayout } from '../features/pdf/layout.ts'
 import { outlineToc, splitAuthors } from './pdf.ts'
 
 describe('pageLayout', () => {

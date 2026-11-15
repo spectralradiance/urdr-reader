@@ -15,6 +15,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useLicense, useManifest } from '../../books/hosted.ts'
 import { deleteLocalBook, updateLocalBook } from '../../books/local.ts'
+import { reflowManifest } from '../../books/pdfReflow.ts'
 import type { BookManifest, FileSource } from '../../books/types.ts'
 import { downloadOriginal, formatBytes } from '../library/localBooks.ts'
 import { db } from '../../db/db.ts'
@@ -37,6 +38,11 @@ export function BookPage() {
   if (manifest.error || !manifest.data)
     return <ErrorNote error={manifest.error ?? 'Book not found'} />
   const book = manifest.data
+  // A PDF read as text links to its text chapters; as pages, to its pages.
+  const tocBook =
+    book.pdf && book.reflow && book.pdfView === 'reflow'
+      ? reflowManifest({ ...book, reflow: book.reflow })
+      : book
   const sub = subtitle(book.title)
 
   const toggleShelf = () =>
@@ -128,7 +134,7 @@ export function BookPage() {
               {book.toc.length > 0 && (
                 <div className="rounded-lg border border-border bg-surface p-2">
                   <TocList
-                    book={book}
+                    book={tocBook}
                     currentChapter={position?.chapterIndex}
                     linkTo={(e) =>
                       `/read/${book.id}/${e.chapterIndex}${e.anchor ? `#${e.anchor}` : ''}`

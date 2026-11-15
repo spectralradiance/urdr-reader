@@ -1,7 +1,9 @@
+import { useQueryClient } from '@tanstack/react-query'
 import {
   ArrowLeft,
   ChevronLeft,
   ChevronRight,
+  FileText,
   Headphones,
   List,
   Type,
@@ -43,6 +45,7 @@ import {
 import { FONTS, useSettings, type ReaderSettings } from './settings.ts'
 import { SelectionToolbar } from './SelectionToolbar.tsx'
 import { SettingsPanel } from './SettingsPanel.tsx'
+import { reflowManifest, setPdfView } from '../../books/pdfReflow.ts'
 import { PdfReader } from '../pdf/PdfReader.tsx'
 import { Sheet } from './Sheet.tsx'
 import { TocList } from './TocList.tsx'
@@ -76,7 +79,12 @@ export function ReaderPage() {
     return <Spinner label="Opening book…" />
   if (manifest.error || !manifest.data)
     return <ErrorNote error={manifest.error ?? 'Book not found'} />
-  const { pdf } = manifest.data
+  const { pdf, reflow } = manifest.data
+  if (pdf && reflow && manifest.data.pdfView === 'reflow') {
+    const book = reflowManifest({ ...manifest.data, reflow })
+    const index = Math.min(Math.max(0, Number(chapter) || 0), book.chapters.length - 1)
+    return <Reader key={`${book.id}-reflow`} book={book} index={index} saved={saved.position} />
+  }
   if (pdf) {
     const page = Math.min(Math.max(0, Number(chapter) || 0), pdf.pages - 1)
     return <PdfReader key={manifest.data.id} book={{ ...manifest.data, pdf }} page={page} />
@@ -471,6 +479,31 @@ function Reader({
     },
   })
 
+  // A PDF's reflow view can switch back to its pages, at the page this text came from.
+  const queryClient = useQueryClient()
+  const toPageView = async () => {
+    const block = contentRef.current?.children[anchorRef.current.block] as HTMLElement | undefined
+    const pdfPage = Number(block?.dataset.page ?? 0) || 0
+    pendingSave.current = null
+    window.clearTimeout(saveTimer.current)
+    speech.close()
+    await setPdfView(book.id, 'page')
+    const total = queryClient.getQueryData<BookManifest>(['manifest', book.id])?.pdf?.pages ?? 1
+    await db.positions.put({
+      bookId: book.id,
+      chapterIndex: pdfPage,
+      block: 0,
+      offset: 0,
+      percent: total > 1 ? pdfPage / (total - 1) : 1,
+      updatedAt: Date.now(),
+    })
+    queryClient.setQueryData<BookManifest>(
+      ['manifest', book.id],
+      (m) => m && { ...m, pdfView: 'page' },
+    )
+    navigate(`/read/${book.id}/${pdfPage}`, { replace: true })
+  }
+
   const toggleSpeech = () => {
     if (speaking) {
       speech.close()
@@ -515,6 +548,17 @@ function Reader({
           <p className="truncate text-xs text-muted">{shortTitle(book.title)}</p>
           <p className="truncate text-sm font-medium">{displayHeading(chapter.title)}</p>
         </div>
+        {book.source.name === 'PDF' && (
+          <button
+            type="button"
+            onClick={() => void toPageView()}
+            className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
+            aria-label="Show as pages"
+            title="Show as pages"
+          >
+            <FileText className="size-5" aria-hidden />
+          </button>
+        )}
         <button
           type="button"
           onClick={toggleSpeech}

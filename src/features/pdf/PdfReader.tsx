@@ -1,52 +1,23 @@
-import { ArrowLeft, List, Minus, Plus } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { AlignLeft, ArrowLeft, List, Minus, Plus } from 'lucide-react'
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { originalFile } from '../../books/local.ts'
 import { openPdf } from '../../books/pdf.ts'
+import { ensureReflow, NoTextError, setPdfView } from '../../books/pdfReflow.ts'
 import type { BookManifest, PdfInfo } from '../../books/types.ts'
 import { db } from '../../db/db.ts'
 import { shortTitle } from '../../lib/format.ts'
 import { ErrorNote, Spinner } from '../../ui/AppShell.tsx'
 import { Sheet } from '../reader/Sheet.tsx'
+import { GAP, pageAt, pageLayout } from './layout.ts'
 import { TocList } from '../reader/TocList.tsx'
 
-const GAP = 16
 const MAX_FIT = 960
 const ZOOMS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 3]
 /** Pages this far outside the screen are drawn ahead, and dropped beyond it to free memory. */
 const MARGIN = '1500px 0px'
-
-/** Where each page starts and how tall it is, at a given page width. Pure, for tests. */
-export function pageLayout(sizes: PdfInfo['sizes'], fitWidth: number, zoom: number) {
-  const tops: number[] = []
-  const heights: number[] = []
-  const widths: number[] = []
-  // Pages share one width: the widest page fills it, narrower ones keep their proportion.
-  const widest = Math.max(...sizes.map(([w]) => w), 1)
-  let y = GAP
-  for (const [w, h] of sizes) {
-    const width = (fitWidth * zoom * w) / widest
-    tops.push(y)
-    widths.push(width)
-    heights.push((width * h) / w)
-    y += heights.at(-1)! + GAP
-  }
-  return { tops, heights, widths, total: y }
-}
-
-/** The page under a line 30% down the screen. */
-export function pageAt(tops: number[], scrollTop: number, viewport: number): number {
-  const line = scrollTop + viewport * 0.3
-  let lo = 0
-  let hi = tops.length - 1
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1
-    if (tops[mid] <= line) lo = mid
-    else hi = mid - 1
-  }
-  return lo
-}
 
 /** A PDF shown page by page, as printed. `page` is 0-based, from the URL. */
 export function PdfReader({ book, page }: { book: BookManifest & { pdf: PdfInfo }; page: number }) {
@@ -149,6 +120,57 @@ export function PdfReader({ book, page }: { book: BookManifest & { pdf: PdfInfo 
 
   const zoomIndex = ZOOMS.indexOf(zoom)
 
+  // ---- Text view: lay the text out again as chapters (once), then open it at this page ----
+  const queryClient = useQueryClient()
+  const [building, setBuilding] = useState<{ done: number; total: number } | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const cancelBuild = useRef<AbortController | null>(null)
+  useEffect(() => () => cancelBuild.current?.abort(), [])
+  const toTextView = async () => {
+    const at = currentRef.current
+    const controller = new AbortController()
+    cancelBuild.current = controller
+    setNotice(null)
+    setBuilding({ done: 0, total: pages })
+    try {
+      const manifest = await ensureReflow(
+        book.id,
+        (done, total) => setBuilding({ done, total }),
+        controller.signal,
+      )
+      const reflow = manifest.reflow!
+      const [chapterIndex, block] = reflow.pages[at] ?? [0, 0]
+      window.clearTimeout(saveTimer.current)
+      await setPdfView(book.id, 'reflow')
+      const words = reflow.chapters.slice(0, chapterIndex).reduce((n, c) => n + c.words, 0)
+      const position = {
+        bookId: book.id,
+        chapterIndex,
+        block,
+        offset: 0,
+        percent: reflow.totalWords ? words / reflow.totalWords : 0,
+        updatedAt: Date.now(),
+      }
+      await db.positions.put(position)
+      queryClient.setQueryData<BookManifest>(['manifest', book.id], {
+        ...manifest,
+        pdfView: 'reflow',
+      })
+      navigate(`/read/${book.id}/${chapterIndex}`, {
+        replace: true,
+        state: { restore: position },
+      })
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError')
+        setNotice(
+          e instanceof NoTextError
+            ? e.message
+            : `Couldn't lay out the text: ${(e as Error).message}`,
+        )
+      setBuilding(null)
+    }
+  }
+
   return (
     <div className="fixed inset-0 flex flex-col bg-surface-2 text-fg">
       <header className="flex h-14 shrink-0 items-center gap-1 border-b border-border bg-bg px-2">
@@ -193,6 +215,16 @@ export function PdfReader({ book, page }: { book: BookManifest & { pdf: PdfInfo 
           aria-label="Zoom in"
         >
           <Plus className="size-4" aria-hidden />
+        </button>
+        <button
+          type="button"
+          onClick={() => void toTextView()}
+          disabled={building !== null}
+          className="grid size-10 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-40"
+          aria-label="Show as text"
+          title={book.reflow ? 'Show as text' : 'Show as text (lays out the text once)'}
+        >
+          <AlignLeft className="size-5" aria-hidden />
         </button>
         {book.toc.length > 0 && (
           <button
@@ -239,6 +271,45 @@ export function PdfReader({ book, page }: { book: BookManifest & { pdf: PdfInfo 
           </div>
         )}
       </div>
+
+      {building && (
+        <div
+          className="fixed inset-x-0 bottom-6 z-40 mx-auto w-[min(420px,calc(100vw-32px))] rounded-xl border border-border bg-bg p-4 shadow-xl"
+          role="status"
+        >
+          <p className="text-sm font-medium">Laying out the text…</p>
+          <p className="mt-1 text-xs text-muted">
+            Page {building.done} of {building.total}. This happens once; the text view is kept.
+          </p>
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-surface-2">
+            <div
+              className="h-full bg-accent transition-[width]"
+              style={{ width: `${(building.done / Math.max(1, building.total)) * 100}%` }}
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              cancelBuild.current?.abort()
+              setBuilding(null)
+            }}
+            className="mt-3 text-xs text-muted underline"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+      {notice && (
+        <div
+          className="fixed inset-x-0 bottom-6 z-40 mx-auto flex w-[min(460px,calc(100vw-32px))] items-start gap-3 rounded-xl border border-border bg-bg p-4 text-sm shadow-xl"
+          role="alert"
+        >
+          <p className="flex-1">{notice}</p>
+          <button type="button" onClick={() => setNotice(null)} className="text-muted underline">
+            OK
+          </button>
+        </div>
+      )}
 
       {panel && (
         <Sheet side="left" title="Contents" onClose={() => setPanel(false)}>

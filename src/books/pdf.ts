@@ -70,7 +70,11 @@ export async function inspectPdf(doc: PDFDocumentProxy): Promise<PdfDetails> {
     pages: doc.numPages,
     sizes,
     toc: await outlineToc(doc),
-    cover: await renderCover(doc).catch(() => undefined),
+    // A cover is nice to have: never let it hold up an import.
+    cover: await Promise.race([
+      renderCover(doc).catch(() => undefined),
+      new Promise<undefined>((resolve) => setTimeout(resolve, 10_000)),
+    ]),
   }
 }
 
@@ -123,7 +127,9 @@ async function renderCover(doc: PDFDocumentProxy): Promise<Blob | undefined> {
   const canvas = document.createElement('canvas')
   canvas.width = Math.round(viewport.width)
   canvas.height = Math.round(viewport.height)
-  await page.render({ canvas, viewport }).promise
+  // The print intent draws in one go instead of pacing itself by animation frames, which
+  // stop while the tab is in the background and would stall an import.
+  await page.render({ canvas, viewport, intent: 'print' }).promise
   page.cleanup()
   return new Promise((resolve) => canvas.toBlob((b) => resolve(b ?? undefined), 'image/jpeg', 0.85))
 }

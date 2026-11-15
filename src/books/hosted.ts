@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { isLocalBook, localFileUrl, localImageUrls, localManifest, localText } from './local.ts'
 import type { BookManifest, Catalog } from './types.ts'
 
 /** Hosted library root. Served with the app in dev and prod; override to point at R2 later. */
@@ -29,14 +30,42 @@ export function useCatalog() {
 export function useManifest(id: string | undefined) {
   return useQuery({
     queryKey: ['manifest', id],
-    queryFn: () => getJson<BookManifest>(bookUrl(id!, 'manifest.json')),
+    queryFn: () =>
+      isLocalBook(id!) ? localManifest(id!) : getJson<BookManifest>(bookUrl(id!, 'manifest.json')),
     enabled: Boolean(id),
     staleTime: Infinity,
   })
 }
 
 export function fetchChapter(id: string, file: string) {
-  return getText(bookUrl(id, file))
+  return isLocalBook(id) ? localText(id, file) : getText(bookUrl(id, file))
+}
+
+/**
+ * Where a book's images are. Hosted books: null (paths resolve against the book folder).
+ * Imported books: object URLs by file name, made once per session.
+ */
+export function useBookImages(id: string) {
+  return useQuery({
+    queryKey: ['book-images', id],
+    queryFn: () => (isLocalBook(id) ? localImageUrls(id) : null),
+    staleTime: Infinity,
+    gcTime: Infinity,
+  })
+}
+
+/** The cover's URL: in the hosted folder, or an object URL for an imported book. */
+export function useCoverSrc(id: string, cover: string | undefined) {
+  const local = isLocalBook(id)
+  const query = useQuery({
+    queryKey: ['cover', id, cover],
+    queryFn: () => localFileUrl(id, cover!),
+    enabled: local && Boolean(cover),
+    staleTime: Infinity,
+    gcTime: Infinity,
+  })
+  if (!cover) return undefined
+  return local ? (query.data ?? undefined) : bookUrl(id, cover)
 }
 
 export function useChapterHtml(id: string | undefined, file: string | undefined) {

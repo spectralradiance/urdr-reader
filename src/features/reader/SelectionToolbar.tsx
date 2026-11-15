@@ -41,7 +41,7 @@ export function SelectionToolbar({
           bookId: book.id,
           bookTitle: book.title,
           authors: book.authors,
-          ebookNo: book.source.ebookNo,
+          ebookNo: book.source.name === 'Project Gutenberg' ? book.source.ebookNo : undefined,
           chapterIndex,
           chapterTitle: chapter.title,
           text,

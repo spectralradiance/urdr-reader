@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { bookUrl } from '../books/hosted.ts'
+import { useCoverSrc } from '../books/hosted.ts'
 import { authorName, shortTitle } from '../lib/format.ts'
 
 const HUES = [18, 32, 145, 200, 228, 265, 340, 5]
@@ -13,10 +13,11 @@ export function Cover({
   className?: string
 }) {
   const [failed, setFailed] = useState(false)
-  if (book.cover && !failed) {
+  const src = useCoverSrc(book.id, book.cover)
+  if (src && !failed) {
     return (
       <img
-        src={bookUrl(book.id, book.cover)}
+        src={src}
         alt=""
         loading="lazy"
         onError={() => setFailed(true)}

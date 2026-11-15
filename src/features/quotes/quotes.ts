@@ -85,7 +85,8 @@ export function citation(q: Pick<Quote, 'authors' | 'bookTitle' | 'chapterTitle'
 }
 
 export function quoteWithCitation(q: Quote): string {
-  return `“${q.text}”\n— ${citation(q)} (Project Gutenberg #${q.ebookNo})`
+  const source = q.ebookNo ? ` (Project Gutenberg #${q.ebookNo})` : ''
+  return `“${q.text}”\n— ${citation(q)}${source}`
 }
 
 export function quotesToMarkdown(quotes: Quote[]): string {
@@ -93,7 +94,8 @@ export function quotesToMarkdown(quotes: Quote[]): string {
   for (const q of quotes) byBook.set(q.bookId, [...(byBook.get(q.bookId) ?? []), q])
   const sections = [...byBook.values()].map((qs) => {
     const first = qs[0]
-    const header = `## ${shortTitle(first.bookTitle)}\n\n${first.authors.map(authorName).join(', ')} · https://www.gutenberg.org/ebooks/${first.ebookNo}`
+    const link = first.ebookNo ? ` · https://www.gutenberg.org/ebooks/${first.ebookNo}` : ''
+    const header = `## ${shortTitle(first.bookTitle)}\n\n${first.authors.map(authorName).join(', ') || 'Anonymous'}${link}`
     const items = qs
       .toSorted((a, b) => a.chapterIndex - b.chapterIndex || a.start.block - b.start.block)
       .map((q) => {
@@ -106,5 +108,5 @@ export function quotesToMarkdown(quotes: Quote[]): string {
       })
     return [header, ...items].join('\n\n')
   })
-  return `# Quotes from Urdr\n\nExported ${new Date().toISOString().slice(0, 10)}. Texts from Project Gutenberg, public domain in the USA.\n\n${sections.join('\n\n---\n\n')}\n`
+  return `# Quotes from Urdr\n\nExported ${new Date().toISOString().slice(0, 10)}. Project Gutenberg texts are public domain in the USA.\n\n${sections.join('\n\n---\n\n')}\n`
 }

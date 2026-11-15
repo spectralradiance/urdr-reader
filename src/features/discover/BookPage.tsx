@@ -1,10 +1,12 @@
 import { DOMPurify } from '../../lib/sanitize.ts'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { BookmarkPlus, Check, ExternalLink, Play, Quote } from 'lucide-react'
+import { BookmarkPlus, Check, Download, ExternalLink, Play, Quote, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { useLicense, useManifest } from '../../books/hosted.ts'
-import type { BookManifest } from '../../books/types.ts'
+import { deleteLocalBook } from '../../books/local.ts'
+import type { BookManifest, EpubSource } from '../../books/types.ts'
+import { downloadOriginal, formatBytes } from '../library/localBooks.ts'
 import { db } from '../../db/db.ts'
 import { authorName, readingTime, shortTitle, subtitle } from '../../lib/format.ts'
 import { Cover } from '../../ui/Cover.tsx'
@@ -64,18 +66,20 @@ export function BookPage() {
               <Play className="size-4" aria-hidden />
               {position ? `Continue · ${Math.round(position.percent * 100)}%` : 'Start reading'}
             </Link>
-            <button
-              type="button"
-              onClick={toggleShelf}
-              className="inline-flex items-center gap-2 rounded-full border border-border px-5 py-2.5 text-sm hover:bg-surface-2"
-            >
-              {onShelf ? (
-                <Check className="size-4" aria-hidden />
-              ) : (
-                <BookmarkPlus className="size-4" aria-hidden />
-              )}
-              {onShelf ? 'In your library' : 'Add to library'}
-            </button>
+            {book.source.name !== 'EPUB' && (
+              <button
+                type="button"
+                onClick={toggleShelf}
+                className="inline-flex items-center gap-2 rounded-full border border-border px-5 py-2.5 text-sm hover:bg-surface-2"
+              >
+                {onShelf ? (
+                  <Check className="size-4" aria-hidden />
+                ) : (
+                  <BookmarkPlus className="size-4" aria-hidden />
+                )}
+                {onShelf ? 'In your library' : 'Add to library'}
+              </button>
+            )}
             {quoteCount ? (
               <Link
                 to={`/quotes?book=${book.id}`}
@@ -112,7 +116,11 @@ export function BookPage() {
             </section>
 
             <aside className="space-y-8">
-              <Citation book={book} />
+              {book.source.name === 'EPUB' ? (
+                <LocalSource book={book} source={book.source} />
+              ) : (
+                <Citation book={book} />
+              )}
             </aside>
           </div>
         </div>
@@ -121,9 +129,45 @@ export function BookPage() {
   )
 }
 
+/** An EPUB the reader imported: where it came from, and getting it back out. */
+function LocalSource({ book, source }: { book: BookManifest; source: EpubSource }) {
+  const navigate = useNavigate()
+  const remove = async () => {
+    if (!window.confirm(`Delete “${book.title}” from this device? Saved quotes are kept.`)) return
+    await deleteLocalBook(book.id)
+    navigate('/library')
+  }
+  return (
+    <section className="rounded-lg border border-border p-4 text-sm">
+      <h2 className="font-medium">Your EPUB</h2>
+      <p className="mt-2 break-all text-muted">{source.fileName}</p>
+      <p className="mt-1 text-muted">
+        {formatBytes(source.size)} · imported {source.imported}. Stored on this device only.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => void downloadOriginal(book.id, source.fileName)}
+          className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 hover:bg-surface-2"
+        >
+          <Download className="size-3.5" aria-hidden /> Download
+        </button>
+        <button
+          type="button"
+          onClick={() => void remove()}
+          className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-red-600 hover:bg-surface-2 dark:text-red-400"
+        >
+          <Trash2 className="size-3.5" aria-hidden /> Delete
+        </button>
+      </div>
+    </section>
+  )
+}
+
 function Citation({ book }: { book: BookManifest }) {
   const [showLicense, setShowLicense] = useState(false)
   const license = useLicense(book.id, showLicense && book.hasLicense)
+  if (book.source.name !== 'Project Gutenberg') return null
   return (
     <section className="rounded-lg border border-border p-4 text-sm">
       <h2 className="font-medium">Source</h2>

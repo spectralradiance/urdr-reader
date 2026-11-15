@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DOMParser } from 'linkedom'
 import { parseEpub, type DomParserLike } from '../../src/books/parse/epub.ts'
-import type { BookManifest, Catalog, CatalogEntry } from '../../src/books/types.ts'
+import type { BookManifest, Catalog, CatalogEntry, GutenbergSource } from '../../src/books/types.ts'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..')
 const OUT = join(ROOT, 'public/library')
@@ -114,7 +114,8 @@ const books: CatalogEntry[] = []
 for (const dir of await readdir(join(OUT, 'books'))) {
   const path = join(OUT, 'books', dir, 'manifest.json')
   if (!existsSync(path)) continue
-  const m: BookManifest = JSON.parse(await readFile(path, 'utf8'))
+  // The hosted library is all Project Gutenberg.
+  const m: BookManifest & { source: GutenbergSource } = JSON.parse(await readFile(path, 'utf8'))
   books.push({
     id: m.id,
     ebookNo: m.source.ebookNo,

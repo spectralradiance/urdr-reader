@@ -1,40 +1,256 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { BookUp, Check, CircleAlert, LoaderCircle, Search, X } from 'lucide-react'
+import { useRef, useState, type DragEvent } from 'react'
 import { Link } from 'react-router'
-import { db } from '../../db/db.ts'
+import { deleteLocalBook, ImportError, importEpub, persistStorage } from '../../books/local.ts'
+import { db, type ShelfBook } from '../../db/db.ts'
 import { authorName, shortTitle } from '../../lib/format.ts'
 import { Cover } from '../../ui/Cover.tsx'
+import {
+  arrangeShelf,
+  FILTERS,
+  isFinished,
+  SORTS,
+  type LibraryFilter,
+  type LibrarySort,
+} from './localBooks.ts'
+
+type ImportRow = {
+  key: string
+  name: string
+  state: 'working' | 'added' | 'exists' | 'error'
+  message?: string
+  bookId?: string
+}
+
+/** Imported books are deleted from the device; hosted ones just leave the shelf. */
+const removeBook = async (b: ShelfBook) => {
+  if (b.bookId.startsWith('epub-')) {
+    if (!window.confirm(`Delete “${b.title}” from this device? Saved quotes are kept.`)) return
+    await deleteLocalBook(b.bookId)
+  } else {
+    await db.shelf.delete(b.bookId)
+  }
+}
+
+const VIEW_KEY = 'urdr.library.view'
+
+function savedView(): { filter: LibraryFilter; sort: LibrarySort } {
+  try {
+    const v = JSON.parse(localStorage.getItem(VIEW_KEY) ?? '{}')
+    return { filter: v.filter ?? 'all', sort: v.sort ?? 'recent' }
+  } catch {
+    return { filter: 'all', sort: 'recent' }
+  }
+}
 
 export function LibraryPage() {
   const shelf = useLiveQuery(() => db.shelf.toArray(), [])
   const positions = useLiveQuery(() => db.positions.toArray(), [])
   const progress = new Map(positions?.map((p) => [p.bookId, p]) ?? [])
 
-  // Most recently read first, then most recently added.
-  const books = (shelf ?? []).toSorted(
-    (a, b) =>
-      (progress.get(b.bookId)?.updatedAt ?? b.addedAt) -
-      (progress.get(a.bookId)?.updatedAt ?? a.addedAt),
-  )
+  const [view, setView] = useState(savedView)
+  const [query, setQuery] = useState('')
+  const changeView = (next: Partial<typeof view>) => {
+    const v = { ...view, ...next }
+    setView(v)
+    try {
+      localStorage.setItem(VIEW_KEY, JSON.stringify(v))
+    } catch {
+      // Private mode: the view just isn't remembered.
+    }
+  }
+  const books = arrangeShelf(shelf ?? [], progress, { ...view, query })
+
+  // ---- Importing ----
+  const fileInput = useRef<HTMLInputElement>(null)
+  const [imports, setImports] = useState<ImportRow[]>([])
+  const [dragging, setDragging] = useState(false)
+  const update = (key: string, patch: Partial<ImportRow>) =>
+    setImports((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)))
+
+  const importFiles = async (files: File[]) => {
+    const epubs = files.filter((f) => /\.epub$/i.test(f.name) || f.type === 'application/epub+zip')
+    const others = files.filter((f) => !epubs.includes(f))
+    const rows: ImportRow[] = [
+      ...epubs.map((f) => ({ key: crypto.randomUUID(), name: f.name, state: 'working' as const })),
+      ...others.map((f) => ({
+        key: crypto.randomUUID(),
+        name: f.name,
+        state: 'error' as const,
+        message: 'Not an EPUB file.',
+      })),
+    ]
+    setImports((prev) => [...rows, ...prev.filter((r) => r.state !== 'working')])
+    if (epubs.length) void persistStorage()
+    // One at a time: parsing is heavy, and the rows fill in as each finishes.
+    for (const [i, file] of epubs.entries()) {
+      const key = rows[i].key
+      try {
+        const result = await importEpub(file)
+        update(key, {
+          state: result.status,
+          bookId: result.id,
+          name: result.title,
+          message: result.status === 'exists' ? 'Already in your library.' : undefined,
+        })
+      } catch (e) {
+        update(key, {
+          state: 'error',
+          message:
+            e instanceof ImportError ? e.message : `Couldn't import: ${(e as Error).message}`,
+        })
+      }
+    }
+  }
+
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault()
+    setDragging(false)
+    void importFiles([...e.dataTransfer.files])
+  }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8">
-      <h1 className="font-serif text-3xl">Your library</h1>
+    <div
+      className="relative mx-auto min-h-[70vh] max-w-6xl px-4 py-8"
+      onDragOver={(e) => {
+        if (![...e.dataTransfer.types].includes('Files')) return
+        e.preventDefault()
+        setDragging(true)
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false)
+      }}
+      onDrop={onDrop}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-serif text-3xl">Your library</h1>
+        <button
+          type="button"
+          onClick={() => fileInput.current?.click()}
+          className="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-fg hover:opacity-90"
+        >
+          <BookUp className="size-4" aria-hidden /> Add EPUBs
+        </button>
+        <input
+          ref={fileInput}
+          type="file"
+          accept=".epub,application/epub+zip"
+          multiple
+          hidden
+          onChange={(e) => {
+            void importFiles([...(e.target.files ?? [])])
+            e.target.value = ''
+          }}
+        />
+      </div>
+      <p className="mt-1 text-sm text-muted">
+        Open DRM-free EPUBs from your device, or drop them here. They stay on this device.
+      </p>
+
+      {imports.length > 0 && (
+        <ul className="mt-5 space-y-1.5 rounded-lg border border-border bg-surface p-3 text-sm">
+          {imports.map((r) => (
+            <li key={r.key} className="flex items-start gap-2">
+              {r.state === 'working' ? (
+                <LoaderCircle className="mt-0.5 size-4 shrink-0 animate-spin text-muted" />
+              ) : r.state === 'error' ? (
+                <CircleAlert className="mt-0.5 size-4 shrink-0 text-red-600 dark:text-red-400" />
+              ) : (
+                <Check className="mt-0.5 size-4 shrink-0 text-accent" />
+              )}
+              <span className="min-w-0">
+                {r.bookId ? (
+                  <Link to={`/book/${r.bookId}`} className="font-medium hover:underline">
+                    {r.name}
+                  </Link>
+                ) : (
+                  <span className="font-medium break-all">{r.name}</span>
+                )}
+                {r.state === 'working' && <span className="text-muted"> · reading…</span>}
+                {r.state === 'added' && <span className="text-muted"> · added</span>}
+                {r.message && <span className="block text-muted">{r.message}</span>}
+              </span>
+            </li>
+          ))}
+          {!imports.some((r) => r.state === 'working') && (
+            <li>
+              <button
+                type="button"
+                onClick={() => setImports([])}
+                className="text-xs text-muted underline"
+              >
+                Dismiss
+              </button>
+            </li>
+          )}
+        </ul>
+      )}
+
+      {Boolean(shelf?.length) && (
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          <label className="relative min-w-48 flex-1 sm:max-w-xs">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted"
+              aria-hidden
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search title or author"
+              aria-label="Search your library"
+              className="w-full rounded-full border border-border bg-bg py-1.5 pr-3 pl-8 text-sm"
+            />
+          </label>
+          <div className="flex flex-wrap gap-1" role="group" aria-label="Show">
+            {FILTERS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                aria-pressed={view.filter === f.id}
+                onClick={() => changeView({ filter: f.id })}
+                className={`rounded-full px-3 py-1 text-sm ${view.filter === f.id ? 'bg-fg text-bg' : 'text-muted hover:bg-surface-2 hover:text-fg'}`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <select
+            value={view.sort}
+            onChange={(e) => changeView({ sort: e.target.value as LibrarySort })}
+            aria-label="Sort by"
+            className="ml-auto rounded-md border border-border bg-bg px-2 py-1 text-sm"
+          >
+            {SORTS.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       {shelf?.length === 0 && (
         <p className="mt-6 text-muted">
           Nothing here yet.{' '}
           <Link to="/" className="text-accent underline">
             Find something to read
-          </Link>
-          .
+          </Link>{' '}
+          or add an EPUB.
         </p>
+      )}
+      {Boolean(shelf?.length) && books.length === 0 && (
+        <p className="mt-8 text-muted">No books match.</p>
       )}
 
       <ul className="mt-8 grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
         {books.map((b) => {
           const p = progress.get(b.bookId)
+          const percent = Math.round((p?.percent ?? 0) * 100)
+          const local = b.bookId.startsWith('epub-')
           return (
-            <li key={b.bookId}>
+            <li key={b.bookId} className="group relative">
               <Link to={p ? `/read/${b.bookId}` : `/book/${b.bookId}`} className="block">
                 <Cover
                   book={{ id: b.bookId, title: b.title, authors: b.authors, cover: b.cover }}
@@ -43,20 +259,41 @@ export function LibraryPage() {
                 <p className="line-clamp-1 text-xs text-muted">
                   {b.authors.map(authorName).join(', ') || 'Anonymous'}
                 </p>
-                <div
-                  className="mt-2 h-1 overflow-hidden rounded-full bg-surface-2"
-                  title={`${Math.round((p?.percent ?? 0) * 100)}% read`}
-                >
+                <div className="mt-2 flex items-center gap-2">
                   <div
-                    className="h-full bg-accent"
-                    style={{ width: `${Math.round((p?.percent ?? 0) * 100)}%` }}
-                  />
+                    className="h-1 flex-1 overflow-hidden rounded-full bg-surface-2"
+                    title={`${percent}% read`}
+                  >
+                    <div className="h-full bg-accent" style={{ width: `${percent}%` }} />
+                  </div>
+                  {isFinished(b, p) ? (
+                    <span className="text-[10px] text-muted uppercase">Done</span>
+                  ) : (
+                    local && <span className="text-[10px] text-muted uppercase">EPUB</span>
+                  )}
                 </div>
               </Link>
+              <button
+                type="button"
+                onClick={() => void removeBook(b)}
+                aria-label={local ? `Delete ${b.title}` : `Remove ${b.title} from library`}
+                title={local ? 'Delete from this device' : 'Remove from library'}
+                className="absolute top-1.5 right-1.5 grid size-7 place-items-center rounded-full bg-bg/85 text-muted opacity-0 shadow-sm ring-1 ring-border group-hover:opacity-100 hover:text-fg focus-visible:opacity-100"
+              >
+                <X className="size-4" aria-hidden />
+              </button>
             </li>
           )
         })}
       </ul>
+
+      {dragging && (
+        <div className="pointer-events-none fixed inset-0 z-40 grid place-items-center bg-bg/80 backdrop-blur-sm">
+          <p className="rounded-xl border-2 border-dashed border-accent px-10 py-8 font-serif text-xl">
+            Drop EPUBs to add them
+          </p>
+        </div>
+      )}
     </div>
   )
 }

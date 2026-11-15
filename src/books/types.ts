@@ -14,12 +14,23 @@ export type ChapterInfo = {
   words: number
 }
 
-export type BookSource = {
+export type GutenbergSource = {
   name: 'Project Gutenberg'
   ebookNo: number
   url: string
   processed: string
 }
+
+/** An EPUB the reader opened from their device. Stored only there. */
+export type EpubSource = {
+  name: 'EPUB'
+  fileName: string
+  /** Bytes of the original file. */
+  size: number
+  imported: string
+}
+
+export type BookSource = GutenbergSource | EpubSource
 
 export type BookManifest = {
   id: string

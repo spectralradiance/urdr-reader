@@ -1,4 +1,5 @@
-import { Dexie, type EntityTable } from 'dexie'
+import { Dexie, type EntityTable, type Table } from 'dexie'
+import type { BookManifest } from '../books/types.ts'
 import { hashId } from '../feeds/text.ts'
 
 export type ReadingPosition = {
@@ -95,7 +96,8 @@ export type Quote = {
   bookId: string
   bookTitle: string
   authors: string[]
-  ebookNo: number
+  /** Project Gutenberg books only. */
+  ebookNo?: number
   chapterIndex: number
   chapterTitle: string
   text: string
@@ -103,6 +105,24 @@ export type Quote = {
   start: { block: number; offset: number }
   end: { block: number; offset: number }
   createdAt: number
+}
+
+/** An imported EPUB's manifest. Its chapters, images and the original file are BookFiles. */
+export type LocalBook = {
+  id: string
+  manifest: BookManifest
+  addedAt: number
+}
+
+/**
+ * One file of an imported book: `ch-N.html` (text), `images/NAME`, the cover, and
+ * `original.epub` so the book can be downloaded again or re-parsed by a better parser.
+ */
+export type BookFile = {
+  bookId: string
+  path: string
+  text?: string
+  blob?: Blob
 }
 
 export const db = new Dexie('urdr') as Dexie & {
@@ -113,6 +133,8 @@ export const db = new Dexie('urdr') as Dexie & {
   filters: EntityTable<ContentFilter, 'id'>
   settings: EntityTable<SettingsRow, 'key'>
   quotes: EntityTable<Quote, 'id'>
+  localBooks: EntityTable<LocalBook, 'id'>
+  bookFiles: Table<BookFile, [string, string]>
 }
 
 db.version(1).stores({
@@ -161,6 +183,12 @@ db.version(4)
 db.version(5).stores({
   sources: 'id, &feedUrl, addedAt, *tags',
   filters: 'id, createdAt',
+})
+
+// Your own EPUBs, stored on the device.
+db.version(6).stores({
+  localBooks: 'id, addedAt',
+  bookFiles: '[bookId+path], bookId',
 })
 
 /** The database's name before the app was renamed from Echtra to Urdr. */

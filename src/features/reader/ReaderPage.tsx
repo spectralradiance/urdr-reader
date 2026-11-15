@@ -20,7 +20,7 @@ import {
   type PointerEvent,
 } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
-import { useChapterHtml, useManifest } from '../../books/hosted.ts'
+import { useBookImages, useChapterHtml, useManifest } from '../../books/hosted.ts'
 import type { BookManifest } from '../../books/types.ts'
 import { db, type ReadingPosition } from '../../db/db.ts'
 import { displayHeading, readingTime, shortTitle } from '../../lib/format.ts'
@@ -92,9 +92,11 @@ function Reader({
   const [settings, updateSettings] = useSettings()
   const chapter = book.chapters[index]
   const raw = useChapterHtml(book.id, chapter.file)
+  const images = useBookImages(book.id)
+  const imageUrls = images.data
   const html = useMemo(
-    () => (raw.data ? prepareChapter(book.id, raw.data) : ''),
-    [book.id, raw.data],
+    () => (raw.data && imageUrls !== undefined ? prepareChapter(book.id, raw.data, imageUrls) : ''),
+    [book.id, raw.data, imageUrls],
   )
 
   const contentRef = useRef<HTMLDivElement>(null)

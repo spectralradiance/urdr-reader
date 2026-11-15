@@ -164,9 +164,20 @@ in the browser.
 
 ### 3. Your own EPUBs
 
-Open an EPUB file from the device. It goes through the same parser in the Web Worker and is
+Open an EPUB file from the device. It goes through the same parser and is
 stored locally (never uploaded), with the same manifest shape. DRM-protected files are
 refused with a clear message.
+
+Built (web): `src/books/local.ts`. The Library page takes EPUBs from a file picker or by
+drag and drop. Each is hashed (`epub-<sha256 prefix>`, so a second import finds the first),
+checked for DRM (Adobe `rights.xml`, Apple `sinf.xml`, Readium LCP, or any encryption beyond
+font obfuscation), parsed, and stored in IndexedDB: manifest in `localBooks`; chapters,
+images, cover and the original file in `bookFiles`. `useManifest`/`useChapterHtml` read these
+for `epub-` ids, and images and covers become object URLs. The library can be searched,
+filtered (reading, not started, finished, your EPUBs) and sorted; imported books can be
+downloaded again or deleted (quotes are kept). The app asks for persistent storage on the
+first import. Parsing runs on the main thread for now, because the parser needs a DOMParser,
+which workers lack. Moving it to a worker means a DOM-free XML parser.
 
 ### 4. Wikipedia
 
@@ -352,10 +363,10 @@ Your note, if any.
 | Done | Read feed articles in-app | Full text from the feed; excerpt-only feeds say so |
 | Done | Tags, filter rules, OPML import/export | Manage page at `/feeds/manage` |
 | Done | Follow a Substack profile's Reads | Public profile, no sign-in; undocumented endpoint, may change |
+| Done | Your own EPUB library | Import, DRM refusal, search/filter/sort, download, delete |
 | Done | Text-to-speech for chapters and articles | Web Speech API; native plugin on mobile later |
 | Next | Grid and magazine layouts | |
 | Next | Readability fallback for excerpt-only feeds | Needs a page relay on the web build |
-| v1 | EPUB import | Existing parser |
 | v1 | Offline reading | Service worker + IndexedDB; native storage on mobile |
 | v1 | Reading stats | |
 | v1 | Highlights export to Verdandi | Format above |

@@ -3,7 +3,8 @@ import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type RefObjec
 import { offsetsToRange } from '../quotes/quotes.ts'
 import { useSettings } from '../reader/settings.ts'
 import { buildSegments, type Segment } from './segments.ts'
-import { loadVoices, pickVoice, speaker, speechSupported } from './speaker.ts'
+import { loadVoices, pickVoice, speechSupported, voicesFor } from '@norn-apps/speech'
+import { speaker } from './speaker.ts'
 
 const HIGHLIGHT = 'urdr-speech'
 
@@ -47,7 +48,7 @@ export function useSpeech(
 
   const voices = useQuery({ queryKey: ['tts-voices'], queryFn: loadVoices, staleTime: Infinity })
   const all = voices.data ?? []
-  const voice = pickVoice(all, lang, settings.ttsVoice)
+  const voice = pickVoice(all, { lang, preferred: settings.ttsVoice })
   useEffect(() => {
     speaker.configure({ voice, rate: settings.ttsRate, lang })
   }, [voice, settings.ttsRate, lang])
@@ -56,10 +57,10 @@ export function useSpeech(
   useEffect(() => {
     const content = contentRef.current
     if (!content || !html) return
-    speaker.setSegments(buildSegments(content, lang))
+    speaker.load(buildSegments(content, lang))
     clearHighlight()
     if (pendingBlock.current !== null) {
-      speaker.play(speaker.firstAt(pendingBlock.current))
+      speaker.play(firstAt(pendingBlock.current))
       pendingBlock.current = null
     }
   }, [contentRef, html, lang])
@@ -86,17 +87,15 @@ export function useSpeech(
     ms.setActionHandler('nexttrack', () => speaker.skip(1))
   }, [state.playing, title, artist])
 
-  const base = (lang ?? navigator.language).split('-')[0].toLowerCase()
   return {
     supported: speechSupported(),
     playing: state.playing,
     error: state.error,
-    voices: all.filter((v) => v.lang.toLowerCase().startsWith(base)),
+    voices: voicesFor(all, lang),
     voice,
     rate: settings.ttsRate,
     /** Start at the first sentence of `block` (default: where the speaker last was). */
-    play: (block?: number) =>
-      speaker.play(block === undefined ? undefined : speaker.firstAt(block)),
+    play: (block?: number) => speaker.play(block === undefined ? undefined : firstAt(block)),
     pause: () => speaker.stop(),
     skip: (delta: number) => speaker.skip(delta),
     /** Stop and remove the highlight. */
@@ -121,6 +120,9 @@ export function useSpeech(
 }
 
 export type Speech = ReturnType<typeof useSpeech>
+
+/** Index of the first segment at or after `block`. */
+const firstAt = (block: number) => speaker.findIndex((s) => s.block >= block)
 
 function highlight(content: HTMLElement | null, seg: Segment) {
   if (!content || typeof Highlight === 'undefined' || !CSS.highlights) return

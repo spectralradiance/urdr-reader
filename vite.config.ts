@@ -1,6 +1,7 @@
 import { lookup } from 'node:dns/promises'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import { kokoroAssets } from '@norn-apps/speech-kokoro/vite'
 import { defineConfig, type Plugin } from 'vite'
 import { checkHostName, isPrivateIp, relayFeed } from './worker/feed.ts'
 import { relaySubstackProfile } from './worker/substackProfile.ts'
@@ -59,7 +60,10 @@ function feedRelay(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss(), feedRelay()],
+  // kokoroAssets serves ONNX Runtime's files for the Kokoro voices from the app, not a CDN.
+  plugins: [react(), tailwindcss(), feedRelay(), kokoroAssets()],
+  // The Kokoro worker's runtime loads part of itself on demand, which needs module workers.
+  worker: { format: 'es' },
   server: {
     proxy: {
       // Dev stand-in for the Cloudflare Worker proxy (worker/index.ts).

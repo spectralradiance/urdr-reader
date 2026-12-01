@@ -1,6 +1,8 @@
 import { Pause, Play, SkipBack, SkipForward, X } from 'lucide-react'
+import type { KokoroStatus } from '@norn-apps/speech-kokoro'
 import type { CSSProperties } from 'react'
 import type { Speech } from './useSpeech.ts'
+import { isKokoro } from './voices.ts'
 
 const RATES = [0.75, 1, 1.25, 1.5, 1.75, 2]
 
@@ -67,26 +69,78 @@ export function SpeechPlayer({
         ))}
       </select>
 
-      {speech.voices.length > 1 && (
+      {speech.voices.length + speech.kokoroVoices.length > 1 && (
         <select
           value={speech.voice?.voiceURI ?? ''}
           onChange={(e) => speech.setVoice(e.target.value)}
           aria-label="Voice"
+          title="Kokoro voices are made on this device, on the graphics card where it can; the first one downloads a voice model once"
           className="w-28 min-w-0 truncate rounded-md border border-border bg-bg px-1.5 py-1 text-xs sm:w-40"
         >
-          {speech.voices.map((v) => (
-            <option key={v.voiceURI} value={v.voiceURI}>
-              {v.name}
-            </option>
-          ))}
+          {speech.voices.length > 0 && (
+            <optgroup label="This device’s voices">
+              {speech.voices.map((v) => (
+                <option key={v.voiceURI} value={v.voiceURI}>
+                  {v.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
+          {speech.kokoroVoices.length > 0 && (
+            <optgroup label="Kokoro (neural, made on this device)">
+              {speech.kokoroVoices.map((v) => (
+                <option key={v.voiceURI} value={v.voiceURI}>
+                  {v.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
       )}
+
+      {isKokoro(speech.voice) && <KokoroState status={speech.kokoroStatus} />}
 
       {speech.error && (
         <span className="text-xs text-red-600 dark:text-red-400">{speech.error}</span>
       )}
     </Shell>
   )
+}
+
+/** Where Kokoro's model is: downloading, starting, on the GPU or the CPU, or failed. */
+function KokoroState({ status }: { status: KokoroStatus }) {
+  const className = 'shrink-0 text-xs text-muted'
+  if (status.state === 'loading') {
+    const percent = status.fraction === null ? null : Math.round(status.fraction * 100)
+    return (
+      <span
+        className={className}
+        title="The Kokoro voice model downloads once, then stays on this device"
+      >
+        {percent === null || percent >= 100 ? 'Starting…' : `Downloading ${percent}%`}
+      </span>
+    )
+  }
+  if (status.state === 'ready')
+    return (
+      <span
+        className={className}
+        title={
+          status.device === 'webgpu'
+            ? 'Kokoro runs on the graphics card (WebGPU)'
+            : 'Kokoro runs on the processor: no WebGPU here'
+        }
+      >
+        {status.device === 'webgpu' ? 'GPU' : 'CPU'}
+      </span>
+    )
+  if (status.state === 'error')
+    return (
+      <span className="text-xs text-red-600 dark:text-red-400" title={status.message}>
+        Kokoro failed to load
+      </span>
+    )
+  return null
 }
 
 function Shell({

@@ -3,8 +3,9 @@ import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type RefObjec
 import { offsetsToRange } from '../quotes/quotes.ts'
 import { useSettings } from '../reader/settings.ts'
 import { buildSegments, type Segment } from './segments.ts'
-import { loadVoices, pickVoice, speechSupported, voicesFor } from '@norn-apps/speech'
-import { speaker } from './speaker.ts'
+import { loadVoices, speechSupported, voicesFor } from '@norn-apps/speech'
+import { kokoro, kokoroStatusStore, speaker } from './speaker.ts'
+import { chooseVoice, isKokoro, kokoroVoicesFor } from './voices.ts'
 
 const HIGHLIGHT = 'urdr-speech'
 
@@ -48,9 +49,16 @@ export function useSpeech(
 
   const voices = useQuery({ queryKey: ['tts-voices'], queryFn: loadVoices, staleTime: Infinity })
   const all = voices.data ?? []
-  const voice = pickVoice(all, { lang, preferred: settings.ttsVoice })
+  const kokoroVoices = kokoroVoicesFor(lang)
+  const voice = chooseVoice(all, { lang, preferred: settings.ttsVoice })
+  const kokoroStatus = useSyncExternalStore(
+    kokoroStatusStore.subscribe,
+    kokoroStatusStore.getSnapshot,
+  )
   useEffect(() => {
     speaker.configure({ voice, rate: settings.ttsRate, lang })
+    // A Kokoro voice was chosen: get its model ready (the first time, a download).
+    if (isKokoro(voice)) kokoro.load()
   }, [voice, settings.ttsRate, lang])
 
   // New page content: rebuild the segments; continue if a chapter change asked to.
@@ -88,11 +96,16 @@ export function useSpeech(
   }, [state.playing, title, artist])
 
   return {
-    supported: speechSupported(),
+    supported: speechSupported() || kokoroVoices.length > 0,
     playing: state.playing,
     error: state.error,
+    /** The browser's own voices for the text's language. */
     voices: voicesFor(all, lang),
+    /** Kokoro's neural voices, made on this device; English only. */
+    kokoroVoices,
     voice,
+    /** Kokoro's model: downloading, ready (on the GPU or CPU), failed. */
+    kokoroStatus,
     rate: settings.ttsRate,
     /** Start at the first sentence of `block` (default: where the speaker last was). */
     play: (block?: number) => speaker.play(block === undefined ? undefined : firstAt(block)),
@@ -113,7 +126,9 @@ export function useSpeech(
       void updateSettings({ ttsRate: rate })
     },
     setVoice: (uri: string) => {
-      speaker.configure({ voice: all.find((v) => v.voiceURI === uri) ?? null }, { restart: true })
+      const next =
+        kokoroVoices.find((v) => v.voiceURI === uri) ?? all.find((v) => v.voiceURI === uri)
+      speaker.configure({ voice: next ?? null }, { restart: true })
       void updateSettings({ ttsVoice: uri })
     },
   }

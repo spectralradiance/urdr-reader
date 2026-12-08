@@ -289,3 +289,7 @@ body {
 ::highlight(urdr-speech) {
   background-color: color-mix(in srgb, var(--accent) 28%, transparent);
 }
+/* The word being read aloud, where the voice says where it is. */
+::highlight(urdr-speech-word) {
+  background-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}

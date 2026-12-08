@@ -1,6 +1,6 @@
 import { DOMParser } from 'linkedom'
 import { expect, it } from 'vitest'
-import { buildSegments } from './segments.ts'
+import { blockOffset, buildSegments } from './segments.ts'
 
 it('buildSegments indexes top-level blocks with offsets into their text', () => {
   const doc = new DOMParser().parseFromString(
@@ -13,4 +13,15 @@ it('buildSegments indexes top-level blocks with offsets into their text', () => 
   const p = content.children[1].textContent ?? ''
   for (const s of segs.filter((x) => x.block === 1))
     expect(p.slice(s.start, s.end).trim()).toBe(s.text)
+})
+
+it('blockOffset finds a spoken word in text with runs of whitespace', () => {
+  const raw = '  The  first\n   line'
+  const spoken = raw.replace(/\s+/g, ' ').trim()
+  const word = (start: number, end: number) =>
+    raw.slice(blockOffset(raw, start), blockOffset(raw, end))
+  expect(word(0, 3)).toBe('The')
+  expect(word(4, 9)).toBe('first')
+  expect(word(10, 14)).toBe('line')
+  expect(blockOffset(raw, spoken.length)).toBe(raw.length)
 })

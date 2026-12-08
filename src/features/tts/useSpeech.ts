@@ -2,12 +2,13 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from 'react'
 import { offsetsToRange } from '../quotes/quotes.ts'
 import { useSettings } from '../reader/settings.ts'
-import { buildSegments, type Segment } from './segments.ts'
+import { blockOffset, buildSegments, type Segment } from './segments.ts'
 import { loadVoices, speechSupported, voicesFor } from '@norn-apps/speech'
 import { kokoro, kokoroStatusStore, speaker } from './speaker.ts'
 import { chooseVoice, isKokoro, kokoroVoicesFor } from './voices.ts'
 
 const HIGHLIGHT = 'urdr-speech'
+const WORD = 'urdr-speech-word'
 
 export type SpeechOptions = {
   /** BCP 47 language of the text, for sentence splitting and the default voice. */
@@ -23,7 +24,7 @@ export type SpeechOptions = {
 
 /**
  * Text-to-speech over the page in `contentRef`. Rebuilds what to say whenever `html` changes,
- * highlights the sentence being spoken, and exposes play/pause/skip plus voice and speed.
+ * highlights the sentence being spoken (and the word, where the voice reports it), and exposes play/pause/skip plus voice and speed.
  */
 export function useSpeech(
   contentRef: RefObject<HTMLElement | null>,
@@ -43,6 +44,8 @@ export function useSpeech(
         highlight(contentRef.current, seg)
         onSegment?.(seg)
       },
+      // Voices that can say where they are also mark the word; others leave the sentence.
+      onWord: (seg, start, end) => highlightWord(contentRef.current, seg, start, end),
       onEnd,
     })
   }, [contentRef, onSegment, onEnd])
@@ -146,8 +149,25 @@ function highlight(content: HTMLElement | null, seg: Segment) {
     end: { block: seg.block, offset: seg.end },
   })
   if (range) CSS.highlights.set(HIGHLIGHT, new Highlight(range))
+  CSS.highlights.delete(WORD)
+}
+
+/** Marks the word being spoken: `start` and `end` are offsets into the segment's text. */
+function highlightWord(content: HTMLElement | null, seg: Segment, start: number, end: number) {
+  if (!content || typeof Highlight === 'undefined' || !CSS.highlights) return
+  const raw = (content.children[seg.block]?.textContent ?? '').slice(seg.start, seg.end)
+  const range = offsetsToRange(content, {
+    start: { block: seg.block, offset: seg.start + blockOffset(raw, start) },
+    end: { block: seg.block, offset: seg.start + blockOffset(raw, end) },
+  })
+  if (!range) return
+  const word = new Highlight(range)
+  word.priority = 1
+  CSS.highlights.set(WORD, word)
 }
 
 function clearHighlight() {
-  if (typeof CSS !== 'undefined' && CSS.highlights) CSS.highlights.delete(HIGHLIGHT)
+  if (typeof CSS === 'undefined' || !CSS.highlights) return
+  CSS.highlights.delete(HIGHLIGHT)
+  CSS.highlights.delete(WORD)
 }

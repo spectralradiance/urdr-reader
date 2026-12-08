@@ -22,3 +22,19 @@ export function buildSegments(content: HTMLElement, lang?: string): Segment[] {
   })
   return out.filter((s) => s.text)
 }
+
+/**
+ * Where an offset into a segment's spoken `text` falls in its block's text, given `raw`, the
+ * block's text from the segment's start to its end: the spoken text has its whitespace
+ * collapsed and trimmed, so the two drift apart wherever the page had runs of spaces or lines.
+ */
+export function blockOffset(raw: string, spoken: number): number {
+  const space = (i: number) => /\s/.test(raw[i])
+  let i = 0
+  while (i < raw.length && space(i)) i++
+  for (let k = 0; i < raw.length && k < spoken; k++) {
+    if (space(i)) while (i < raw.length && space(i)) i++
+    else i++
+  }
+  return i
+}

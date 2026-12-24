@@ -208,6 +208,7 @@ export function parseItem(text: string): Item {
     coverUrl: optStr(o, 'coverUrl'),
     status: oneOf(o, 'status', STATUSES),
     rating,
+    best: o.best === true || undefined,
     notes: optStr(o, 'notes'),
     review: optStr(o, 'review'),
     pages: optNum(o, 'pages'),

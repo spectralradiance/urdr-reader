@@ -122,6 +122,8 @@ export interface Item {
   status: Status
   /** 1 to 5. */
   rating?: number
+  /** Flagged as one of the best. Left out when not. */
+  best?: true
   notes?: string
   /** What the user thought of it, written to be shared; `notes` are for themselves. */
   review?: string

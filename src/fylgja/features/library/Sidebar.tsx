@@ -65,6 +65,12 @@ export function Sidebar({ onNewCategory }: { onNewCategory: () => void }) {
         <Plus aria-hidden size={16} />
         New category
       </button>
+      <Group
+        title="Flagged"
+        param="best"
+        open
+        entries={[{ value: '1', label: 'Best books', count: items.filter((i) => i.best).length }]}
+      />
       {types.size > 1 && (
         <Group
           title="Kind"

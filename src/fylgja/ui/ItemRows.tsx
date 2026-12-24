@@ -4,6 +4,7 @@ import { Link, useLocation } from 'react-router'
 import { CategoryPicker } from '../features/categories/CategoryPicker.tsx'
 import { useFields, useLibrary } from '../library/LibraryContext.tsx'
 import type { ItemRow } from '../library/sqlIndex.ts'
+import { BestButton } from './BestButton.tsx'
 import { ItemCover } from './ItemCover.tsx'
 import { ProgressBar } from './ProgressEditor.tsx'
 import { FieldChips } from './FieldPicker.tsx'
@@ -69,6 +70,10 @@ export function ItemRows({
                 >
                   <Entry item={item} />
                 </Link>
+                <BestButton
+                  item={item}
+                  className={layout === 'covers' ? 'absolute top-1.5 left-1.5' : ''}
+                />
                 <button
                   type="button"
                   aria-label={`Choose categories for ${item.title}`}

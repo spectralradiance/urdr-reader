@@ -8,6 +8,7 @@ import { CategoryPicker } from '../categories/CategoryPicker.tsx'
 import { RatingInput, StatusPicker, fieldClass } from '../../ui/controls.tsx'
 import { OWNERSHIP_LABEL, ROLE_LABEL, TYPE_LABEL } from '../../ui/labels.ts'
 import { categoryUrl } from '../categories/categoryUrl.ts'
+import { BestButton } from '../../ui/BestButton.tsx'
 import { ItemCover } from '../../ui/ItemCover.tsx'
 import { ProgressEditor } from '../../ui/ProgressEditor.tsx'
 import { ReadButton } from '../../ui/ReadButton.tsx'
@@ -90,7 +91,10 @@ function ItemView({ item }: { item: Item }) {
           size={item.type === 'album' ? 'h-32 w-32' : 'h-42 w-28'}
         />
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold">{item.title}</h1>
+          <div className="flex items-start gap-3">
+            <h1 className="text-xl font-semibold">{item.title}</h1>
+            <BestButton item={item} />
+          </div>
           <p className="text-[var(--muted)]">
             {[TYPE_LABEL[item.type], item.year, item.pages && `${item.pages} pages`]
               .filter(Boolean)

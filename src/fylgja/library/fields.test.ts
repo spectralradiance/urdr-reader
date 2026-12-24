@@ -319,3 +319,61 @@ describe('merging two devices', () => {
     expect(JSON.parse(out.content!)).toMatchObject({ name: 'Used in', options: ['a', 'b', 'c'] })
   })
 })
+
+describe('editing a category', () => {
+  it('moves it between groups with its books and quotes', async () => {
+    const { fs, library, dune, solaris, field } = await setup()
+    const other = await library.addField({ name: 'deasil.org', options: ['Cascadia'] })
+    await library.setCategory([dune, solaris], { fieldId: field.id, name: 'UM 1' }, true)
+    await library.setCategory([dune], { fieldId: field.id, name: 'UM 2' }, true)
+    await library.saveQuote(solaris, { text: 'Hm', fields: { [field.id]: ['UM 1'] } })
+    const from = { fieldId: field.id, name: 'UM 1' }
+    const made = await library.editCategory(from, { fieldId: other.id, name: 'Beginnings' })
+    expect(made).toEqual({ fieldId: other.id, name: 'Beginnings' })
+
+    const again = await Library.open(fs, SQL)
+    expect(again.fields().map((f) => f.options)).toEqual([['UM 2'], ['Cascadia', 'Beginnings']])
+    expect(again.getItem(dune)?.fields).toEqual({
+      [field.id]: ['UM 2'],
+      [other.id]: ['Beginnings'],
+    })
+    expect(again.getItem(solaris)?.quotes?.[0]?.fields).toEqual({ [other.id]: ['Beginnings'] })
+  })
+
+  it('moves it in and out of a group', async () => {
+    const { library, dune, solaris, field } = await setup()
+    await library.setCategory([dune, solaris], { name: 'Poetry' }, true)
+    const grouped = { fieldId: field.id, name: 'Poetry' }
+    await library.editCategory({ name: 'poetry' }, grouped)
+    expect(library.tags()).toEqual([])
+    expect(library.query({ fields: { [field.id]: 'Poetry' } })).toHaveLength(2)
+    await library.editCategory(grouped, { name: 'Verse' })
+    expect(library.tags()).toEqual([{ name: 'Verse', count: 2 }])
+    expect(library.getItem(dune)?.fields?.[field.id]).toBeUndefined()
+    expect(library.fields()[0]?.options).toEqual(['UM 1', 'UM 2'])
+  })
+
+  it('renames in place, even by one capital', async () => {
+    const { library, dune, field } = await setup()
+    await library.setCategory([dune], { name: 'poetry' }, true)
+    await library.editCategory({ name: 'poetry' }, { name: 'Poetry' })
+    expect(library.tags()).toEqual([{ name: 'Poetry', count: 1 }])
+    await library.editCategory(
+      { fieldId: field.id, name: 'UM 1' },
+      { fieldId: field.id, name: 'One' },
+    )
+    expect(library.fields()[0]?.options).toEqual(['One', 'UM 2'])
+  })
+
+  it('refuses to merge two categories, or to drop one from quotes', async () => {
+    const { library, dune, field } = await setup()
+    await library.setCategory([dune], { name: 'UM 1' }, true)
+    const inGroup = { fieldId: field.id, name: 'UM 1' }
+    await expect(library.editCategory({ name: 'UM 1' }, inGroup)).rejects.toThrow('already')
+    await library.saveQuote(dune, { text: 'Fear', fields: { [field.id]: ['UM 2'] } })
+    await expect(
+      library.editCategory({ fieldId: field.id, name: 'UM 2' }, { name: 'Two' }),
+    ).rejects.toThrow('A quote is')
+    expect(library.getItem(dune)?.quotes?.[0]?.fields).toEqual({ [field.id]: ['UM 2'] })
+  })
+})

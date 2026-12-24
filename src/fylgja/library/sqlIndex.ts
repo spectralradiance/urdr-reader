@@ -241,6 +241,11 @@ export class SqlIndex {
     })
   }
 
+  /** Shows a tag as spelled here: the table keeps the first spelling it met. */
+  respellTag(name: string) {
+    this.run('UPDATE tags SET name = ? WHERE name = ?', [name, name])
+  }
+
   /** The first item or person with this source ID, if any. */
   findByExternalId(
     owner: 'item' | 'person',

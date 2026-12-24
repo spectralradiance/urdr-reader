@@ -214,6 +214,7 @@ const FIELD_LABEL: Record<string, string> = {
   file: 'File',
   credits: 'Credits',
   ownership: 'Ownership',
+  best: 'Best books flag',
   link: 'Link',
   review: 'Review',
   pages: 'Pages',

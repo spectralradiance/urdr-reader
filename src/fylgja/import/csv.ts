@@ -12,6 +12,7 @@ export const TARGETS = [
   'year',
   'status',
   'ownership',
+  'best',
   'link',
   'cover',
   'tags',
@@ -76,6 +77,7 @@ const HEADINGS: [RegExp, Target][] = [
   [/^(year|published|publish(ed)? date|publication (year|date)|date)$/i, 'year'],
   [/^(status|read status|read|reading status)$/i, 'status'],
   [/^(owned|own|ownership|ownership status|have it\??)$/i, 'ownership'],
+  [/^(best|best books?|favou?rites?|flag(ged)?)$/i, 'best'],
   [/^(link|url|web ?site|address)$/i, 'link'],
   [/^(cover|cover ?url|cover image( address)?|image)$/i, 'cover'],
   [/^(tags?|genres?|category|categories|subjects?)$/i, 'tags'],
@@ -223,6 +225,9 @@ export function toRecords(
         const ownership = parseOwnership(cell)
         if (ownership) record.ownership = ownership
         else keep()
+      } else if (target === 'best') {
+        if (/^(yes|y|true|x|1|best)$/i.test(cell)) record.best = true
+        else if (!/^(no|n|false|0)$/i.test(cell)) keep()
       } else if (target === 'link') {
         if (isUrl(cell)) {
           record.link = cell

@@ -14,6 +14,7 @@ CREATE TABLE items (
   cover_url TEXT,
   status TEXT NOT NULL,
   rating INTEGER,
+  best INTEGER NOT NULL,
   notes TEXT,
   ownership TEXT,
   review TEXT,
@@ -69,6 +70,8 @@ export interface ItemRow {
   status: Status
   ownership?: Ownership
   rating?: number
+  /** Flagged as one of the best. */
+  best?: true
   /** Credited names in order, such as the authors. */
   people: string[]
   tags: string[]
@@ -110,6 +113,8 @@ export interface ItemFilter {
   /** Exact tag name, ignoring case. */
   tag?: string
   ownership?: Ownership
+  /** Flagged as one of the best. */
+  best?: boolean
   /** Can be read in the reader. */
   readable?: boolean
   /** Credits this person, in any role. */
@@ -194,7 +199,7 @@ export class SqlIndex {
   putItem(item: Item) {
     this.transaction(() => {
       this.run(
-        'INSERT OR REPLACE INTO items VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT OR REPLACE INTO items VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           item.id,
           item.type,
@@ -203,6 +208,7 @@ export class SqlIndex {
           item.coverUrl ?? null,
           item.status,
           item.rating ?? null,
+          item.best ? 1 : 0,
           item.notes ?? null,
           item.ownership ?? null,
           item.review ?? null,
@@ -302,6 +308,7 @@ export class SqlIndex {
       cover_url: string | null
       status: Status
       ownership: Ownership | null
+      best: number
       rating: number | null
       people: string | null
       tags: string | null
@@ -325,6 +332,7 @@ export class SqlIndex {
       )
       params.push(filter.tag)
     }
+    if (filter.best) where.push('i.best = 1')
     if (filter.ownership) {
       where.push('i.ownership = ?')
       params.push(filter.ownership)
@@ -365,7 +373,7 @@ export class SqlIndex {
       params.push(like, like, like, like, like, like, like)
     }
     const rows = this.rows<Row>(
-      `SELECT i.id, i.type, i.title, i.year, i.cover_url, i.status, i.ownership, i.rating,
+      `SELECT i.id, i.type, i.title, i.year, i.cover_url, i.status, i.ownership, i.rating, i.best,
         i.percent, i.finished,
         (SELECT value FROM external_ids e WHERE e.owner = 'item' AND e.owner_id = i.id
           AND e.source = 'urdr') AS reader_id,
@@ -390,6 +398,7 @@ export class SqlIndex {
       status: r.status,
       ownership: r.ownership ?? undefined,
       rating: r.rating ?? undefined,
+      best: r.best === 1 || undefined,
       people: list(r.people),
       tags: list(r.tags),
       percent: r.percent ?? undefined,

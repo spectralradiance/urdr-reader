@@ -79,6 +79,7 @@ export function LibraryPage() {
     ownership: pick(OWNERSHIPS, params.get('own')),
     fields: fieldFilter(params, fields),
     tag: params.get('tag') || undefined,
+    best: params.get('best') === '1' || undefined,
     readable: params.get('here') === '1' || undefined,
     text: params.get('q') || undefined,
     sort: pick(SORTS, params.get('sort')),
@@ -140,6 +141,7 @@ export function LibraryPage() {
     ...(filter.type ? [{ param: 'type', label: MEDIA_LABELS[filter.type].plural }] : []),
     ...(filter.status ? [{ param: 'status', label: STATUS_LABEL_ANY[filter.status] }] : []),
     ...(filter.ownership ? [{ param: 'own', label: OWNERSHIP_LABEL[filter.ownership] }] : []),
+    ...(filter.best ? [{ param: 'best', label: 'Best books' }] : []),
     ...(filter.readable ? [{ param: 'here', label: 'Can be read here' }] : []),
     ...(filter.personCategory ? [{ param: 'cat', label: `Author: ${filter.personCategory}` }] : []),
   ]
@@ -291,7 +293,9 @@ export function LibraryPage() {
           <p className="mt-8 text-[var(--muted)]">
             {category && !filter.text && chips.length === 0
               ? 'No books here yet. Choose “Add books” to put some in.'
-              : 'Nothing matches.'}
+              : filter.best && chips.length === 1 && !filter.text
+                ? 'No flags yet. Click the flag beside a book to put it here.'
+                : 'Nothing matches.'}
           </p>
         ) : (
           <ItemRows
@@ -392,6 +396,20 @@ function SelectionBar({
               {OWNERSHIP_LABEL[o]}
             </option>
           ))}
+        </select>
+        <select
+          aria-label="Flag as best, or not"
+          disabled={none}
+          value=""
+          onChange={(e) => {
+            const best = e.target.value === 'yes'
+            void apply({ best }, best ? 'best' : 'not best')
+          }}
+          className={fieldClass}
+        >
+          <option value="">Set flag…</option>
+          <option value="yes">Best</option>
+          <option value="no">Not best</option>
         </select>
       </div>
       <p className="mt-2 flex flex-wrap gap-3 text-xs text-[var(--muted)]">

@@ -52,6 +52,7 @@ export interface ItemPatch {
   notes?: string | null
   tags?: string[]
   ownership?: Ownership | null
+  best?: boolean
   link?: string | null
   /** Replaces the choices in the fields named here and leaves other fields alone. */
   fields?: FieldValues
@@ -117,6 +118,7 @@ export interface ImportRecord {
   credits: NamedCredit[]
   status: Item['status']
   ownership?: Ownership
+  best?: boolean
   link?: string
   coverUrl?: string
   externalIds?: ExternalIds
@@ -1072,6 +1074,7 @@ export class Library {
               ? r.reads.map((dates) => ({ id: this.newId(), ...dates }))
               : undefined,
             ownership: r.ownership,
+            best: r.best || undefined,
             link: r.link?.trim() || undefined,
             notes: r.notes?.trim() || undefined,
             tags: normalizeTags(r.tags),
@@ -1109,6 +1112,7 @@ export class Library {
       },
       status: item.status === 'none' ? r.status : item.status,
       rating: item.rating ?? r.rating,
+      best: item.best ?? (r.best || undefined),
       review: item.review ?? (r.review?.trim() || undefined),
       pages: item.pages ?? r.pages,
       series: item.series ?? r.series,
@@ -1350,6 +1354,7 @@ export class Library {
       next.coverUrl = url
       edited.add('coverUrl')
     }
+    if (patch.best !== undefined) next.best = patch.best || undefined
     if (patch.ownership !== undefined) next.ownership = patch.ownership ?? undefined
     if (patch.link !== undefined) {
       next.link = patch.link?.trim() || undefined

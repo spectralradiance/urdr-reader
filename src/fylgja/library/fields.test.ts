@@ -377,3 +377,29 @@ describe('editing a category', () => {
     expect(library.getItem(dune)?.quotes?.[0]?.fields).toEqual({ [field.id]: ['UM 2'] })
   })
 })
+
+describe('the best-books flag', () => {
+  it('goes on and off, is kept in the file, and can be filtered by', async () => {
+    const { fs, library, dune, solaris } = await setup()
+    await library.update(dune, { best: true })
+    const again = await Library.open(fs, SQL)
+    expect(titles(again.query({ best: true }))).toEqual(['Dune'])
+    await again.updateMany([dune, solaris], { best: false })
+    expect(again.query({ best: true })).toEqual([])
+    expect(again.getItem(dune)).not.toHaveProperty('best', true)
+  })
+
+  it('merges with other edits from another device', async () => {
+    const { library, dune } = await setup()
+    const base = library.getItem(dune)!
+    const text = (more: object) => JSON.stringify({ ...base, ...more })
+    const out = mergeLibraryFile({
+      path: `items/${dune}.json`,
+      base: text({}),
+      ours: text({ best: true }),
+      theirs: text({ rating: 5 }),
+    })
+    expect(out.conflicts).toEqual([])
+    expect(JSON.parse(out.content!)).toMatchObject({ best: true, rating: 5 })
+  })
+})

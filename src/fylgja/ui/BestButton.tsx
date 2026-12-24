@@ -1,28 +1,29 @@
 import { Flag } from 'lucide-react'
 import { useState } from 'react'
-import { useLibrary } from '../library/LibraryContext.tsx'
 
 /** Flags something as one of the best, or takes the flag off, in one click. */
 export function BestButton({
-  item,
+  name,
+  best = false,
+  onSet,
   className = '',
 }: {
-  item: { id: string; title: string; best?: boolean }
+  name: string
+  best?: boolean
+  onSet: (best: boolean) => Promise<unknown>
   className?: string
 }) {
-  const library = useLibrary()
   const [failed, setFailed] = useState(false)
-  const best = item.best ?? false
   return (
     <button
       type="button"
       aria-pressed={best}
-      aria-label={`${item.title} is one of the best`}
+      aria-label={`${name} is one of the best`}
       title={
         failed ? 'That couldn’t be saved' : best ? 'One of the best' : 'Flag as one of the best'
       }
       onClick={() =>
-        library.update(item.id, { best: !best }).then(
+        onSet(!best).then(
           () => setFailed(false),
           () => setFailed(true),
         )

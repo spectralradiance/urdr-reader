@@ -93,7 +93,11 @@ function ItemView({ item }: { item: Item }) {
         <div className="min-w-0">
           <div className="flex items-start gap-3">
             <h1 className="text-xl font-semibold">{item.title}</h1>
-            <BestButton item={item} />
+            <BestButton
+              name={item.title}
+              best={item.best}
+              onSet={(best) => library.update(item.id, { best })}
+            />
           </div>
           <p className="text-[var(--muted)]">
             {[TYPE_LABEL[item.type], item.year, item.pages && `${item.pages} pages`]

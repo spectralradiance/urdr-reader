@@ -506,6 +506,18 @@ export class Library {
     })
   }
 
+  /** Flags a person as one of the best, or takes the flag off. */
+  flagPerson(id: string, best: boolean): Promise<void> {
+    return this.serial(async () => {
+      const person = this.personFiles.get(id)
+      if (!person || (person.best ?? false) === best) return
+      const saved: Person = { ...person, best: best || undefined }
+      await this.fs.write(personPath(id), toFileText(saved))
+      this.putPerson(saved)
+      this.changed()
+    })
+  }
+
   getPerson(id: string): Person | undefined {
     return this.personFiles.get(id)
   }

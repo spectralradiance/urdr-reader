@@ -4,8 +4,17 @@ import { DiscoverPage } from './features/discover/DiscoverPage.tsx'
 import { ArticlePage } from './features/feeds/ArticlePage.tsx'
 import { FeedsPage } from './features/feeds/FeedsPage.tsx'
 import { ManagePage } from './features/feeds/ManagePage.tsx'
-import { LibraryPage } from './features/library/LibraryPage.tsx'
-import { QuotesPage } from './features/quotes/QuotesPage.tsx'
+import { FilesPage } from './features/files/FilesPage.tsx'
+import { AddPage } from './fylgja/features/add/AddPage.tsx'
+import { ImportPage } from './fylgja/features/import/ImportPage.tsx'
+import { ItemPage } from './fylgja/features/item/ItemPage.tsx'
+import { LibraryPage } from './fylgja/features/library/LibraryPage.tsx'
+import { PeoplePage, PersonPage } from './fylgja/features/people/PeoplePages.tsx'
+import { QuotesPage } from './fylgja/features/quotes/QuotesPage.tsx'
+import { SearchPage } from './fylgja/features/search/SearchPage.tsx'
+import { SettingsPage } from './fylgja/features/settings/SettingsPage.tsx'
+import { StatsPage } from './fylgja/features/stats/StatsPage.tsx'
+import { LibraryShell } from './fylgja/ui/LibraryShell.tsx'
 import { ReaderPage } from './features/reader/ReaderPage.tsx'
 import { AppShell, NotFound, RootLayout } from './ui/AppShell.tsx'
 
@@ -18,8 +27,22 @@ export const router = createBrowserRouter([
         children: [
           { index: true, element: <DiscoverPage /> },
           { path: 'book/:id', element: <BookPage /> },
-          { path: 'library', element: <LibraryPage /> },
-          { path: 'quotes', element: <QuotesPage /> },
+          {
+            element: <LibraryShell />,
+            children: [
+              { path: 'library', element: <LibraryPage /> },
+              { path: 'files', element: <FilesPage /> },
+              { path: 'people', element: <PeoplePage /> },
+              { path: 'stats', element: <StatsPage /> },
+              { path: 'search', element: <SearchPage /> },
+              { path: 'item/:id', element: <ItemPage /> },
+              { path: 'person/:id', element: <PersonPage /> },
+              { path: 'add', element: <AddPage /> },
+              { path: 'import', element: <ImportPage /> },
+              { path: 'quotes', element: <QuotesPage /> },
+              { path: 'settings', element: <SettingsPage /> },
+            ],
+          },
           { path: 'feeds', element: <FeedsPage /> },
           { path: 'feeds/manage', element: <ManagePage /> },
           { path: 'feeds/:articleId', element: <ArticlePage /> },

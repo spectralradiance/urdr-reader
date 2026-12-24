@@ -1,0 +1,188 @@
+import 'fake-indexeddb/auto'
+import initSqlJs from 'sql.js'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { db, type Quote } from '../db/db.ts'
+import { Library } from './library/library.ts'
+import { yearStats } from './library/stats.ts'
+import { ReaderBridge } from './readerBridge.ts'
+import { MemoryFileStore } from './storage/fileStore.ts'
+import { mergeLibraryFile } from './sync/mergeRecords.ts'
+
+const SHELF = {
+  bookId: 'pg1727',
+  title: 'The Odyssey / Rendered into English prose',
+  authors: ['Homer'],
+  addedAt: 1,
+}
+const quote: Quote = {
+  id: 'q1',
+  bookId: 'pg1727',
+  bookTitle: SHELF.title,
+  authors: ['Homer'],
+  chapterIndex: 2,
+  chapterTitle: 'BOOK II.',
+  text: 'Rosy-fingered Dawn',
+  start: { block: 1, offset: 0 },
+  end: { block: 1, offset: 18 },
+  createdAt: Date.UTC(2026, 11, 1),
+}
+const place = (percent: number, day: number) => ({
+  bookId: 'pg1727',
+  chapterIndex: 1,
+  block: 4,
+  offset: 0,
+  percent,
+  updatedAt: new Date(2026, 11, day, 12).getTime(),
+})
+
+async function open() {
+  const library = await Library.open(new MemoryFileStore(), await initSqlJs())
+  return { library, bridge: new ReaderBridge(library) }
+}
+const only = (library: Library) => library.allItems()[0]!
+
+beforeEach(async () => {
+  await Promise.all(db.tables.map((t) => t.clear()))
+})
+
+describe('the reader and the library', () => {
+  it('makes an item for a book in the reader, once', async () => {
+    const { library, bridge } = await open()
+    await db.shelf.put(SHELF)
+    await bridge.copy()
+    await bridge.copy()
+    expect(library.items()).toHaveLength(1)
+    expect(only(library)).toMatchObject({ title: 'The Odyssey', externalIds: { urdr: 'pg1727' } })
+    // Removed by the user: it stays removed.
+    await library.remove(only(library).id)
+    await bridge.copy()
+    expect(library.items()).toHaveLength(0)
+  })
+
+  it('links a book already there, but not another translation', async () => {
+    const { library, bridge } = await open()
+    const people = ['Homer', 'Robert Fagles']
+    const fagles = await library.addManual({ type: 'book', title: 'The Odyssey', people })
+    const plain = await library.addManual({ type: 'book', title: 'The Odyssey', people: ['homer'] })
+    await db.shelf.put(SHELF)
+    await bridge.copy()
+    expect(library.items()).toHaveLength(2)
+    expect(library.getItem(plain)?.externalIds.urdr).toBe('pg1727')
+    expect(library.getItem(fagles)?.externalIds.urdr).toBeUndefined()
+  })
+
+  it('follows reading from the start to the end', async () => {
+    const { library, bridge } = await open()
+    await db.shelf.put(SHELF)
+    await db.positions.put(place(0.02, 3))
+    await bridge.copy(true)
+    expect(only(library)).toMatchObject({
+      status: 'in-progress',
+      reads: [{ started: '2026-12-03' }],
+      progress: { percent: 2 },
+    })
+    await db.positions.put(place(1, 9))
+    await bridge.copy()
+    expect(only(library)).toMatchObject({
+      status: 'done',
+      reads: [{ started: '2026-12-03', finished: '2026-12-09' }],
+    })
+    expect(yearStats(library.allItems(), 2026).months[11]).toBe(1)
+    // Looking something up afterwards doesn't undo that.
+    await db.positions.put(place(0.4, 10))
+    await bridge.copy(true)
+    expect(only(library).status).toBe('done')
+  })
+
+  it('carries on from another device’s place', async () => {
+    const { library, bridge } = await open()
+    const id = await library.linkReadable({ bookId: 'pg1727', title: 'The Odyssey', authors: [] })
+    const updatedAt = new Date().toISOString()
+    const spot = { chapterIndex: 7, block: 2, offset: 5 }
+    await library.recordReading(id, { percent: 50, place: spot, updatedAt })
+    await bridge.copy()
+    expect(await db.positions.get('pg1727')).toMatchObject({ ...spot, percent: 0.5 })
+  })
+
+  it('keeps quotes the same on both sides', async () => {
+    const { library, bridge } = await open()
+    await db.quotes.put(quote)
+    await bridge.copy()
+    const item = only(library)
+    expect(item.quotes).toMatchObject([{ id: 'q1', location: 'Book II', text: quote.text }])
+
+    // A note written in the library reaches the reader, and the passage survives the edit.
+    await library.saveQuote(item.id, { id: 'q1', text: quote.text, note: 'Again!' })
+    await bridge.copy()
+    expect((await db.quotes.get('q1'))?.note).toBe('Again!')
+    expect(only(library).quotes?.[0]?.passage?.chapterIndex).toBe(2)
+
+    // One from another device appears in the reader.
+    await library.addQuote(item.id, { ...item.quotes![0]!, id: 'q2' })
+    await bridge.copy()
+    expect(await db.quotes.get('q2')).toMatchObject({ bookId: 'pg1727', chapterIndex: 2 })
+
+    // Deleting on either side deletes on both.
+    await library.removeQuote(item.id, 'q1')
+    await db.quotes.delete('q2')
+    await bridge.copy()
+    expect(await db.quotes.count()).toBe(0)
+    expect(only(library).quotes).toBeUndefined()
+  })
+})
+
+describe('reads, goals and reviews', () => {
+  it('dates a read when it starts and ends, and invents no dates', async () => {
+    const { library } = await open()
+    const id = await library.addManual({ type: 'book', title: 'Emma', people: ['Jane Austen'] })
+    await library.update(id, { status: 'done' })
+    expect(library.getItem(id)?.reads).toBeUndefined()
+    await library.update(id, { status: 'in-progress' })
+    await library.update(id, { status: 'done' })
+    const [read] = library.getItem(id)!.reads!
+    expect(read!.started).toBe(read!.finished)
+    const reads = [{ id: 'a', started: '2026-02-02', finished: '2026-02-01' }]
+    await expect(library.update(id, { reads })).rejects.toThrow('before')
+  })
+
+  it('keeps goals and finds words in reviews and series', async () => {
+    const fs = new MemoryFileStore()
+    const SQL = await initSqlJs()
+    const library = await Library.open(fs, SQL)
+    const id = await library.addManual({ type: 'book', title: 'Dune', people: [] })
+    await library.update(id, { review: 'Sandy', pages: 600, series: { name: 'Dune Chronicles' } })
+    await library.setGoal(2027, 24)
+    const again = await Library.open(fs, SQL)
+    expect(again.problems).toEqual([])
+    expect(again.goal(2027)).toBe(24)
+    expect(again.query({ text: 'sandy' })).toHaveLength(1)
+    expect(again.query({ text: 'chronicles' })).toHaveLength(1)
+    await again.setGoal(2027, null)
+    expect(again.goal(2027)).toBeUndefined()
+  })
+
+  it('merges reads and progress from two devices without asking', async () => {
+    const { library } = await open()
+    const id = await library.addManual({ type: 'book', title: 'Emma', people: [] })
+    const base = library.getItem(id)!
+    const at = (t: string, percent: number) => ({ percent, updatedAt: t })
+    const text = (more: object) => JSON.stringify({ ...base, ...more })
+    const out = mergeLibraryFile({
+      path: `items/${id}.json`,
+      base: text({ reads: [{ id: 'r', started: '2026-01-01' }] }),
+      ours: text({
+        reads: [{ id: 'r', started: '2026-01-01', finished: '2026-02-01' }],
+        progress: at('2026-01-05T00:00:00.000Z', 90),
+      }),
+      theirs: text({
+        reads: [{ id: 'r', started: '2026-01-02' }],
+        progress: at('2026-01-06T00:00:00.000Z', 95),
+      }),
+    })
+    expect(out.conflicts).toEqual([])
+    expect(JSON.parse(out.content!)).toMatchObject({
+      reads: [{ id: 'r', started: '2026-01-02', finished: '2026-02-01' }],
+      progress: { percent: 95 },
+    })
+  })
+})

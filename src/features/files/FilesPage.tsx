@@ -54,7 +54,7 @@ function savedView(): { filter: LibraryFilter; sort: LibrarySort } {
   }
 }
 
-export function LibraryPage() {
+export function FilesPage() {
   const shelf = useLiveQuery(() => db.shelf.toArray(), [])
   const positions = useLiveQuery(() => db.positions.toArray(), [])
   const progress = new Map(positions?.map((p) => [p.bookId, p]) ?? [])
@@ -122,7 +122,7 @@ export function LibraryPage() {
 
   return (
     <div
-      className="relative mx-auto min-h-[70vh] max-w-6xl px-4 py-8"
+      className="relative min-h-[60vh]"
       onDragOver={(e) => {
         if (![...e.dataTransfer.types].includes('Files')) return
         e.preventDefault()
@@ -134,13 +134,13 @@ export function LibraryPage() {
       onDrop={onDrop}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-serif text-3xl">Your library</h1>
+        <h1 className="font-serif text-3xl">Read here</h1>
         <button
           type="button"
           onClick={() => fileInput.current?.click()}
           className="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-fg hover:opacity-90"
         >
-          <BookUp className="size-4" aria-hidden /> Add books
+          <BookUp className="size-4" aria-hidden /> Add files
         </button>
         <input
           ref={fileInput}
@@ -155,8 +155,9 @@ export function LibraryPage() {
         />
       </div>
       <p className="mt-1 text-sm text-muted">
-        Open DRM-free EPUBs, PDFs, Markdown or text files from your device, or drop them here. They
-        stay on this device.
+        Books you can open in Urdr. Add DRM-free EPUBs, PDFs, Markdown or text files from your
+        device, or drop them here. The files stay on this device; each also gets a page in your
+        library.
       </p>
 
       {imports.length > 0 && (

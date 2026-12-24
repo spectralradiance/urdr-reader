@@ -8,6 +8,13 @@ in.** Verdandi Writer is where you write, and Skuldr Social is where you publish
 with people. Urdr is self-contained: it has no social features and needs no server of its
 own. Your library, feeds and highlights live on your device.
 
+## Library (Dec 23, 2026)
+
+Fylgja's library moved into Urdr, in `src/fylgja/`, with Goodreads' personal features (progress,
+dates read, reviews, series, goals, a year in books, import and export) and Git sync. Friends,
+public reviews and recommendations stay out: Urdr has no social features. The README says how it
+works.
+
 ## Status (Oct 10, 2026)
 
 **Scaffolded.** Vite + React 19 + TypeScript + Tailwind v4, React Router, TanStack Query, Dexie.
@@ -499,7 +506,7 @@ worker/               Cloudflare Worker (assets, plus a stateless fetch relay fo
 
 - [ ] Which titles and collections go in the first hosted batch?
 - [x] Feed fetching: on the device, with a stateless relay for the web build only (Nov 15).
-- [ ] Sync across devices, if ever: a file in the user's own cloud storage, or something
+- [x] Sync across devices: through the user's own Git repository, for the library (Dec 23). Before that: a file in the user's own cloud storage, or something
       else that needs no Urdr server? (An AT Protocol PDS is ruled out: it's public.)
 - [ ] Which feeds should be seeded as defaults?
 - [ ] Will Urdr ever be commercial? This affects how the PG trademark text is handled.

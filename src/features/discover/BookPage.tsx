@@ -6,6 +6,7 @@ import {
   Check,
   Download,
   ExternalLink,
+  Library as LibraryIcon,
   Pencil,
   Play,
   Quote,
@@ -17,11 +18,12 @@ import { useLicense, useManifest } from '../../books/hosted.ts'
 import { deleteLocalBook, isFileSource, updateLocalBook } from '../../books/local.ts'
 import { reflowManifest } from '../../books/pdfReflow.ts'
 import type { BookManifest, FileSource } from '../../books/types.ts'
-import { downloadOriginal, formatBytes } from '../library/localBooks.ts'
+import { downloadOriginal, formatBytes } from '../files/localBooks.ts'
 import { db } from '../../db/db.ts'
 import { authorName, readingTime, shortTitle, subtitle } from '../../lib/format.ts'
 import { Cover } from '../../ui/Cover.tsx'
 import { ErrorNote, Spinner } from '../../ui/AppShell.tsx'
+import { useLibrary, useLibraryVersion } from '../../fylgja/library/LibraryContext.tsx'
 import { TocList } from '../reader/TocList.tsx'
 
 export function BookPage() {
@@ -33,6 +35,10 @@ export function BookPage() {
     () => (id ? db.quotes.where('bookId').equals(id).count() : 0),
     [id],
   )
+
+  const library = useLibrary()
+  useLibraryVersion()
+  const item = id ? library.readable().get(id) : undefined
 
   if (manifest.isLoading) return <Spinner />
   if (manifest.error || !manifest.data)
@@ -99,8 +105,18 @@ export function BookPage() {
                 ) : (
                   <BookmarkPlus className="size-4" aria-hidden />
                 )}
-                {onShelf ? 'In your library' : 'Add to library'}
+                {onShelf ? 'Saved' : 'Save to library'}
               </button>
+            )}
+            {item && (
+              <Link
+                to={`/item/${item.id}`}
+                state={{ from: `/book/${book.id}` }}
+                className="inline-flex items-center gap-2 rounded-full border border-border px-5 py-2.5 text-sm hover:bg-surface-2"
+              >
+                <LibraryIcon className="size-4" aria-hidden />
+                Rating, review and notes
+              </Link>
             )}
             {quoteCount ? (
               <Link
@@ -217,7 +233,7 @@ function LocalSource({ book, source }: { book: BookManifest; source: FileSource 
   const remove = async () => {
     if (!window.confirm(`Delete “${book.title}” from this device? Saved quotes are kept.`)) return
     await deleteLocalBook(book.id)
-    navigate('/library')
+    navigate('/files')
   }
   return (
     <section className="rounded-lg border border-border p-4 text-sm">

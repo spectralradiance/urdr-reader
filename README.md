@@ -12,6 +12,11 @@ searched, sorted, filtered and renamed; PDFs open page by page, as printed, or r
 text for those that read better that way. Next come full-text extraction for excerpt-only feeds, Wikipedia and
 offline reading. It has no social features and keeps your data on your device.
 
+It also keeps your library, which used to be a separate app, Fylgja: every book you own, want
+or have read, with categories, ratings, reviews, dates, series, quotes, a yearly goal and a year
+in books. Books you open in the reader join it by themselves. It imports a Goodreads export or
+any CSV, and can sync through a Git repository of your own.
+
 Urdr is one of three Norn apps: **Verdandi Writer** is for writing and **Skuldr Social** for
 publishing and people. See [docs/PLAN.md](docs/PLAN.md) for the plan.
 
@@ -40,6 +45,20 @@ contents looks wrong are listed in `.cache/library-report.md`.
 Add entries to a file in `scripts/build-library/collections/`, or add a new collection file,
 then run `npm run library`. Only add titles that Gutenberg marks as not copyrighted (Gutendex
 shows this as `copyright: false`).
+
+## Your library and Git sync
+
+The library is a folder of JSON files in the browser's private storage: `items/`, `people/`,
+`fields/` (your category groups) and `goals/`. With a private repository and an access token
+(Settings), those files sync through [git-sync](../norns-kit/packages/git-sync), as Verdandi's do:
+on opening the app, shortly after a change, every five minutes, on returning, on leaving and when
+the network is back. Edits to different things merge; two edits to the same thing are listed so
+you can choose. Reading progress and quotes sync. Your own EPUB and PDF files, and feeds, don't.
+
+`src/fylgja/readerBridge.ts` keeps the reader's database and the library's files level.
+
+Goodreads has no public API, so its shelves come in through its export file (My Books → Import
+and export), and a CSV in the same columns goes out from Settings.
 
 ## Deploying (Cloudflare)
 
@@ -73,7 +92,8 @@ scripts/build-library/   EPUB → static library (Node)
 src/books/               shared types, EPUB parser + serializer (Node and browser), hosted-library hooks
 src/db/                  Dexie (IndexedDB): positions, shelf, quotes, followed feeds, settings
 src/feeds/               feed engine: RSS/Atom parsing, sources and articles in Dexie, article cleanup
-src/features/            discover, library, reader, quotes, feeds
+src/features/            discover, files, reader, quotes, feeds
+src/fylgja/              the library: files, search index, import, Git sync, reader bridge, pages
 worker/                  Cloudflare Worker (assets + allowlisted proxy)
 ```
 

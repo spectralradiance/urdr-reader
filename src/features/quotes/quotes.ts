@@ -88,25 +88,3 @@ export function quoteWithCitation(q: Quote): string {
   const source = q.ebookNo ? ` (Project Gutenberg #${q.ebookNo})` : ''
   return `“${q.text}”\n— ${citation(q)}${source}`
 }
-
-export function quotesToMarkdown(quotes: Quote[]): string {
-  const byBook = new Map<string, Quote[]>()
-  for (const q of quotes) byBook.set(q.bookId, [...(byBook.get(q.bookId) ?? []), q])
-  const sections = [...byBook.values()].map((qs) => {
-    const first = qs[0]
-    const link = first.ebookNo ? ` · https://www.gutenberg.org/ebooks/${first.ebookNo}` : ''
-    const header = `## ${shortTitle(first.bookTitle)}\n\n${first.authors.map(authorName).join(', ') || 'Anonymous'}${link}`
-    const items = qs
-      .toSorted((a, b) => a.chapterIndex - b.chapterIndex || a.start.block - b.start.block)
-      .map((q) => {
-        const lines = [
-          `> ${q.text.replace(/\n/g, '\n> ')}`,
-          `> — ${displayHeading(q.chapterTitle)}`,
-        ]
-        if (q.note) lines.push('', q.note)
-        return lines.join('\n')
-      })
-    return [header, ...items].join('\n\n')
-  })
-  return `# Quotes from Urdr\n\nExported ${new Date().toISOString().slice(0, 10)}. Project Gutenberg texts are public domain in the USA.\n\n${sections.join('\n\n---\n\n')}\n`
-}

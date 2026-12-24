@@ -5,6 +5,7 @@ import { useLibrary } from '../../library/LibraryContext.tsx'
 import { setTmdbKey, useTmdbKey } from '../../settings/tmdbKey.ts'
 import { TMDB_NOTICE, tmdb } from '../../sources/tmdb.ts'
 import { FieldSettings } from './FieldSettings.tsx'
+import { LibraryFolder } from './LibraryFolder.tsx'
 import { SyncSettings } from './SyncSettings.tsx'
 
 type Check = { state: 'idle' | 'checking' | 'saved' } | { state: 'error'; message: string }
@@ -49,6 +50,7 @@ export function SettingsPage() {
     <div className="max-w-xl">
       <h1 className="text-2xl font-semibold">Settings</h1>
 
+      <LibraryFolder />
       <SyncSettings />
 
       <section className="mt-10">

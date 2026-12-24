@@ -18,6 +18,7 @@ import { Library } from './fylgja/library/library.ts'
 import { LibraryProvider } from './fylgja/library/LibraryContext.tsx'
 import { ReaderBridge } from './fylgja/readerBridge.ts'
 import { MemoryFileStore, OpfsFileStore, type FileStore } from './fylgja/storage/fileStore.ts'
+import { FolderFileStore, inDesktopApp } from './fylgja/storage/folderFileStore.ts'
 import { SyncProvider } from './fylgja/sync/SyncContext.tsx'
 import { SyncController } from './fylgja/sync/syncController.ts'
 import { router } from './router.tsx'
@@ -27,6 +28,8 @@ const queryClient = new QueryClient({
 })
 
 async function openFiles(): Promise<{ fs: FileStore; persistent: boolean }> {
+  if (inDesktopApp())
+    return { fs: await FolderFileStore.open(() => OpfsFileStore.open()), persistent: true }
   try {
     const fs = await OpfsFileStore.open()
     // Ask the browser not to clear the library under storage pressure. Not every browser

@@ -1,0 +1,188 @@
+import { Plus } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { useSearchParams } from 'react-router'
+import {
+  useFields,
+  useItems,
+  useLibrary,
+  useLibraryVersion,
+  useTags,
+} from '../../library/LibraryContext.tsx'
+import { MEDIA_TYPES, OWNERSHIPS, STATUSES } from '../../model/types.ts'
+import { MEDIA_LABELS } from '../../sources/index.ts'
+import { OWNERSHIP_LABEL, STATUS_LABEL, STATUS_LABEL_ANY } from '../../ui/labels.ts'
+
+interface Entry {
+  value: string
+  label: string
+  count: number
+}
+
+/** Adds one to each key's count. */
+function tally(keys: Iterable<string | undefined>): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const k of keys) if (k !== undefined) counts.set(k, (counts.get(k) ?? 0) + 1)
+  return counts
+}
+
+/** Everything the library can be narrowed by. Choosing an entry again lets go of it. */
+export function Sidebar({ onNewCategory }: { onNewCategory: () => void }) {
+  const library = useLibrary()
+  useLibraryVersion()
+  const items = useItems()
+  const tags = useTags()
+  const fields = useFields()
+  const authors = library.personCategories()
+
+  const types = tally(items.map((i) => i.type))
+  const statuses = tally(items.map((i) => i.status))
+  const owned = tally(items.map((i) => i.ownership))
+  const readable = items.filter((i) => i.readerId).length
+  const onlyBooks = types.size === 1 && types.has('book')
+  const statusLabel = onlyBooks ? STATUS_LABEL.book : STATUS_LABEL_ANY
+
+  /** Items in each of a group's categories, counting an item once even if its quotes match too. */
+  const fieldCounts = (id: string) =>
+    tally(
+      items.flatMap((row) => {
+        const item = library.getItem(row.id)
+        return [
+          ...new Set([
+            ...(item?.fields?.[id] ?? []),
+            ...(item?.quotes ?? []).flatMap((q) => q.fields?.[id] ?? []),
+          ]),
+        ]
+      }),
+    )
+
+  return (
+    <nav aria-label="Browse the library" className="text-sm">
+      <button
+        type="button"
+        onClick={onNewCategory}
+        className="mb-3 flex w-full items-center gap-1.5 rounded-md border border-[var(--border)] px-3 py-2 font-medium hover:border-[var(--accent)]"
+      >
+        <Plus aria-hidden size={16} />
+        New category
+      </button>
+      {types.size > 1 && (
+        <Group
+          title="Kind"
+          param="type"
+          open
+          entries={MEDIA_TYPES.filter((t) => types.has(t)).map((t) => ({
+            value: t,
+            label: MEDIA_LABELS[t].plural,
+            count: types.get(t) ?? 0,
+          }))}
+        />
+      )}
+      <Group
+        title="Categories"
+        param="tag"
+        open
+        entries={tags.map((t) => ({ value: t.name, label: t.name, count: t.count }))}
+        empty="None yet."
+      />
+      {fields.map((f) => {
+        const counts = fieldCounts(f.id)
+        return (
+          <Group
+            key={f.id}
+            title={f.name}
+            param={`f.${f.id}`}
+            open={f.showInList}
+            entries={f.options.map((o) => ({ value: o, label: o, count: counts.get(o) ?? 0 }))}
+            empty="No categories yet."
+          />
+        )
+      })}
+      <Group
+        title={onlyBooks ? 'Read status' : 'Status'}
+        param="status"
+        open
+        entries={STATUSES.filter((s) => statuses.has(s)).map((s) => ({
+          value: s,
+          label: statusLabel[s],
+          count: statuses.get(s) ?? 0,
+        }))}
+      />
+      {readable > 0 && (
+        <Group
+          title="In Urdr"
+          param="here"
+          open
+          entries={[{ value: '1', label: 'Can be read here', count: readable }]}
+        />
+      )}
+      <Group
+        title="Ownership"
+        param="own"
+        entries={OWNERSHIPS.filter((o) => owned.has(o)).map((o) => ({
+          value: o,
+          label: OWNERSHIP_LABEL[o],
+          count: owned.get(o) ?? 0,
+        }))}
+      />
+      {authors.length > 0 && (
+        <Group
+          title="Kinds of author"
+          param="cat"
+          entries={authors.map((c) => ({ value: c.name, label: c.name, count: c.count }))}
+        />
+      )}
+    </nav>
+  )
+}
+
+function Group({
+  title,
+  param,
+  entries,
+  open = false,
+  empty,
+}: {
+  title: string
+  param: string
+  entries: Entry[]
+  open?: boolean
+  empty?: ReactNode
+}) {
+  const [params, setParams] = useSearchParams()
+  const chosen = params.get(param)?.toLocaleLowerCase()
+  if (entries.length === 0 && !empty) return null
+  return (
+    // Closed groups still open when something in them is chosen.
+    <details open={open || chosen !== undefined} className="mb-3">
+      <summary className="cursor-pointer rounded-md py-1 text-xs font-medium text-[var(--muted)] hover:text-[var(--fg)]">
+        {title}
+      </summary>
+      {entries.length === 0 && <p className="px-2 py-1 text-xs text-[var(--muted)]">{empty}</p>}
+      <ul>
+        {entries.map((e) => {
+          const on = chosen === e.value.toLocaleLowerCase()
+          return (
+            <li key={e.value}>
+              <button
+                type="button"
+                aria-pressed={on}
+                onClick={() => {
+                  const next = new URLSearchParams(params)
+                  if (on) next.delete(param)
+                  else next.set(param, e.value)
+                  setParams(next)
+                }}
+                className={`flex w-full items-baseline gap-2 rounded-md px-2 py-1 text-left ${
+                  on ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'hover:bg-[var(--surface-2)]'
+                }`}
+              >
+                <span className="min-w-0 flex-1">{e.label}</span>
+                <span className="text-xs opacity-70">{e.count}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </details>
+  )
+}

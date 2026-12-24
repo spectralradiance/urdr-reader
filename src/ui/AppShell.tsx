@@ -1,6 +1,7 @@
-import { BookOpen, Library, Quote, Rss, Search } from 'lucide-react'
+import { BookOpen, Library, Quote, Rss, Search, Settings } from 'lucide-react'
 import { useEffect } from 'react'
 import { Link, NavLink, Outlet, ScrollRestoration } from 'react-router'
+import { SyncIndicator } from '../fylgja/ui/SyncIndicator.tsx'
 import { useSettings } from '../features/reader/settings.ts'
 
 /** Applies the reading theme to the whole document. */
@@ -49,6 +50,19 @@ export function AppShell() {
               </NavLink>
             ))}
           </nav>
+          <div className="ml-auto flex items-center gap-1 sm:ml-0">
+            <SyncIndicator />
+            <NavLink
+              to="/settings"
+              aria-label="Settings"
+              title="Settings"
+              className={({ isActive }) =>
+                `rounded-md p-1.5 ${isActive ? 'text-fg' : 'text-muted hover:text-fg'}`
+              }
+            >
+              <Settings aria-hidden className="size-4.5" />
+            </NavLink>
+          </div>
         </div>
       </header>
 

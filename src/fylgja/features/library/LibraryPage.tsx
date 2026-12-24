@@ -1,0 +1,391 @@
+import { FolderPlus, LayoutGrid, List, Plus, X } from 'lucide-react'
+import { useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router'
+import type { CategoryRef, ItemPatch } from '../../library/library.ts'
+import {
+  useFields,
+  useItems,
+  useLibrary,
+  useLibraryVersion,
+  useTags,
+} from '../../library/LibraryContext.tsx'
+import { ANY_OPTION, SORTS, type ItemFilter, type Sort } from '../../library/sqlIndex.ts'
+import {
+  MEDIA_TYPES,
+  OWNERSHIPS,
+  STATUSES,
+  type Ownership,
+  type Status,
+} from '../../model/types.ts'
+import { MEDIA_LABELS } from '../../sources/index.ts'
+import { fieldFilter } from '../../ui/FieldFilters.tsx'
+import { ItemRows, type ItemLayout } from '../../ui/ItemRows.tsx'
+import { fieldClass } from '../../ui/controls.tsx'
+import { OWNERSHIP_LABEL, STATUS_LABEL_ANY } from '../../ui/labels.ts'
+import { BookPicker } from '../categories/BookPicker.tsx'
+import { CategoryPicker } from '../categories/CategoryPicker.tsx'
+import { NewCategory } from '../categories/NewCategory.tsx'
+import { categoryUrl } from '../categories/categoryUrl.ts'
+import { ReadingNow } from './ReadingNow.tsx'
+import { Sidebar } from './Sidebar.tsx'
+
+const SORT_LABEL: Record<Sort, string> = {
+  added: 'Recently added',
+  title: 'Title',
+  author: 'Author',
+  recent: 'Recently read',
+  finished: 'Date finished',
+  rating: 'Rating',
+  year: 'Year',
+  pages: 'Length',
+}
+
+const LAYOUT_KEY = 'urdr.library.layout'
+
+function savedLayout(): ItemLayout {
+  try {
+    return localStorage.getItem(LAYOUT_KEY) === 'covers' ? 'covers' : 'list'
+  } catch {
+    return 'list'
+  }
+}
+
+const pick = <T extends string>(values: readonly T[], v: string | null): T | undefined =>
+  values.includes(v as T) ? (v as T) : undefined
+
+const quiet =
+  'inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] px-3 py-2 text-sm hover:border-[var(--accent)]'
+const primary =
+  'inline-flex items-center gap-1.5 rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-fg)] disabled:opacity-60'
+
+export function LibraryPage() {
+  const library = useLibrary()
+  const version = useLibraryVersion()
+  const total = useItems().length
+  const tags = useTags()
+  const fields = useFields()
+  const navigate = useNavigate()
+  const [params, setParams] = useSearchParams()
+  const [layout, setLayout] = useState(savedLayout)
+  const [dialog, setDialog] = useState<'new' | 'books' | null>(null)
+  /** The items ticked, or null when not choosing any. */
+  const [chosen, setChosen] = useState<ReadonlySet<string> | null>(null)
+
+  const filter: ItemFilter = {
+    type: pick(MEDIA_TYPES, params.get('type')),
+    status: pick(STATUSES, params.get('status')),
+    personCategory: params.get('cat') || undefined,
+    ownership: pick(OWNERSHIPS, params.get('own')),
+    fields: fieldFilter(params, fields),
+    tag: params.get('tag') || undefined,
+    readable: params.get('here') === '1' || undefined,
+    text: params.get('q') || undefined,
+    sort: pick(SORTS, params.get('sort')),
+  }
+  // Re-run on every render: the query is a few milliseconds of SQLite, and `version`
+  // above re-renders this page whenever the library changes.
+  void version
+  const items = library.query(filter)
+
+  const set = (name: string, value: string | undefined) => {
+    const next = new URLSearchParams(params)
+    if (value) next.set(name, value)
+    else next.delete(name)
+    setParams(next, { replace: true })
+  }
+
+  if (total === 0)
+    return (
+      <p className="text-[var(--muted)]">
+        Your library is empty.{' '}
+        <Link to="/search" className="underline">
+          Search for something
+        </Link>{' '}
+        to add it,{' '}
+        <Link to="/add" className="underline">
+          add one by hand
+        </Link>
+        , or{' '}
+        <Link to="/import" className="underline">
+          import your Goodreads or another list
+        </Link>
+        . Books you open in Urdr are added by themselves.
+      </p>
+    )
+
+  /** The categories being looked at. With exactly one, the page is about it. */
+  const categories: (CategoryRef & { param: string; group?: string })[] = [
+    ...(filter.tag
+      ? [
+          {
+            param: 'tag',
+            name:
+              tags.find((t) => t.name.toLowerCase() === filter.tag!.toLowerCase())?.name ??
+              filter.tag,
+          },
+        ]
+      : []),
+    ...fields.flatMap((f) => {
+      const name = filter.fields?.[f.id]
+      return name && name !== ANY_OPTION
+        ? [{ param: `f.${f.id}`, fieldId: f.id, name, group: f.name }]
+        : []
+    }),
+  ]
+  const category = categories.length === 1 ? categories[0] : undefined
+
+  const chips = [
+    ...(category ? [] : categories.map((c) => ({ param: c.param, label: c.name }))),
+    ...(filter.type ? [{ param: 'type', label: MEDIA_LABELS[filter.type].plural }] : []),
+    ...(filter.status ? [{ param: 'status', label: STATUS_LABEL_ANY[filter.status] }] : []),
+    ...(filter.ownership ? [{ param: 'own', label: OWNERSHIP_LABEL[filter.ownership] }] : []),
+    ...(filter.readable ? [{ param: 'here', label: 'Can be read here' }] : []),
+    ...(filter.personCategory ? [{ param: 'cat', label: `Author: ${filter.personCategory}` }] : []),
+  ]
+
+  const toggle = (id: string) => {
+    const next = new Set(chosen)
+    if (!next.delete(id)) next.add(id)
+    setChosen(next)
+  }
+
+  const sidebar = <Sidebar onNewCategory={() => setDialog('new')} />
+
+  return (
+    <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8">
+      <aside>
+        <details className="mb-4 rounded-md border border-[var(--border)] p-3 lg:hidden">
+          <summary className="cursor-pointer text-sm font-medium">Browse categories</summary>
+          <div className="mt-3">{sidebar}</div>
+        </details>
+        <div className="hidden lg:sticky lg:top-18 lg:block lg:max-h-[calc(100dvh-5.5rem)] lg:overflow-y-auto lg:pr-2">
+          {sidebar}
+        </div>
+      </aside>
+
+      <section aria-label="Books and other items" className="min-w-0">
+        {!category && !filter.text && chips.length === 0 && !chosen && <ReadingNow />}
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            {category?.group && <p className="text-xs text-[var(--muted)]">{category.group}</p>}
+            <h1 className="text-2xl font-semibold">{category?.name ?? 'Library'}</h1>
+            <p className="text-sm text-[var(--muted)]" aria-live="polite">
+              {items.length === total ? `${total} items` : `${items.length} of ${total}`}
+              {category && (
+                <button
+                  type="button"
+                  className="ml-2 underline"
+                  onClick={() => set(category.param, undefined)}
+                >
+                  Show all
+                </button>
+              )}
+            </p>
+          </div>
+          {category ? (
+            <button type="button" className={primary} onClick={() => setDialog('books')}>
+              <Plus aria-hidden size={16} />
+              Add books
+            </button>
+          ) : (
+            <span className="flex gap-2">
+              <Link to="/import" className={quiet}>
+                Import
+              </Link>
+              <Link to="/search" className={primary}>
+                <Plus aria-hidden size={16} />
+                Add a book
+              </Link>
+            </span>
+          )}
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-2" role="search" aria-label="Search the library">
+          <input
+            type="search"
+            aria-label="Find in library"
+            placeholder={
+              category ? `Find in ${category.name}` : 'Find by title, name, notes or quote'
+            }
+            value={params.get('q') ?? ''}
+            onChange={(e) => set('q', e.target.value)}
+            className={`${fieldClass} min-w-0 flex-1 basis-56`}
+          />
+          <select
+            aria-label="Sort by"
+            value={filter.sort ?? 'added'}
+            onChange={(e) => set('sort', e.target.value === 'added' ? undefined : e.target.value)}
+            className={fieldClass}
+          >
+            {SORTS.map((s) => (
+              <option key={s} value={s}>
+                {SORT_LABEL[s]}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className={quiet}
+            aria-label={layout === 'list' ? 'Show covers' : 'Show a list'}
+            title={layout === 'list' ? 'Show covers' : 'Show a list'}
+            onClick={() => {
+              const next = layout === 'list' ? 'covers' : 'list'
+              setLayout(next)
+              try {
+                localStorage.setItem(LAYOUT_KEY, next)
+              } catch {
+                // Storage blocked: the choice lasts until the page is left.
+              }
+            }}
+          >
+            {layout === 'list' ? (
+              <LayoutGrid aria-hidden size={16} />
+            ) : (
+              <List aria-hidden size={16} />
+            )}
+          </button>
+          <button
+            type="button"
+            className={quiet}
+            onClick={() => setChosen(chosen ? null : new Set())}
+          >
+            {chosen ? 'Stop selecting' : 'Select'}
+          </button>
+        </div>
+
+        {chips.length > 0 && (
+          <p className="mt-3 flex flex-wrap gap-2 text-sm">
+            {chips.map((c) => (
+              <button
+                key={c.param}
+                type="button"
+                aria-label={`Stop filtering by ${c.label}`}
+                onClick={() => set(c.param, undefined)}
+                className="inline-flex items-center gap-1 rounded-full bg-[var(--surface-2)] py-0.5 pr-2 pl-3"
+              >
+                {c.label}
+                <X aria-hidden size={14} />
+              </button>
+            ))}
+          </p>
+        )}
+
+        {chosen && (
+          <SelectionBar
+            chosen={chosen}
+            onSelectShown={() => setChosen(new Set([...chosen, ...items.map((i) => i.id)]))}
+            onClear={() => setChosen(new Set())}
+          />
+        )}
+
+        {items.length === 0 ? (
+          <p className="mt-8 text-[var(--muted)]">
+            {category && !filter.text && chips.length === 0
+              ? 'No books here yet. Choose “Add books” to put some in.'
+              : 'Nothing matches.'}
+          </p>
+        ) : (
+          <ItemRows
+            items={items}
+            layout={layout}
+            selection={chosen ? { ids: chosen, toggle } : undefined}
+          />
+        )}
+      </section>
+
+      {dialog === 'new' && (
+        <NewCategory
+          onClose={() => setDialog(null)}
+          onMade={(made) => {
+            void navigate(categoryUrl(made))
+            setDialog('books')
+          }}
+        />
+      )}
+      {dialog === 'books' && category && (
+        <BookPicker category={category} onClose={() => setDialog(null)} />
+      )}
+    </div>
+  )
+}
+
+/** What can be done to every ticked item. */
+function SelectionBar({
+  chosen,
+  onSelectShown,
+  onClear,
+}: {
+  chosen: ReadonlySet<string>
+  onSelectShown: () => void
+  onClear: () => void
+}) {
+  const library = useLibrary()
+  const [filing, setFiling] = useState(false)
+  const [said, setSaid] = useState('')
+  const none = chosen.size === 0
+
+  const apply = async (patch: ItemPatch, label: string) => {
+    try {
+      await library.updateMany(chosen, patch)
+      setSaid(`Marked ${chosen.size} as ${label}.`)
+    } catch (e) {
+      setSaid(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  return (
+    <div className="sticky top-16 z-10 mt-3 rounded-md border border-[var(--accent)] bg-[var(--surface)] p-3 shadow-md">
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" disabled={none} className={primary} onClick={() => setFiling(true)}>
+          <FolderPlus aria-hidden size={16} />
+          Add to categories
+        </button>
+        <select
+          aria-label="Mark as read or unread"
+          disabled={none}
+          value=""
+          onChange={(e) => {
+            const status = e.target.value as Status
+            void apply({ status }, STATUS_LABEL_ANY[status].toLowerCase())
+          }}
+          className={fieldClass}
+        >
+          <option value="">Set status…</option>
+          {STATUSES.map((s) => (
+            <option key={s} value={s}>
+              {STATUS_LABEL_ANY[s]}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Set ownership"
+          disabled={none}
+          value=""
+          onChange={(e) => {
+            const ownership = e.target.value as Ownership
+            void apply({ ownership }, OWNERSHIP_LABEL[ownership].toLowerCase())
+          }}
+          className={fieldClass}
+        >
+          <option value="">Set ownership…</option>
+          {OWNERSHIPS.map((o) => (
+            <option key={o} value={o}>
+              {OWNERSHIP_LABEL[o]}
+            </option>
+          ))}
+        </select>
+      </div>
+      <p className="mt-2 flex flex-wrap gap-3 text-xs text-[var(--muted)]">
+        <span>{chosen.size} selected</span>
+        <button type="button" className="underline" onClick={onSelectShown}>
+          Select everything shown
+        </button>
+        <button type="button" className="underline" onClick={onClear}>
+          Select none
+        </button>
+        <span aria-live="polite">{said}</span>
+      </p>
+      {filing && <CategoryPicker ids={[...chosen]} onClose={() => setFiling(false)} />}
+    </div>
+  )
+}

@@ -2,15 +2,18 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, Menu, protocol, screen, session, shell } from 'electron'
 import { serveFile } from './files.ts'
+import { serveLibrary } from './library.ts'
 import { localRelay } from './relay.ts'
 
 /**
  * The desktop app: the same web app in a window of its own. The window has no more reach into
  * the computer than a browser tab has. It has no preload script; anything it needs from here,
- * it asks for over HTTP-like requests to urdr://app.
+ * it asks for over HTTP-like requests to urdr://app. That includes the library, which is a folder
+ * of ordinary files.
  */
 
-// The library is stored under this address, so changing it would leave everyone's behind.
+// Settings, feeds and the user's own EPUBs are stored under this address, so changing it would
+// leave them behind.
 const ORIGIN = 'urdr://app'
 /** Set by `npm run desktop:dev`: the Vite server to show instead of the built app. */
 const devUrl = (!app.isPackaged && process.env.URDR_DEV_URL) || undefined
@@ -25,6 +28,10 @@ app.setPath(
   // Lets a test run on a library of its own.
   process.env.URDR_USER_DATA ?? join(app.getPath('appData'), devUrl ? 'Urdr Dev' : 'Urdr'),
 )
+/** The user's own folder, not app data, so they can find it, copy it and back it up. */
+const libraryFolder = process.env.URDR_USER_DATA
+  ? join(process.env.URDR_USER_DATA, 'Library')
+  : join(app.getPath('documents'), 'Urdr')
 const boundsFile = join(app.getPath('userData'), 'window.json')
 
 protocol.registerSchemesAsPrivileged([
@@ -60,7 +67,16 @@ if (app.requestSingleInstanceLock()) {
     protocol.handle('urdr', async (request) => {
       const { host, pathname } = new URL(request.url)
       if (host !== 'app') return new Response('Not found', { status: 404 })
-      return (await localRelay(request)) ?? serveFile(root, pathname)
+      if (pathname === '/show-library' && request.method === 'POST') {
+        if (request.headers.get('x-urdr') !== '1') return new Response('Forbidden', { status: 403 })
+        const problem = await shell.openPath(libraryFolder)
+        return new Response(problem || null, { status: problem ? 500 : 204 })
+      }
+      return (
+        (await serveLibrary(libraryFolder, request)) ??
+        (await localRelay(request)) ??
+        serveFile(root, pathname)
+      )
     })
     allowOnly(['clipboard-sanitized-write', 'fullscreen', 'persistent-storage'])
     if (process.platform !== 'darwin') Menu.setApplicationMenu(menu())

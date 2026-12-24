@@ -18,8 +18,12 @@ Verdandi uses Electron and Capacitor too, so what's learned for one serves both.
 - `npm run desktop` builds the app and opens it. This is the one with your real library.
 - `npm run desktop:dev` opens it with live editing, on a separate trial library.
 
+The library is ordinary files in `Documents/Urdr`: one small JSON file for each book, person,
+category group and goal. Every edit is written there at once. `desktop/library.ts` serves the
+folder to the page. The trial library and the web app still use the browser's private storage.
+
 `desktop/main.ts` makes the window and serves the built app at `urdr://app`. **That address must
-never change**, because the library is stored under it. The profile is the `Urdr` folder in the
+never change**, because settings, feeds and your own EPUBs are stored under it. The profile is the `Urdr` folder in the
 system's app data, and an installer has to keep using it, so that whoever used the app from source
 finds their library in the installed one.
 

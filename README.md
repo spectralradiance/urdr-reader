@@ -25,7 +25,9 @@ publishing and people. See [docs/PLAN.md](docs/PLAN.md) for the plan.
 ```bash
 npm install
 npm run library   # downloads + processes the books in scripts/build-library/collections/*.json
-npm run dev
+npm run dev           # in the browser
+npm run desktop       # as a desktop app (Electron)
+npm run desktop:dev   # the desktop app with live editing, on a separate trial library
 ```
 
 `npm run library` caches EPUBs in `.cache/epub/` and waits 2 s between downloads, following
@@ -95,6 +97,7 @@ src/feeds/               feed engine: RSS/Atom parsing, sources and articles in 
 src/features/            discover, files, reader, quotes, feeds
 src/fylgja/              the library: files, search index, import, Git sync, reader bridge, pages
 worker/                  Cloudflare Worker (assets + allowlisted proxy)
+desktop/                 Electron app: its window, its files, and the Worker's feed routes run locally
 ```
 
 ## Attribution

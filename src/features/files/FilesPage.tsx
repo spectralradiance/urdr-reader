@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { BookUp, Check, CircleAlert, LoaderCircle, Search, X } from 'lucide-react'
+import { BookUp, Check, CircleAlert, FolderOpen, LoaderCircle, Search, X } from 'lucide-react'
 import { useRef, useState, type DragEvent } from 'react'
 import { Link } from 'react-router'
 import {
@@ -74,6 +74,7 @@ export function FilesPage() {
 
   // ---- Importing ----
   const fileInput = useRef<HTMLInputElement>(null)
+  const folderInput = useRef<HTMLInputElement>(null)
   const [imports, setImports] = useState<ImportRow[]>([])
   const [dragging, setDragging] = useState(false)
   const update = (key: string, patch: Partial<ImportRow>) =>
@@ -114,6 +115,17 @@ export function FilesPage() {
     }
   }
 
+  /** Everything readable in a folder and the folders inside it; the rest is passed over. */
+  const importFolder = (files: File[]) =>
+    importFiles(
+      files
+        .filter(isBookFile)
+        .toSorted((a, b) => a.webkitRelativePath.localeCompare(b.webkitRelativePath)),
+    )
+
+  const tally = (state: ImportRow['state']) => imports.filter((r) => r.state === state).length
+  const left = tally('working')
+
   const onDrop = (e: DragEvent) => {
     e.preventDefault()
     setDragging(false)
@@ -135,13 +147,35 @@ export function FilesPage() {
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-serif text-3xl">Read here</h1>
-        <button
-          type="button"
-          onClick={() => fileInput.current?.click()}
-          className="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-fg hover:opacity-90"
-        >
-          <BookUp className="size-4" aria-hidden /> Add files
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => folderInput.current?.click()}
+            disabled={left > 0}
+            className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm font-medium hover:border-accent disabled:opacity-60"
+          >
+            <FolderOpen className="size-4" aria-hidden /> Add a folder
+          </button>
+          <button
+            type="button"
+            onClick={() => fileInput.current?.click()}
+            className="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-fg hover:opacity-90"
+          >
+            <BookUp className="size-4" aria-hidden /> Add files
+          </button>
+        </div>
+        <input
+          ref={(el) => {
+            folderInput.current = el
+            if (el) el.webkitdirectory = true
+          }}
+          type="file"
+          hidden
+          onChange={(e) => {
+            void importFolder([...(e.target.files ?? [])])
+            e.target.value = ''
+          }}
+        />
         <input
           ref={fileInput}
           type="file"
@@ -161,42 +195,52 @@ export function FilesPage() {
       </p>
 
       {imports.length > 0 && (
-        <ul className="mt-5 space-y-1.5 rounded-lg border border-border bg-surface p-3 text-sm">
-          {imports.map((r) => (
-            <li key={r.key} className="flex items-start gap-2">
-              {r.state === 'working' ? (
-                <LoaderCircle className="mt-0.5 size-4 shrink-0 animate-spin text-muted" />
-              ) : r.state === 'error' ? (
-                <CircleAlert className="mt-0.5 size-4 shrink-0 text-red-600 dark:text-red-400" />
-              ) : (
-                <Check className="mt-0.5 size-4 shrink-0 text-accent" />
-              )}
-              <span className="min-w-0">
-                {r.bookId ? (
-                  <Link to={`/book/${r.bookId}`} className="font-medium hover:underline">
-                    {r.name}
-                  </Link>
-                ) : (
-                  <span className="font-medium break-all">{r.name}</span>
-                )}
-                {r.state === 'working' && <span className="text-muted"> · reading…</span>}
-                {r.state === 'added' && <span className="text-muted"> · added</span>}
-                {r.message && <span className="block text-muted">{r.message}</span>}
-              </span>
-            </li>
-          ))}
-          {!imports.some((r) => r.state === 'working') && (
-            <li>
-              <button
-                type="button"
-                onClick={() => setImports([])}
-                className="text-xs text-muted underline"
-              >
-                Dismiss
-              </button>
-            </li>
+        <>
+          {imports.length > 1 && (
+            <p aria-live="polite" className="mt-5 text-sm text-muted">
+              {left > 0 && `${left} of ${imports.length} still to read · `}
+              {tally('added')} added
+              {tally('exists') > 0 && ` · ${tally('exists')} already here`}
+              {tally('error') > 0 && ` · ${tally('error')} couldn’t be opened`}
+            </p>
           )}
-        </ul>
+          <ul className="mt-2 max-h-96 space-y-1.5 overflow-y-auto rounded-lg border border-border bg-surface p-3 text-sm">
+            {imports.map((r) => (
+              <li key={r.key} className="flex items-start gap-2">
+                {r.state === 'working' ? (
+                  <LoaderCircle className="mt-0.5 size-4 shrink-0 animate-spin text-muted" />
+                ) : r.state === 'error' ? (
+                  <CircleAlert className="mt-0.5 size-4 shrink-0 text-red-600 dark:text-red-400" />
+                ) : (
+                  <Check className="mt-0.5 size-4 shrink-0 text-accent" />
+                )}
+                <span className="min-w-0">
+                  {r.bookId ? (
+                    <Link to={`/book/${r.bookId}`} className="font-medium hover:underline">
+                      {r.name}
+                    </Link>
+                  ) : (
+                    <span className="font-medium break-all">{r.name}</span>
+                  )}
+                  {r.state === 'working' && <span className="text-muted"> · reading…</span>}
+                  {r.state === 'added' && <span className="text-muted"> · added</span>}
+                  {r.message && <span className="block text-muted">{r.message}</span>}
+                </span>
+              </li>
+            ))}
+            {!imports.some((r) => r.state === 'working') && (
+              <li>
+                <button
+                  type="button"
+                  onClick={() => setImports([])}
+                  className="text-xs text-muted underline"
+                >
+                  Dismiss
+                </button>
+              </li>
+            )}
+          </ul>
+        </>
       )}
 
       {Boolean(shelf?.length) && (

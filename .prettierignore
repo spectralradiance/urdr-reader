@@ -3,6 +3,7 @@
 
 # Built or downloaded, not written by hand
 dist/
+dist-desktop/
 public/library/
 .cache/
 .wrangler/

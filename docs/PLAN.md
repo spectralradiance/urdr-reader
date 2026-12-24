@@ -448,6 +448,8 @@ Your note, if any.
 
 Only the web build needs the Worker relay. Desktop and mobile fetch directly.
 
+The desktop app runs from source (Dec 24). Installers: [PLATFORMS.md](PLATFORMS.md).
+
 ## App structure
 
 ```

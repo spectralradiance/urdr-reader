@@ -1,4 +1,4 @@
-import { FolderPlus, LayoutGrid, List, Plus, X } from 'lucide-react'
+import { FolderPlus, LayoutGrid, List, Pencil, Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import type { CategoryRef, ItemPatch } from '../../library/library.ts'
@@ -24,6 +24,7 @@ import { fieldClass } from '../../ui/controls.tsx'
 import { OWNERSHIP_LABEL, STATUS_LABEL_ANY } from '../../ui/labels.ts'
 import { BookPicker } from '../categories/BookPicker.tsx'
 import { CategoryPicker } from '../categories/CategoryPicker.tsx'
+import { EditCategory } from '../categories/EditCategory.tsx'
 import { NewCategory } from '../categories/NewCategory.tsx'
 import { categoryUrl } from '../categories/categoryUrl.ts'
 import { ReadingNow } from './ReadingNow.tsx'
@@ -67,7 +68,7 @@ export function LibraryPage() {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const [layout, setLayout] = useState(savedLayout)
-  const [dialog, setDialog] = useState<'new' | 'books' | null>(null)
+  const [dialog, setDialog] = useState<'new' | 'books' | 'edit' | null>(null)
   /** The items ticked, or null when not choosing any. */
   const [chosen, setChosen] = useState<ReadonlySet<string> | null>(null)
 
@@ -170,7 +171,9 @@ export function LibraryPage() {
             {category?.group && <p className="text-xs text-[var(--muted)]">{category.group}</p>}
             <h1 className="text-2xl font-semibold">{category?.name ?? 'Library'}</h1>
             <p className="text-sm text-[var(--muted)]" aria-live="polite">
-              {items.length === total ? `${total} items` : `${items.length} of ${total}`}
+              {items.length === total
+                ? `${total} ${total === 1 ? 'item' : 'items'}`
+                : `${items.length} of ${total}`}
               {category && (
                 <button
                   type="button"
@@ -183,10 +186,16 @@ export function LibraryPage() {
             </p>
           </div>
           {category ? (
-            <button type="button" className={primary} onClick={() => setDialog('books')}>
-              <Plus aria-hidden size={16} />
-              Add books
-            </button>
+            <span className="flex gap-2">
+              <button type="button" className={quiet} onClick={() => setDialog('edit')}>
+                <Pencil aria-hidden size={16} />
+                Edit
+              </button>
+              <button type="button" className={primary} onClick={() => setDialog('books')}>
+                <Plus aria-hidden size={16} />
+                Add books
+              </button>
+            </span>
           ) : (
             <span className="flex gap-2">
               <Link to="/import" className={quiet}>
@@ -299,6 +308,16 @@ export function LibraryPage() {
           onMade={(made) => {
             void navigate(categoryUrl(made))
             setDialog('books')
+          }}
+        />
+      )}
+      {dialog === 'edit' && category && (
+        <EditCategory
+          category={category}
+          onClose={() => setDialog(null)}
+          onSaved={(saved) => {
+            setDialog(null)
+            void navigate(categoryUrl(saved), { replace: true })
           }}
         />
       )}

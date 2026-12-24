@@ -187,7 +187,7 @@ export function normalizeTags(tags: readonly string[]): string[] {
   return out
 }
 
-const MAX_OPTION_LENGTH = 80
+export const MAX_OPTION_LENGTH = 80
 
 const cleanName = (s: string) => s.replace(/\s+/g, ' ').trim()
 const fold = (s: string) => s.toLocaleLowerCase()
@@ -1199,6 +1199,87 @@ export class Library {
       } finally {
         this.changed()
       }
+    })
+  }
+
+  /**
+   * Renames a category, moves it to another group (or out of its group), or both, on every book
+   * and quote in it. It never joins another category: that couldn't be undone.
+   */
+  editCategory(from: CategoryRef, to: CategoryRef): Promise<CategoryRef> {
+    return this.serial(async () => {
+      const name = normalizeOptions([to.name])[0]
+      if (!name) throw new ValidationError('A category needs a name.')
+      if (!to.fieldId && name.length > MAX_TAG_LENGTH)
+        throw new ValidationError(
+          `Outside a group, a category’s name can be up to ${MAX_TAG_LENGTH} letters.`,
+        )
+      const target = to.fieldId ? this.fieldFiles.get(to.fieldId) : undefined
+      if (to.fieldId && !target) throw new ValidationError('That group is no longer there.')
+      const stays = from.fieldId === to.fieldId
+      const is = (c: string) => fold(c) === fold(from.name)
+      const taken = target?.options ?? this.tags().map((t) => t.name)
+      if (taken.some((c) => fold(c) === fold(name) && !(stays && is(c))))
+        throw new ValidationError(`There’s already a category called “${name}” there.`)
+
+      const quoted = (q: Quote) =>
+        from.fieldId !== undefined && (q.fields?.[from.fieldId]?.some(is) ?? false)
+      const quotes = [...this.itemFiles.values()].flatMap((i) => (i.quotes ?? []).filter(quoted))
+      if (!to.fieldId && quotes.length)
+        throw new ValidationError(
+          `${quotes.length === 1 ? 'A quote is' : `${quotes.length} quotes are`} in this category, and quotes can only be in categories that belong to a group.`,
+        )
+
+      const stamp = this.now().toISOString()
+      /** The choices on a book or quote, with the old category out and the new one in. */
+      const refile = (fields: FieldValues | undefined): FieldValues | undefined => {
+        const next = { ...fields }
+        if (from.fieldId) {
+          next[from.fieldId] = (next[from.fieldId] ?? []).flatMap((c) =>
+            !is(c) ? [c] : stays ? [name] : [],
+          )
+        }
+        if (to.fieldId && !stays) next[to.fieldId] = [...(next[to.fieldId] ?? []), name]
+        return mapFields(next, (_, values) => values)
+      }
+      try {
+        // The new place first and the old one last, so stopping halfway loses nothing.
+        if (target)
+          await this.writeField({
+            ...target,
+            options: stays
+              ? target.options.map((o) => (is(o) ? name : o))
+              : [...target.options, name],
+            updatedAt: stamp,
+          })
+        for (const item of this.itemFiles.values()) {
+          const inside = inCategory(item, from)
+          if (!inside && !item.quotes?.some(quoted)) continue
+          const tags = from.fieldId
+            ? item.tags
+            : item.tags.flatMap((t) => (!is(t) ? [t] : to.fieldId ? [] : [name]))
+          await this.writeItem({
+            ...item,
+            tags: inside && from.fieldId && !to.fieldId ? [...tags, name] : tags,
+            fields: inside ? refile(item.fields) : item.fields,
+            quotes: item.quotes?.map((q) =>
+              quoted(q) ? { ...q, fields: refile(q.fields), updatedAt: stamp } : q,
+            ),
+            updatedAt: stamp,
+          })
+        }
+        const source = from.fieldId && !stays ? this.fieldFiles.get(from.fieldId) : undefined
+        if (source)
+          await this.writeField({
+            ...source,
+            options: source.options.filter((o) => !is(o)),
+            updatedAt: stamp,
+          })
+        if (!to.fieldId) this.index.respellTag(name)
+      } finally {
+        this.changed()
+      }
+      return { fieldId: to.fieldId, name }
     })
   }
 

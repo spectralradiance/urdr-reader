@@ -403,3 +403,39 @@ describe('the best-books flag', () => {
     expect(JSON.parse(out.content!)).toMatchObject({ best: true, rating: 5 })
   })
 })
+
+describe('flagging a person', () => {
+  it('is kept in their file beside their categories, and comes off again', async () => {
+    const { fs, library, dune } = await setup()
+    const id = library.getItem(dune)!.credits[0].personId
+    await library.flagPerson(id, true)
+    await library.categorize([id], () => ['Novelist'])
+    const again = await Library.open(fs, SQL)
+    expect(again.getPerson(id)).toMatchObject({ best: true, categories: ['Novelist'] })
+    await again.flagPerson(id, false)
+    expect((await Library.open(fs, SQL)).getPerson(id)!.best).toBeUndefined()
+  })
+
+  it('merges with another device: whichever side changed it decides', () => {
+    const file = (more: object) =>
+      JSON.stringify({ v: 1, id: 'p', name: 'Le Guin', externalIds: {}, ...more })
+    const merged = (base: object | null, ours: object, theirs: object) =>
+      JSON.parse(
+        mergeLibraryFile({
+          path: 'people/p.json',
+          base: base && file(base),
+          ours: file(ours),
+          theirs: file(theirs),
+        }).content!,
+      )
+    const on = { best: true }
+    expect(merged({}, on, { categories: ['Novelist'] })).toMatchObject({
+      best: true,
+      categories: ['Novelist'],
+    })
+    expect(merged({}, {}, on).best).toBe(true)
+    expect(merged(on, {}, on).best).toBeUndefined()
+    expect(merged(on, on, {}).best).toBeUndefined()
+    expect(merged(null, {}, on).best).toBe(true)
+  })
+})

@@ -252,7 +252,8 @@ export function mergeItemFiles(input: MergeInput): MergeOutput<SyncConflict> {
 }
 
 export function mergePersonFiles(input: MergeInput): MergeOutput<SyncConflict> {
-  // Only categories can be edited in the app, and those merge as tags do.
+  // Only categories and the flag can be edited in the app. Categories merge as tags do; the flag
+  // is taken from the side that changed it.
   if (input.ours === null || input.theirs === null)
     return { content: input.ours ?? input.theirs, conflicts: [] }
   try {
@@ -267,6 +268,7 @@ export function mergePersonFiles(input: MergeInput): MergeOutput<SyncConflict> {
     const person: Person = {
       ...theirs,
       categories: categories.length ? categories : undefined,
+      best: ours.best !== base?.best ? ours.best : theirs.best,
       externalIds: { ...ours.externalIds, ...theirs.externalIds },
     }
     return { content: toFileText(person), conflicts: [] }

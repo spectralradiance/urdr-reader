@@ -254,6 +254,7 @@ export function parsePerson(text: string): Person {
     id: str(o, 'id'),
     name: str(o, 'name'),
     categories: categories.length ? categories : undefined,
+    best: o.best === true || undefined,
     externalIds: externalIds(o.externalIds),
   }
 }

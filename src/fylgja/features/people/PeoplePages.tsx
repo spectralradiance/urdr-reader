@@ -1,9 +1,10 @@
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Flag } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { MAX_TAG_LENGTH } from '../../library/library.ts'
 import { useLibrary, useLibraryVersion } from '../../library/LibraryContext.tsx'
 import type { Person } from '../../model/types.ts'
+import { BestButton } from '../../ui/BestButton.tsx'
 import { CategoryFilter, UNCATEGORIZED } from '../../ui/CategoryFilter.tsx'
 import { ItemRows } from '../../ui/ItemRows.tsx'
 import { TagEditor, fieldClass } from '../../ui/controls.tsx'
@@ -15,16 +16,18 @@ const same = (a: string, b: string) => a.toLocaleLowerCase() === b.toLocaleLower
 export function PeoplePage() {
   const library = useLibrary()
   useLibraryVersion()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const [find, setFind] = useState('')
   /** The people ticked, or null when not choosing any. */
   const [chosen, setChosen] = useState<ReadonlySet<string> | null>(null)
   const all = library.people()
   const q = find.trim().toLocaleLowerCase()
   const category = params.get('cat')
+  const flagged = params.get('best') === '1'
   const shown = all.filter(
     ({ person }) =>
       person.name.toLocaleLowerCase().includes(q) &&
+      (!flagged || person.best) &&
       (!category ||
         (category === UNCATEGORIZED
           ? !person.categories
@@ -49,10 +52,31 @@ export function PeoplePage() {
           className={`${fieldClass} min-w-0 flex-1 basis-56`}
         />
         <CategoryFilter withNone />
+        <button
+          type="button"
+          aria-pressed={flagged}
+          onClick={() =>
+            setParams(
+              (old) => {
+                const next = new URLSearchParams(old)
+                if (flagged) next.delete('best')
+                else next.set('best', '1')
+                return next
+              },
+              { replace: true },
+            )
+          }
+          className={`inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm hover:border-[var(--accent)] ${
+            flagged ? 'border-[var(--accent)] text-[var(--accent)]' : 'border-[var(--border)]'
+          }`}
+        >
+          <Flag aria-hidden size={16} fill={flagged ? 'currentColor' : 'none'} />
+          Best authors
+        </button>
       </div>
       <div className="mt-3 flex items-center justify-between text-sm text-[var(--muted)]">
         <span aria-live="polite">
-          {q || category
+          {q || category || flagged
             ? `${shown.length} of ${all.length}`
             : `${all.length} people, by last name`}
         </span>
@@ -75,6 +99,11 @@ export function PeoplePage() {
           onClear={() => setChosen(new Set())}
         />
       )}
+      {flagged && !q && !category && shown.length === 0 && (
+        <p className="mt-4 text-sm text-[var(--muted)]">
+          No flags yet. Click the flag beside a name to put it here.
+        </p>
+      )}
       <ul className="mt-2 gap-8 sm:columns-2">
         {shown.map(({ person, count }) => (
           <li key={person.id} className="break-inside-avoid">
@@ -89,9 +118,19 @@ export function PeoplePage() {
                 <PersonLine person={person} count={count} />
               </label>
             ) : (
-              <Link to={`/person/${person.id}`} className="flex py-1.5 hover:underline">
-                <PersonLine person={person} count={count} />
-              </Link>
+              <div className="flex items-center gap-3 py-1">
+                <Link
+                  to={`/person/${person.id}`}
+                  className="flex min-w-0 flex-1 py-1 hover:underline"
+                >
+                  <PersonLine person={person} count={count} />
+                </Link>
+                <BestButton
+                  name={person.name}
+                  best={person.best}
+                  onSet={(best) => library.flagPerson(person.id, best)}
+                />
+              </div>
             )}
           </li>
         ))}
@@ -213,7 +252,15 @@ export function PersonPage() {
         <ArrowLeft aria-hidden size={16} />
         People
       </Link>
-      <h1 className="text-xl font-semibold">{person.name}</h1>
+      <div className="flex items-start gap-3">
+        <h1 className="text-xl font-semibold">{person.name}</h1>
+        <BestButton
+          key={id}
+          name={person.name}
+          best={person.best}
+          onSet={(best) => library.flagPerson(id, best)}
+        />
+      </div>
       <div className="mt-3 mb-4" role="group" aria-label="Categories">
         <p className="mb-1.5 text-sm font-medium">Categories</p>
         <div className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5">

@@ -167,5 +167,7 @@ export interface Person {
   name: string
   /** The user's own groupings, such as "Poet" or "Stoic"; left out when empty. */
   categories?: string[]
+  /** Flagged as one of the best. Left out when not. */
+  best?: true
   externalIds: ExternalIds
 }

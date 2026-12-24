@@ -29,6 +29,7 @@ export function ItemRows({
   layout?: ItemLayout
   selection?: Selection
 }) {
+  const library = useLibrary()
   const { pathname, search } = useLocation()
   const [filing, setFiling] = useState<string | null>(null)
   const Entry = layout === 'covers' ? CoverEntry : ListEntry
@@ -71,7 +72,9 @@ export function ItemRows({
                   <Entry item={item} />
                 </Link>
                 <BestButton
-                  item={item}
+                  name={item.title}
+                  best={item.best}
+                  onSet={(best) => library.update(item.id, { best })}
                   className={layout === 'covers' ? 'absolute top-1.5 left-1.5' : ''}
                 />
                 <button

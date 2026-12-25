@@ -103,7 +103,8 @@ function CoverEntry({ item }: { item: ItemRow }) {
     <span className="block w-full">
       <ItemCover
         item={item}
-        size={item.type === 'album' ? 'aspect-square w-full' : 'aspect-2/3 w-full'}
+        size={item.type === 'album' ? 'aspect-square w-full' : 'aspect-2/3 w-full pt-12'}
+        byline={item.people.join(', ')}
       />
       <span className="mt-1.5 line-clamp-2 text-sm leading-snug font-medium">{item.title}</span>
       <span className="line-clamp-1 text-xs text-[var(--muted)]">{item.people.join(', ')}</span>

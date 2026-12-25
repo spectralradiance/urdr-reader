@@ -88,7 +88,8 @@ function ItemView({ item }: { item: Item }) {
       <header className="flex gap-4">
         <ItemCover
           item={{ ...item, readerId: item.externalIds.urdr }}
-          size={item.type === 'album' ? 'h-32 w-32' : 'h-42 w-28'}
+          size={item.type === 'album' ? 'h-32 w-32 sm:h-40 sm:w-40' : 'h-42 w-28 sm:h-60 sm:w-40'}
+          byline=""
         />
         <div className="min-w-0">
           <div className="flex items-start gap-3">

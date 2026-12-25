@@ -12,6 +12,7 @@ import {
   persistStorage,
 } from '../../books/local.ts'
 import { db, type ShelfBook } from '../../db/db.ts'
+import { useLibrary, useLibraryVersion } from '../../fylgja/library/LibraryContext.tsx'
 import { authorName, shortTitle } from '../../lib/format.ts'
 import { Cover } from '../../ui/Cover.tsx'
 import {
@@ -70,7 +71,11 @@ export function FilesPage() {
       // Private mode: the view just isn't remembered.
     }
   }
-  const books = arrangeShelf(shelf ?? [], progress, { ...view, query })
+  // A book goes by its title in the library, which may have been put right there.
+  useLibraryVersion()
+  const pages = useLibrary().readable()
+  const titled = (shelf ?? []).map((b) => ({ ...b, title: pages.get(b.bookId)?.title ?? b.title }))
+  const books = arrangeShelf(titled, progress, { ...view, query })
 
   // ---- Importing ----
   const fileInput = useRef<HTMLInputElement>(null)

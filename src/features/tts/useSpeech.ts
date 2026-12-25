@@ -1,8 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useSyncExternalStore,
+  type RefObject,
+} from 'react'
+import type { Quote } from '../../db/db.ts'
 import { offsetsToRange } from '../quotes/quotes.ts'
 import { useSettings } from '../reader/settings.ts'
-import { blockOffset, buildSegments, type Segment } from './segments.ts'
+import { blockOffset, buildSegments, clipSegments, type Segment } from './segments.ts'
 import { loadVoices, speechSupported, voicesFor } from '@norn-apps/speech'
 import { kokoro, kokoroStatusStore, speaker } from './speaker.ts'
 import { chooseVoice, isKokoro, kokoroVoicesFor } from './voices.ts'
@@ -20,6 +28,8 @@ export type SpeechOptions = {
   onSegment?: (segment: Segment) => void
   /** Reached the end of the page (a chapter, an article). */
   onEnd?: () => void
+  /** Reached the end of a passage started with `playPassage`. */
+  onPassageEnd?: () => void
 }
 
 /**
@@ -35,7 +45,15 @@ export function useSpeech(
   const state = useSyncExternalStore(speaker.subscribe, speaker.getSnapshot)
   /** Block to start at once the next page loads (a chapter change while reading aloud). */
   const pendingBlock = useRef<number | null>(null)
-  const { lang, title, artist, onSegment, onEnd } = options
+  /** Only a selected passage is loaded, not the whole page. */
+  const passage = useRef(false)
+  const { lang, title, artist, onSegment, onEnd, onPassageEnd } = options
+
+  /** Load everything on the page, after a passage or for a new page. */
+  const loadPage = useCallback(() => {
+    passage.current = false
+    if (contentRef.current) speaker.load(buildSegments(contentRef.current, lang))
+  }, [contentRef, lang])
 
   // Latest callbacks, without restarting anything when they change.
   useLayoutEffect(() => {
@@ -46,9 +64,14 @@ export function useSpeech(
       },
       // Voices that can say where they are also mark the word; others leave the sentence.
       onWord: (seg, start, end) => highlightWord(contentRef.current, seg, start, end),
-      onEnd,
+      onEnd: () => {
+        if (!passage.current) return onEnd?.()
+        loadPage()
+        clearHighlight()
+        onPassageEnd?.()
+      },
     })
-  }, [contentRef, onSegment, onEnd])
+  }, [contentRef, loadPage, onSegment, onEnd, onPassageEnd])
 
   const voices = useQuery({ queryKey: ['tts-voices'], queryFn: loadVoices, staleTime: Infinity })
   const all = voices.data ?? []
@@ -66,15 +89,14 @@ export function useSpeech(
 
   // New page content: rebuild the segments; continue if a chapter change asked to.
   useEffect(() => {
-    const content = contentRef.current
-    if (!content || !html) return
-    speaker.load(buildSegments(content, lang))
+    if (!contentRef.current || !html) return
+    loadPage()
     clearHighlight()
     if (pendingBlock.current !== null) {
       speaker.play(firstAt(pendingBlock.current))
       pendingBlock.current = null
     }
-  }, [contentRef, html, lang])
+  }, [contentRef, html, loadPage])
 
   // Stop talking when the page goes away.
   useEffect(
@@ -111,13 +133,27 @@ export function useSpeech(
     kokoroStatus,
     rate: settings.ttsRate,
     /** Start at the first sentence of `block` (default: where the speaker last was). */
-    play: (block?: number) => speaker.play(block === undefined ? undefined : firstAt(block)),
+    play: (block?: number) => {
+      if (block === undefined) return speaker.play()
+      if (passage.current) loadPage()
+      speaker.play(firstAt(block))
+    },
+    /** Say only what's between two points, such as a selection, then stop. */
+    playPassage: (range: Pick<Quote, 'start' | 'end'>) => {
+      const content = contentRef.current
+      if (!content) return
+      pendingBlock.current = null
+      speaker.load(clipSegments(buildSegments(content, lang), content, range))
+      passage.current = true
+      speaker.play()
+    },
     pause: () => speaker.stop(),
     skip: (delta: number) => speaker.skip(delta),
     /** Stop and remove the highlight. */
     close: () => {
       pendingBlock.current = null
       speaker.stop()
+      if (passage.current) loadPage()
       clearHighlight()
     },
     /** The next page load (a new chapter) starts speaking at `block`. */

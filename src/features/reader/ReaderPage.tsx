@@ -24,7 +24,7 @@ import {
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { useBookImages, useChapterHtml, useManifest } from '../../books/hosted.ts'
 import type { BookManifest } from '../../books/types.ts'
-import { db, type ReadingPosition } from '../../db/db.ts'
+import { db, type Quote, type ReadingPosition } from '../../db/db.ts'
 import { displayHeading, readingTime, shortTitle } from '../../lib/format.ts'
 import { ErrorNote, Spinner } from '../../ui/AppShell.tsx'
 import { offsetsToRange } from '../quotes/quotes.ts'
@@ -477,7 +477,13 @@ function Reader({
       speech.continueOnLoad(0)
       goChapter(index + 1)
     },
+    onPassageEnd: () => setSpeaking(false),
   })
+
+  const readPassage = (passage: Pick<Quote, 'start' | 'end'>) => {
+    setSpeaking(true)
+    speech.playPassage(passage)
+  }
 
   // A PDF's reflow view can switch back to its pages, at the page this text came from.
   const queryClient = useQueryClient()
@@ -733,7 +739,12 @@ function Reader({
       )}
 
       {!raw.isLoading && (
-        <SelectionToolbar contentRef={contentRef} book={book} chapterIndex={index} />
+        <SelectionToolbar
+          contentRef={contentRef}
+          book={book}
+          chapterIndex={index}
+          onReadAloud={speech.supported ? readPassage : undefined}
+        />
       )}
 
       {panel === 'toc' && (

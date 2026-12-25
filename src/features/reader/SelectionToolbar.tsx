@@ -1,4 +1,4 @@
-import { Check, Copy, Quote as QuoteIcon } from 'lucide-react'
+import { Check, Copy, Headphones, Quote as QuoteIcon } from 'lucide-react'
 import { useEffect, useState, type RefObject } from 'react'
 import type { BookManifest } from '../../books/types.ts'
 import { db, type Quote } from '../../db/db.ts'
@@ -8,15 +8,18 @@ type Pending = { quote: Quote; rect: DOMRect }
 
 const MAX_QUOTE_CHARS = 4000
 
-/** Floating actions for a text selection in the reader: save as quote, or copy with a citation. */
+/** Floating actions for a text selection in the reader: save as quote, hear it, or copy it. */
 export function SelectionToolbar({
   contentRef,
   book,
   chapterIndex,
+  onReadAloud,
 }: {
   contentRef: RefObject<HTMLElement | null>
   book: BookManifest
   chapterIndex: number
+  /** Reads the selection aloud; left out where nothing can speak. */
+  onReadAloud?: (passage: Pick<Quote, 'start' | 'end'>) => void
 }) {
   const [pending, setPending] = useState<Pending | null>(null)
   const [done, setDone] = useState<'saved' | 'copied' | null>(null)
@@ -94,6 +97,13 @@ export function SelectionToolbar({
     setDone('copied')
   }
 
+  const readAloud = () => {
+    // The sentence being spoken is highlighted, which the selection would cover.
+    window.getSelection()?.removeAllRanges()
+    setPending(null)
+    onReadAloud?.(quote)
+  }
+
   return (
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/interactive-supports-focus -- the handlers only keep the text selection alive; the buttons inside are the focusable controls
     <div
@@ -119,6 +129,17 @@ export function SelectionToolbar({
           >
             <QuoteIcon className="size-4" aria-hidden /> Save quote
           </button>
+          {onReadAloud && (
+            <button
+              type="button"
+              onClick={readAloud}
+              className="grid size-8 place-items-center rounded-full hover:bg-surface-2"
+              aria-label="Read selection aloud"
+              title="Read aloud"
+            >
+              <Headphones className="size-4" aria-hidden />
+            </button>
+          )}
           <button
             type="button"
             onClick={copy}

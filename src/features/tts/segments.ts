@@ -23,6 +23,25 @@ export function buildSegments(content: HTMLElement, lang?: string): Segment[] {
   return out.filter((s) => s.text)
 }
 
+type Point = { block: number; offset: number }
+
+/** Only what's between two points: whole sentences inside, parts of them at the ends. */
+export function clipSegments(
+  segments: Segment[],
+  content: HTMLElement,
+  { start, end }: { start: Point; end: Point },
+): Segment[] {
+  return segments.flatMap((s) => {
+    if (s.block < start.block || s.block > end.block) return []
+    const from = s.block === start.block ? Math.max(s.start, start.offset) : s.start
+    const to = s.block === end.block ? Math.min(s.end, end.offset) : s.end
+    if (from >= to) return []
+    const raw = content.children[s.block]?.textContent ?? ''
+    const text = raw.slice(from, to).replace(/\s+/g, ' ').trim()
+    return /[\p{L}\p{N}]/u.test(text) ? [{ block: s.block, start: from, end: to, text }] : []
+  })
+}
+
 /**
  * Where an offset into a segment's spoken `text` falls in its block's text, given `raw`, the
  * block's text from the segment's start to its end: the spoken text has its whitespace

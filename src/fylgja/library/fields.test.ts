@@ -1,6 +1,6 @@
 import initSqlJs, { type SqlJsStatic } from 'sql.js'
 import { beforeAll, describe, expect, it } from 'vitest'
-import type { Item, Quote } from '../model/types.ts'
+import { FLAGGED_GROUP, type Item, type Quote } from '../model/types.ts'
 import { MemoryFileStore } from '../storage/fileStore.ts'
 import { toFileText } from '../storage/files.ts'
 import { mergeItemFiles, mergeLibraryFile } from '../sync/mergeRecords.ts'
@@ -387,6 +387,38 @@ describe('the best-books flag', () => {
     await again.updateMany([dune, solaris], { best: false })
     expect(again.query({ best: true })).toEqual([])
     expect(again.getItem(dune)).not.toHaveProperty('best', true)
+  })
+
+  it('goes on with any of its categories, and takes them with it when it comes off', async () => {
+    const { fs, library, dune, solaris } = await setup()
+    const stamp = '2026-12-24T00:00:00.000Z'
+    await library.applyFiles([
+      {
+        path: `fields/${FLAGGED_GROUP}.json`,
+        content: toFileText({
+          v: 1,
+          id: FLAGGED_GROUP,
+          name: 'Flagged',
+          options: ['Myth', 'Science'],
+          showInList: false,
+          createdAt: stamp,
+          updatedAt: stamp,
+        }),
+      },
+    ])
+    const myth = { fieldId: FLAGGED_GROUP, name: 'Myth' }
+    await library.setCategory([dune], myth, true)
+    await library.setCategory([solaris], { name: 'Novels' }, true)
+    await library.editCategory({ name: 'Novels' }, { fieldId: FLAGGED_GROUP, name: 'Novels' })
+    expect(titles(library.query({ best: true, sort: 'title' }))).toEqual(['Dune', 'Solaris'])
+    // Out of its last category it's still flagged, just not sorted.
+    await library.setCategory([dune], myth, false)
+    expect(library.getItem(dune)?.best).toBe(true)
+    await library.setCategory([dune], myth, true)
+    await library.updateMany([dune], { best: false })
+    const again = await Library.open(fs, SQL)
+    expect(titles(again.query({ best: true }))).toEqual(['Solaris'])
+    expect(again.query({ fields: { [FLAGGED_GROUP]: 'Myth' } })).toEqual([])
   })
 
   it('merges with other edits from another device', async () => {

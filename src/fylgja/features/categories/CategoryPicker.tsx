@@ -2,11 +2,21 @@ import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { inCategory, type CategoryRef } from '../../library/library.ts'
 import { useFields, useLibrary, useLibraryVersion, useTags } from '../../library/LibraryContext.tsx'
+import { FLAGGED_GROUP } from '../../model/types.ts'
 import { Dialog, DoneButton } from '../../ui/Dialog.tsx'
 import { fieldClass, focusOnMount } from '../../ui/controls.tsx'
 
 /** Every category as a checklist, for one book or many. Ticking saves at once. */
-export function CategoryPicker({ ids, onClose }: { ids: string[]; onClose: () => void }) {
+export function CategoryPicker({
+  ids,
+  group: only,
+  onClose,
+}: {
+  ids: string[]
+  /** Offer just this group's categories. */
+  group?: string
+  onClose: () => void
+}) {
   const library = useLibrary()
   useLibraryVersion()
   const tags = useTags()
@@ -26,13 +36,15 @@ export function CategoryPicker({ ids, onClose }: { ids: string[]; onClose: () =>
   const groups = [
     { id: undefined, name: 'Categories', options: tags.map((t) => t.name) },
     ...fields.map((f) => ({ id: f.id, name: f.name, options: f.options })),
-  ].map((g) => ({
-    ...g,
-    // Typing a group's name shows the whole group.
-    options: g.name.toLocaleLowerCase().includes(q)
-      ? g.options
-      : g.options.filter((o) => o.toLocaleLowerCase().includes(q)),
-  }))
+  ]
+    .filter((g) => !only || g.id === only)
+    .map((g) => ({
+      ...g,
+      // Typing a group's name shows the whole group.
+      options: g.name.toLocaleLowerCase().includes(q)
+        ? g.options
+        : g.options.filter((o) => o.toLocaleLowerCase().includes(q)),
+    }))
   const target = groups.find((g) => (g.id ?? '') === group) ?? groups[0]!
   const exists = target.options.some((o) => o.toLocaleLowerCase() === q)
 
@@ -103,7 +115,7 @@ export function CategoryPicker({ ids, onClose }: { ids: string[]; onClose: () =>
               <Plus aria-hidden size={16} />
               Make “{find.trim()}”
             </button>
-            {fields.length > 0 && (
+            {!only && fields.length > 0 && (
               <select
                 aria-label="Where the new category goes"
                 value={group}
@@ -119,6 +131,18 @@ export function CategoryPicker({ ids, onClose }: { ids: string[]; onClose: () =>
               </select>
             )}
           </span>
+        ) : only === FLAGGED_GROUP ? (
+          <button
+            type="button"
+            className="underline"
+            onClick={() =>
+              void library
+                .updateMany(ids, { best: false })
+                .then(onClose, (e: unknown) => setError(e instanceof Error ? e.message : String(e)))
+            }
+          >
+            Take the flag off
+          </button>
         ) : (
           <span className="text-xs text-[var(--muted)]">Changes save as you tick.</span>
         )}

@@ -8,11 +8,19 @@ import {
   useLibraryVersion,
   useTags,
 } from '../../library/LibraryContext.tsx'
-import { MEDIA_TYPES, OWNERSHIPS, STATUSES } from '../../model/types.ts'
+import {
+  FLAGGED_GROUP,
+  MEDIA_TYPES,
+  OWNERSHIPS,
+  STATUSES,
+  type FieldDef,
+} from '../../model/types.ts'
 import { MEDIA_LABELS } from '../../sources/index.ts'
 import { OWNERSHIP_LABEL, STATUS_LABEL, STATUS_LABEL_ANY } from '../../ui/labels.ts'
 
 interface Entry {
+  /** The address parameter it sets, when not its group's own. */
+  param?: string
   value: string
   label: string
   count: number
@@ -55,6 +63,13 @@ export function Sidebar({ onNewCategory }: { onNewCategory: () => void }) {
       }),
     )
 
+  /** A group's categories as entries. */
+  const options = (f: FieldDef): Entry[] => {
+    const counts = fieldCounts(f.id)
+    return f.options.map((o) => ({ value: o, label: o, count: counts.get(o) ?? 0 }))
+  }
+  const flagged = fields.find((f) => f.id === FLAGGED_GROUP)
+
   return (
     <nav aria-label="Browse the library" className="text-sm">
       <button
@@ -66,10 +81,13 @@ export function Sidebar({ onNewCategory }: { onNewCategory: () => void }) {
         New category
       </button>
       <Group
-        title="Flagged"
+        title={flagged?.name ?? 'Flagged'}
         param="best"
         open
-        entries={[{ value: '1', label: 'Best books', count: items.filter((i) => i.best).length }]}
+        entries={[
+          { value: '1', label: 'All flagged', count: items.filter((i) => i.best).length },
+          ...(flagged ? options(flagged).map((e) => ({ ...e, param: `f.${flagged.id}` })) : []),
+        ]}
       />
       {types.size > 1 && (
         <Group
@@ -90,19 +108,18 @@ export function Sidebar({ onNewCategory }: { onNewCategory: () => void }) {
         entries={tags.map((t) => ({ value: t.name, label: t.name, count: t.count }))}
         empty="None yet."
       />
-      {fields.map((f) => {
-        const counts = fieldCounts(f.id)
-        return (
+      {fields
+        .filter((f) => f !== flagged)
+        .map((f) => (
           <Group
             key={f.id}
             title={f.name}
             param={`f.${f.id}`}
             open={f.showInList}
-            entries={f.options.map((o) => ({ value: o, label: o, count: counts.get(o) ?? 0 }))}
+            entries={options(f)}
             empty="No categories yet."
           />
-        )
-      })}
+        ))}
       <Group
         title={onlyBooks ? 'Read status' : 'Status'}
         param="status"
@@ -155,27 +172,29 @@ function Group({
   empty?: ReactNode
 }) {
   const [params, setParams] = useSearchParams()
-  const chosen = params.get(param)?.toLocaleLowerCase()
+  const used = [...new Set([param, ...entries.map((e) => e.param ?? param)])]
   if (entries.length === 0 && !empty) return null
   return (
     // Closed groups still open when something in them is chosen.
-    <details open={open || chosen !== undefined} className="mb-3">
+    <details open={open || used.some((p) => params.has(p))} className="mb-3">
       <summary className="cursor-pointer rounded-md py-1 text-xs font-medium text-[var(--muted)] hover:text-[var(--fg)]">
         {title}
       </summary>
       {entries.length === 0 && <p className="px-2 py-1 text-xs text-[var(--muted)]">{empty}</p>}
       <ul>
         {entries.map((e) => {
-          const on = chosen === e.value.toLocaleLowerCase()
+          const own = e.param ?? param
+          const on = params.get(own)?.toLocaleLowerCase() === e.value.toLocaleLowerCase()
           return (
-            <li key={e.value}>
+            <li key={`${own} ${e.value}`}>
               <button
                 type="button"
                 aria-pressed={on}
                 onClick={() => {
                   const next = new URLSearchParams(params)
-                  if (on) next.delete(param)
-                  else next.set(param, e.value)
+                  // One choice in each group.
+                  for (const p of used) next.delete(p)
+                  if (!on) next.set(own, e.value)
                   setParams(next)
                 }}
                 className={`flex w-full items-baseline gap-2 rounded-md px-2 py-1 text-left ${

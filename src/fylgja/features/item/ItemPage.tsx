@@ -8,7 +8,7 @@ import { CategoryPicker } from '../categories/CategoryPicker.tsx'
 import { RatingInput, StatusPicker, fieldClass } from '../../ui/controls.tsx'
 import { OWNERSHIP_LABEL, ROLE_LABEL, TYPE_LABEL } from '../../ui/labels.ts'
 import { categoryUrl } from '../categories/categoryUrl.ts'
-import { BestButton } from '../../ui/BestButton.tsx'
+import { BookFlag } from '../../ui/BookFlag.tsx'
 import { ItemCover } from '../../ui/ItemCover.tsx'
 import { ProgressEditor } from '../../ui/ProgressEditor.tsx'
 import { ReadButton } from '../../ui/ReadButton.tsx'
@@ -94,11 +94,7 @@ function ItemView({ item }: { item: Item }) {
         <div className="min-w-0">
           <div className="flex items-start gap-3">
             <h1 className="text-xl font-semibold">{item.title}</h1>
-            <BestButton
-              name={item.title}
-              best={item.best}
-              onSet={(best) => library.update(item.id, { best })}
-            />
+            <BookFlag id={item.id} title={item.title} best={item.best} />
           </div>
           <p className="text-[var(--muted)]">
             {[TYPE_LABEL[item.type], item.year, item.pages && `${item.pages} pages`]

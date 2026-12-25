@@ -141,7 +141,7 @@ export function LibraryPage() {
     ...(filter.type ? [{ param: 'type', label: MEDIA_LABELS[filter.type].plural }] : []),
     ...(filter.status ? [{ param: 'status', label: STATUS_LABEL_ANY[filter.status] }] : []),
     ...(filter.ownership ? [{ param: 'own', label: OWNERSHIP_LABEL[filter.ownership] }] : []),
-    ...(filter.best ? [{ param: 'best', label: 'Best books' }] : []),
+    ...(filter.best ? [{ param: 'best', label: 'Flagged' }] : []),
     ...(filter.readable ? [{ param: 'here', label: 'Can be read here' }] : []),
     ...(filter.personCategory ? [{ param: 'cat', label: `Author: ${filter.personCategory}` }] : []),
   ]
@@ -398,18 +398,18 @@ function SelectionBar({
           ))}
         </select>
         <select
-          aria-label="Flag as best, or not"
+          aria-label="Flag, or take the flag off"
           disabled={none}
           value=""
           onChange={(e) => {
             const best = e.target.value === 'yes'
-            void apply({ best }, best ? 'best' : 'not best')
+            void apply({ best }, best ? 'flagged' : 'not flagged')
           }}
           className={fieldClass}
         >
           <option value="">Set flag…</option>
-          <option value="yes">Best</option>
-          <option value="no">Not best</option>
+          <option value="yes">Flagged</option>
+          <option value="no">Not flagged</option>
         </select>
       </div>
       <p className="mt-2 flex flex-wrap gap-3 text-xs text-[var(--muted)]">

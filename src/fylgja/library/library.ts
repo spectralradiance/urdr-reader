@@ -1,19 +1,20 @@
 import type { SqlJsStatic } from 'sql.js'
-import type {
-  ExternalIds,
-  FieldDef,
-  FieldValues,
-  Goal,
-  Item,
-  MediaType,
-  Ownership,
-  Person,
-  Progress,
-  Quote,
-  ReadDates,
-  RefreshableField,
-  Role,
-  Series,
+import {
+  FLAGGED_GROUP,
+  type ExternalIds,
+  type FieldDef,
+  type FieldValues,
+  type Goal,
+  type Item,
+  type MediaType,
+  type Ownership,
+  type Person,
+  type Progress,
+  type Quote,
+  type ReadDates,
+  type RefreshableField,
+  type Role,
+  type Series,
 } from '../model/types.ts'
 import type { ResultDetails } from '../sources/provider.ts'
 import type { FileStore } from '../storage/fileStore.ts'
@@ -766,7 +767,11 @@ export class Library {
     this.fieldFiles.set(field.id, field)
   }
 
-  private async writeItem(item: Item) {
+  private async writeItem(written: Item) {
+    // Whatever puts a book among the flagged ones' categories flags it.
+    const item: Item = written.fields?.[FLAGGED_GROUP]?.length
+      ? { ...written, best: true }
+      : written
     await this.fs.write(itemPath(item.id), toFileText(item))
     this.putItem(item)
   }
@@ -1366,7 +1371,6 @@ export class Library {
       next.coverUrl = url
       edited.add('coverUrl')
     }
-    if (patch.best !== undefined) next.best = patch.best || undefined
     if (patch.ownership !== undefined) next.ownership = patch.ownership ?? undefined
     if (patch.link !== undefined) {
       next.link = patch.link?.trim() || undefined
@@ -1384,6 +1388,11 @@ export class Library {
     // Last of the changes, since it can write a field's file: nothing after it is refused.
     if (patch.fields !== undefined)
       next.fields = await this.settleFields({ ...old.fields, ...patch.fields })
+    if (patch.best !== undefined) {
+      next.best = patch.best || undefined
+      if (!patch.best)
+        next.fields = mapFields(next.fields, (id, values) => (id === FLAGGED_GROUP ? [] : values))
+    }
     next.editedFields = [...edited]
     next.updatedAt = this.now().toISOString()
 

@@ -4,7 +4,7 @@ import { Link, useLocation } from 'react-router'
 import { CategoryPicker } from '../features/categories/CategoryPicker.tsx'
 import { useFields, useLibrary } from '../library/LibraryContext.tsx'
 import type { ItemRow } from '../library/sqlIndex.ts'
-import { BestButton } from './BestButton.tsx'
+import { BookFlag } from './BookFlag.tsx'
 import { ItemCover } from './ItemCover.tsx'
 import { ProgressBar } from './ProgressEditor.tsx'
 import { FieldChips } from './FieldPicker.tsx'
@@ -29,7 +29,6 @@ export function ItemRows({
   layout?: ItemLayout
   selection?: Selection
 }) {
-  const library = useLibrary()
   const { pathname, search } = useLocation()
   const [filing, setFiling] = useState<string | null>(null)
   const Entry = layout === 'covers' ? CoverEntry : ListEntry
@@ -71,10 +70,10 @@ export function ItemRows({
                 >
                   <Entry item={item} />
                 </Link>
-                <BestButton
-                  name={item.title}
+                <BookFlag
+                  id={item.id}
+                  title={item.title}
                   best={item.best}
-                  onSet={(best) => library.update(item.id, { best })}
                   className={layout === 'covers' ? 'absolute top-1.5 left-1.5' : ''}
                 />
                 <button

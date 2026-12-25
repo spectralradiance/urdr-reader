@@ -148,6 +148,12 @@ export interface Item {
   updatedAt: string
 }
 
+/**
+ * The one group with a fixed ID: categories for flagged books. A book in any of them is flagged,
+ * and a flagged book may be in none. Libraries without the group just have the flag.
+ */
+export const FLAGGED_GROUP = 'f1a99ed0-0000-4000-8000-000000000001'
+
 /** A multiselect field the user made, one file each: `fields/<id>.json`. */
 export interface FieldDef {
   v: 1

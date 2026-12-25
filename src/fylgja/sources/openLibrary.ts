@@ -8,6 +8,8 @@ import type { Provider, ResultDetails, SearchResult } from './provider.ts'
  */
 const API = 'https://openlibrary.org/search.json'
 const FIELDS = 'key,title,author_name,author_key,first_publish_year,cover_i,subject'
+/** With `lang`, a search also gives each work's best edition in that language. */
+const SEARCH_FIELDS = `${FIELDS},editions,editions.title,editions.language`
 
 /** One document from search.json, limited to FIELDS. */
 export interface OpenLibraryDoc {
@@ -18,12 +20,56 @@ export interface OpenLibraryDoc {
   first_publish_year?: number
   cover_i?: number
   subject?: string[]
+  editions?: { docs?: { title?: string; language?: string[] }[] }
 }
 
 export const coverUrl = (coverId: number | undefined) =>
   coverId && coverId > 0 ? `https://covers.openlibrary.org/b/id/${coverId}-M.jpg` : undefined
 
 const workId = (key: string) => key.replace(/^\/works\//, '')
+
+const SMALL_WORDS = new Set(['the', 'and', 'for', 'from', 'with'])
+/** The words of a title or search that tell it from others, without accents. */
+const keywords = (s: string) =>
+  new Set(
+    (
+      s
+        .normalize('NFKD')
+        .replace(/\p{M}/gu, '')
+        .toLowerCase()
+        .match(/[\p{L}\p{N}]+/gu) ?? []
+    ).filter((w) => w.length > 2 && !SMALL_WORDS.has(w)),
+  )
+const shared = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)).length
+
+/** Accented or non-Latin letters, or a word like "der" that English titles rarely have. */
+const looksForeign = (title: string) =>
+  /[^\p{ASCII}\p{P}\p{S}\s]/u.test(title) ||
+  /\b(le|la|les|der|das|und|ein|eine|el|los|las|il|della|het|een|et)\b/i.test(title)
+
+/**
+ * A work goes by its original title: "Das geheime Leben der Bäume" for The Hidden Life of Trees.
+ * This is its English edition's title where that's the better one. Edition titles are often
+ * untidy, so a work already named in English keeps its own.
+ */
+export function englishTitle(doc: OpenLibraryDoc, query: string): string | undefined {
+  const own = doc.title?.trim()
+  const edition = doc.editions?.docs?.[0]
+  if (!own || !edition?.title || !edition.language?.includes('eng')) return own
+  // The author's name in a search says nothing about the title.
+  const authors = keywords(doc.author_name?.join(' ') ?? '')
+  const wanted = new Set([...keywords(query)].filter((w) => !authors.has(w)))
+  const fit = (title: string) => shared(wanted, keywords(title))
+  // A bilingual edition gives both titles: "El Principito / The Little Prince".
+  const [title] = edition.title
+    .split(' / ')
+    .map((t) => t.replace(/\s+/g, ' ').replace(/\.$/, '').trim())
+    .filter((t) => !/^by /i.test(t))
+    .toSorted((a, b) => fit(b) - fit(a))
+  if (!title || fit(title) < fit(own)) return own
+  const translated = looksForeign(own) || shared(keywords(own), keywords(title)) === 0
+  return translated ? title : own
+}
 
 function toResult(doc: OpenLibraryDoc): SearchResult {
   return {
@@ -55,7 +101,7 @@ export function toDetails(doc: OpenLibraryDoc): ResultDetails {
 
 export function createOpenLibrary(getJson: GetJson): Provider {
   async function query(params: Record<string, string>, ttlMs: number, signal?: AbortSignal) {
-    const url = `${API}?${new URLSearchParams({ ...params, fields: FIELDS })}`
+    const url = `${API}?${new URLSearchParams({ fields: FIELDS, ...params })}`
     const body = await getJson<{ docs?: OpenLibraryDoc[] }>(url, { ttlMs, signal })
     return (body.docs ?? []).filter((d) => typeof d.key === 'string' && d.key.startsWith('/works/'))
   }
@@ -69,7 +115,10 @@ export function createOpenLibrary(getJson: GetJson): Provider {
     idsFor: (sourceId) => ({ openLibrary: sourceId }),
 
     async search(q, signal) {
-      return (await query({ q, limit: '20' }, DAY, signal)).map(toResult)
+      const params = { q, limit: '20', lang: 'en', fields: SEARCH_FIELDS }
+      return (await query(params, DAY, signal)).map((doc) =>
+        toResult({ ...doc, title: englishTitle(doc, q) }),
+      )
     },
 
     async getDetails(sourceId, signal) {

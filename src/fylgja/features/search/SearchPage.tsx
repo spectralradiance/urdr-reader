@@ -138,7 +138,9 @@ function ResultRow({ result, provider }: { result: SearchResult; provider: Provi
   const save = async () => {
     setState({ saving: true })
     try {
-      await library.save(await provider.getDetails(result.sourceId))
+      // Saved under the title shown here, which may be a translation's.
+      const details = await provider.getDetails(result.sourceId)
+      await library.save({ ...details, title: result.title })
       setState({ saving: false })
     } catch (e) {
       setState({ saving: false, error: e instanceof Error ? e.message : String(e) })

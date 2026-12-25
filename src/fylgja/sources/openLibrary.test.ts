@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createOpenLibrary, toDetails, type OpenLibraryDoc } from './openLibrary.ts'
+import { createOpenLibrary, englishTitle, toDetails, type OpenLibraryDoc } from './openLibrary.ts'
 import { mockFetch, testFetcher, urlOf } from './testing.ts'
 
 const doc: OpenLibraryDoc = {
@@ -45,6 +45,41 @@ describe('Open Library', () => {
     const url = urlOf(fetch)
     expect(url.origin + url.pathname).toBe('https://openlibrary.org/search.json')
     expect(url.searchParams.get('q')).toBe('dune')
+  })
+
+  it('goes by the English title of a translated book', () => {
+    const title = (own: string, edition: string, query: string, language = ['eng']) =>
+      englishTitle(
+        { key: 'k', title: own, editions: { docs: [{ title: edition, language }] } },
+        query,
+      )
+    const trees = 'Das geheime Leben der Bäume'
+    expect(title(trees, 'The Hidden Life Of Trees', 'hidden life of trees')).toBe(
+      'The Hidden Life Of Trees',
+    )
+    expect(title(trees, 'The Hidden Life Of Trees', 'wohlleben')).toBe('The Hidden Life Of Trees')
+    expect(title('Sein und Zeit', 'Being and time.', 'being and time')).toBe('Being and time')
+    expect(title('Le petit prince', 'El Principito / The Little Prince', 'the little prince')).toBe(
+      'The Little Prince',
+    )
+    expect(title('Преступление и наказание', 'Crime and Punishment', 'dostoevsky')).toBe(
+      'Crime and Punishment',
+    )
+    const wolf = {
+      key: 'k',
+      title: 'Der Steppenwolf',
+      author_name: ['Hermann Hesse'],
+      editions: { docs: [{ title: 'Steppenwolf / by Hermann Hesse', language: ['eng'] }] },
+    }
+    expect(englishTitle(wolf, 'hermann hesse')).toBe('Steppenwolf')
+    // No English edition, or a title that's already English.
+    expect(title(trees, 'Tajemný život stromů', 'trees', ['cze'])).toBe(trees)
+    expect(englishTitle({ key: 'k', title: trees }, 'trees')).toBe(trees)
+    expect(title('The stranger', 'stranger.', 'the stranger')).toBe('The stranger')
+    expect(title('Children of Dune', 'Children of Dune (Book 3)', 'dune')).toBe('Children of Dune')
+    expect(title('Crime and Punishment Notes', 'CliffsNotes', 'crime and punishment')).toBe(
+      'Crime and Punishment Notes',
+    )
   })
 
   it('looks up one work by its key', async () => {

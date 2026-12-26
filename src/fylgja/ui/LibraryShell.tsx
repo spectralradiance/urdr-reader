@@ -1,6 +1,7 @@
 import { Outlet, useLocation } from 'react-router'
 import { useItems, useLibraryContext } from '../library/LibraryContext.tsx'
 import { PROVIDERS } from '../sources/index.ts'
+import { WIKIQUOTE } from '../sources/wikiquote.ts'
 
 /** Pages that use the width; the rest read better narrow. */
 const WIDE = new Set(['/library', '/files'])
@@ -39,8 +40,8 @@ export function LibraryShell() {
       </div>
 
       <div className="mt-12 space-y-1 text-xs text-[var(--muted)]">
-        {Object.values(PROVIDERS).map((p) => (
-          <p key={p.id}>
+        {[...Object.values(PROVIDERS), WIKIQUOTE].map((p) => (
+          <p key={p.homepage}>
             <a href={p.homepage} className="underline" target="_blank" rel="noreferrer">
               {p.attribution}
             </a>

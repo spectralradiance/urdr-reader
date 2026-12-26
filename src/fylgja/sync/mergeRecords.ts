@@ -252,8 +252,8 @@ export function mergeItemFiles(input: MergeInput): MergeOutput<SyncConflict> {
 }
 
 export function mergePersonFiles(input: MergeInput): MergeOutput<SyncConflict> {
-  // Only categories and the flag can be edited in the app. Categories merge as tags do; the flag
-  // is taken from the side that changed it.
+  // Only categories, the flag and quotes can be edited in the app. Categories merge as tags do;
+  // the flag is taken from the side that changed it; quotes merge as a book's do.
   if (input.ours === null || input.theirs === null)
     return { content: input.ours ?? input.theirs, conflicts: [] }
   try {
@@ -265,13 +265,24 @@ export function mergePersonFiles(input: MergeInput): MergeOutput<SyncConflict> {
       ours.categories ?? [],
       theirs.categories ?? [],
     )
+    const conflicts: SyncConflict[] = []
     const person: Person = {
       ...theirs,
       categories: categories.length ? categories : undefined,
       best: ours.best !== base?.best ? ours.best : theirs.best,
+      quotes: mergeQuotes(base?.quotes, ours.quotes, theirs.quotes, (kept, other, mineWon) =>
+        conflicts.push({
+          path: input.path,
+          title: ours.name,
+          field: 'quotes',
+          kept,
+          other,
+          otherFrom: mineWon ? 'another device' : 'this device',
+        }),
+      ),
       externalIds: { ...ours.externalIds, ...theirs.externalIds },
     }
-    return { content: toFileText(person), conflicts: [] }
+    return { content: toFileText(person), conflicts }
   } catch {
     return { content: input.ours, conflicts: [] }
   }

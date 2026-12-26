@@ -92,7 +92,7 @@ export type RefreshableField = 'title' | 'year' | 'coverUrl' | 'credits'
  */
 export type FieldValues = Record<string, string[]>
 
-/** A passage from an item. */
+/** A passage from an item, or something a person said. */
 export interface Quote {
   id: string
   text: string
@@ -101,7 +101,9 @@ export interface Quote {
   /** The user's comment on it. */
   note?: string
   fields?: FieldValues
-  /** Where it is in the reader, for one saved there. */
+  /** Where the words were found, for one that came from a public source. */
+  source?: { name: string; url: string }
+  /** Where it is in the reader, for one saved there or matched to its line. */
   passage?: {
     bookId: string
     chapterIndex: number
@@ -110,6 +112,12 @@ export interface Quote {
   }
   createdAt: string
   updatedAt: string
+}
+
+/** What a quote is kept with. */
+export interface QuoteOwner {
+  kind: 'item' | 'person'
+  id: string
 }
 
 export interface Item {
@@ -177,5 +185,7 @@ export interface Person {
   categories?: string[]
   /** Flagged as one of the best. Left out when not. */
   best?: true
+  /** Quotes kept with the person rather than with any one book. Left out when empty. */
+  quotes?: Quote[]
   externalIds: ExternalIds
 }

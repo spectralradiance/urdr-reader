@@ -1,12 +1,13 @@
 import { Download } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
-import type { Item } from '../../model/types.ts'
+import type { SavedQuote } from '../../library/library.ts'
 import { useFields, useLibrary, useLibraryVersion } from '../../library/LibraryContext.tsx'
 import { ANY_OPTION } from '../../library/sqlIndex.ts'
 import { FieldFilters, fieldFilter } from '../../ui/FieldFilters.tsx'
 import { fieldClass } from '../../ui/controls.tsx'
 import { QuoteCard } from '../item/QuotesEditor.tsx'
-import { citationOf, toMarkdown } from './markdown.ts'
+import { toMarkdown } from './markdown.ts'
+import { QuoteTabs } from './QuoteTabs.tsx'
 
 /** Every quote in the library, to search or narrow by the user's own fields. */
 export function QuotesPage() {
@@ -14,20 +15,17 @@ export function QuotesPage() {
   useLibraryVersion()
   const fields = useFields()
   const [params, setParams] = useSearchParams()
-  const all = library.quotes()
-  const namesOf = (item: Item) => library.creditsOf(item).map((c) => c.person.name)
+  const all = library.savedQuotes()
+  const namesOf = ({ item, person }: SavedQuote) =>
+    item ? library.creditsOf(item).map((c) => c.person.name) : [person.name]
 
   const q = (params.get('q') ?? '').trim().toLocaleLowerCase()
   const chosen = Object.entries(fieldFilter(params, fields))
   const book = params.get('book')
-  const shown = all.filter(({ item, quote }) => {
-    if (book && item.externalIds.urdr !== book) return false
-    const words = [
-      quote.text,
-      quote.note,
-      item.title,
-      ...library.creditsOf(item).map((c) => c.person.name),
-    ]
+  const shown = all.filter((saved) => {
+    const { item, quote } = saved
+    if (book && item?.externalIds.urdr !== book) return false
+    const words = [quote.text, quote.note, quote.location, item?.title, ...namesOf(saved)]
     return (
       (!q || words.some((w) => w?.toLocaleLowerCase().includes(q))) &&
       chosen.every(([id, value]) => {
@@ -39,13 +37,16 @@ export function QuotesPage() {
 
   if (all.length === 0)
     return (
-      <p className="text-[var(--muted)]">
-        No quotes yet. Select a passage while reading and choose “Save quote”, or open a book in{' '}
-        <Link to="/library" className="underline">
-          your library
-        </Link>{' '}
-        and choose “Add a quote” for one you’re reading on paper.
-      </p>
+      <div>
+        <QuoteTabs />
+        <p className="text-[var(--muted)]">
+          No quotes yet. Select a passage while reading and choose “Save quote”, or open a book in{' '}
+          <Link to="/library" className="underline">
+            your library
+          </Link>{' '}
+          and choose “Add a quote” for one you’re reading on paper.
+        </p>
+      </div>
     )
 
   const exportMarkdown = () => {
@@ -62,7 +63,7 @@ export function QuotesPage() {
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-serif text-3xl">Quotes</h1>
+        <QuoteTabs />
         <button
           type="button"
           onClick={exportMarkdown}
@@ -99,23 +100,26 @@ export function QuotesPage() {
         )}
       </p>
       <ul className="mt-4 space-y-6">
-        {shown.map(({ item, quote }) => (
-          <li key={quote.id}>
-            <QuoteCard
-              item={item}
-              quote={quote}
-              citation={citationOf(item, quote, namesOf(item))}
-            />
+        {shown.map((saved) => (
+          <li key={saved.quote.id}>
+            <QuoteCard saved={saved} />
             <p className="mt-1.5 text-sm">
-              <Link to={`/item/${item.id}`} className="underline">
-                {item.title}
-              </Link>
-              <span className="text-[var(--muted)]">
-                {library
-                  .creditsOf(item)
-                  .map((c) => ` · ${c.person.name}`)
-                  .join('')}
-              </span>
+              {saved.item ? (
+                <>
+                  <Link to={`/item/${saved.item.id}`} className="underline">
+                    {saved.item.title}
+                  </Link>
+                  <span className="text-[var(--muted)]">
+                    {namesOf(saved)
+                      .map((name) => ` · ${name}`)
+                      .join('')}
+                  </span>
+                </>
+              ) : (
+                <Link to={`/person/${saved.person.id}`} className="underline">
+                  {saved.person.name}
+                </Link>
+              )}
             </p>
           </li>
         ))}

@@ -309,7 +309,7 @@ function ItemView({ item }: { item: Item }) {
         </div>
       </dl>
 
-      <QuotesEditor item={item} />
+      <QuotesEditor of={item} />
 
       <DetailsEditor item={item} onSaved={() => setError(null)} />
 

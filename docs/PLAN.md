@@ -26,7 +26,8 @@ works.
   anchor, plus a TOC drawer, scrubber, "back to where you were", themes, fonts, keyboard
   and swipe controls, wake lock, and a saved position.
 - **Quotes:** select text in the reader to save a quote (highlighted in place), copy it
-  with a citation. The Quotes page adds notes, per-book filters and Markdown export.
+  with a citation. The Quotes page adds notes, per-book filters and Markdown export. Quotes can
+  also be looked up on Wikiquote, and kept with an author, a book, or a line in a book here.
 - **Feeds:** follow any RSS or Atom feed by pasting a site, feed address or Substack name
   (the feed is discovered). Sources and articles live in Dexie; feeds are fetched on the
   device and refreshed while the app is open, with ETag/Last-Modified. Articles open

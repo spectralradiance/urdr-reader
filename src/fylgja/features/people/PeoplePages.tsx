@@ -7,6 +7,7 @@ import { useLibrary, useLibraryVersion } from '../../library/LibraryContext.tsx'
 import type { Person } from '../../model/types.ts'
 import { BestButton } from '../../ui/BestButton.tsx'
 import { CategoryFilter, UNCATEGORIZED } from '../../ui/CategoryFilter.tsx'
+import { QuotesEditor } from '../item/QuotesEditor.tsx'
 import { ItemRows } from '../../ui/ItemRows.tsx'
 import { TagEditor, fieldClass } from '../../ui/controls.tsx'
 
@@ -289,6 +290,7 @@ export function PersonPage() {
         )}
       </div>
       <ItemRows items={library.query({ personId: id, sort: 'title' })} />
+      <QuotesEditor key={`quotes-${id}`} of={person} />
     </div>
   )
 }

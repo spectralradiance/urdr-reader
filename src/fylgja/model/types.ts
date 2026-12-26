@@ -23,6 +23,8 @@ export interface ExternalIds {
   tmdb?: string
   isbn?: string
   goodreads?: string
+  /** `album/123` or `track/123`, as Bandcamp's player knows it. */
+  bandcamp?: string
   /** The book in Urdr's reader: `pg2199` for a hosted one, `epub-…` for one of the user's files. */
   urdr?: string
 }

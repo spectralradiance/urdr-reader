@@ -1,6 +1,7 @@
 import { ArrowLeft, Flag } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
+import { useTabTitle } from '../../../ui/tabs.ts'
 import { MAX_TAG_LENGTH } from '../../library/library.ts'
 import { useLibrary, useLibraryVersion } from '../../library/LibraryContext.tsx'
 import type { Person } from '../../model/types.ts'
@@ -20,7 +21,7 @@ export function PeoplePage() {
   const [find, setFind] = useState('')
   /** The people ticked, or null when not choosing any. */
   const [chosen, setChosen] = useState<ReadonlySet<string> | null>(null)
-  const all = library.people()
+  const all = library.authors()
   const q = find.trim().toLocaleLowerCase()
   const category = params.get('cat')
   const flagged = params.get('best') === '1'
@@ -187,7 +188,7 @@ function CategorizeBar({
         e.preventDefault()
         if (ready) void apply(true)
       }}
-      className="sticky top-16 z-10 mt-2 rounded-md border border-[var(--border)] bg-[var(--surface)] p-3 text-sm"
+      className="sticky top-[calc(4rem+var(--tabs))] z-10 mt-2 rounded-md border border-[var(--border)] bg-[var(--surface)] p-3 text-sm"
     >
       <div className="flex flex-wrap items-center gap-2">
         <input
@@ -242,6 +243,7 @@ export function PersonPage() {
   useLibraryVersion()
   const [error, setError] = useState<string | null>(null)
   const person = library.getPerson(id)
+  useTabTitle(person?.name)
   if (!person) return <p className="text-[var(--muted)]">That person isn’t in your library.</p>
   return (
     <div>

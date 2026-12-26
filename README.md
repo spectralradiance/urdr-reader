@@ -12,6 +12,15 @@ searched, sorted, filtered and renamed; PDFs open page by page, as printed, or r
 text for those that read better that way. Next come full-text extraction for excerpt-only feeds, Wikipedia and
 offline reading. It has no social features and keeps your data on your device.
 
+In the desktop app, pages open in tabs (Ctrl+T, Ctrl+W, Ctrl+Tab, or Ctrl+click a link), and notes
+can sit beside the book while you read (`n`); they are the book's own notes in the library.
+
+The desktop app also plays music: the songs in your music folder, which it reads and never
+changes, by album, artist, song or playlist, and Bandcamp albums in Bandcamp's own player. Music
+goes on while you read. Albums in your library, such as ones marked as inspiration, are shown in the
+same list whether or not you have the files, with links to Bandcamp, Encyclopaedia Metallum and
+DarkLyrics.
+
 It also keeps your library, which used to be a separate app, Fylgja: every book you own, want
 or have read, with categories, ratings, reviews, dates, series, quotes, a yearly goal and a year
 in books. Books you open in the reader join it by themselves. It imports a Goodreads export or
@@ -55,7 +64,8 @@ The library is a folder of JSON files in the browser's private storage: `items/`
 (Settings), those files sync through [git-sync](../norns-kit/packages/git-sync), as Verdandi's do:
 on opening the app, shortly after a change, every five minutes, on returning, on leaving and when
 the network is back. Edits to different things merge; two edits to the same thing are listed so
-you can choose. Reading progress and quotes sync. Your own EPUB and PDF files, and feeds, don't.
+you can choose. Reading progress and quotes sync. Your own EPUB and PDF files, and feeds, don't. Nor do music playlists and favourites, which the
+desktop app keeps in `music.json` in the library folder; Bandcamp albums are library items, and do.
 
 `src/fylgja/readerBridge.ts` keeps the reader's database and the library's files level.
 
@@ -95,6 +105,9 @@ src/books/               shared types, EPUB parser + serializer (Node and browse
 src/db/                  Dexie (IndexedDB): positions, shelf, quotes, followed feeds, settings
 src/feeds/               feed engine: RSS/Atom parsing, sources and articles in Dexie, article cleanup
 src/features/            discover, files, reader, quotes, feeds
+src/features/music/      the music pages and player (the folder itself is read by desktop/music.ts)
+src/features/notes/      notes beside the page
+src/ui/tabs.ts           the desktop app's tabs
 src/fylgja/              the library: files, search index, import, Git sync, reader bridge, pages
 worker/                  Cloudflare Worker (assets + allowlisted proxy)
 desktop/                 Electron app: its window, its files, and the Worker's feed routes run locally

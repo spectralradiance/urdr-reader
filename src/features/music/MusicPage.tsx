@@ -1,0 +1,766 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, FolderOpen, ListPlus, Play, RefreshCw, Shuffle, X } from 'lucide-react'
+import { useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { inDesktopApp } from '../../fylgja/storage/folderFileStore.ts'
+import { Cover } from '../../fylgja/ui/Cover.tsx'
+import { fieldClass } from '../../fylgja/ui/controls.tsx'
+import { ErrorNote, Spinner } from '../../ui/AppShell.tsx'
+import { AlbumLinks } from './AlbumLinks.tsx'
+import { BandcampView } from './BandcampView.tsx'
+import {
+  allTracks,
+  chooseFolder,
+  compareNames,
+  clock,
+  fold,
+  musicStatus,
+  searchTracks,
+  sortTracks,
+  startScan,
+  toAlbums,
+  topFolders,
+  type TrackSort,
+} from './collection.ts'
+import { isMetal } from './links.ts'
+import { has, INSPIRATION, MarkAlbum, MarkArtist, useKept } from './marks.tsx'
+import { mergeAlbums, nameKey, type Entry } from './merge.ts'
+import { Art, NowPlaying } from './NowPlaying.tsx'
+import { player, usePlayer } from './player.ts'
+import { deletePlaylist, removeFromPlaylist, renamePlaylist, useSaved } from './saved.ts'
+import { AddDialog, TrackList } from './TrackList.tsx'
+import type { MusicStatus, Track } from './types.ts'
+
+const VIEWS = {
+  albums: 'Albums',
+  artists: 'Artists',
+  songs: 'Songs',
+  playlists: 'Playlists',
+  bandcamp: 'Bandcamp',
+}
+type View = keyof typeof VIEWS
+
+/** The parts of the collection that can be shown alone, besides those with a mark. */
+const HERE = 'here'
+const MISSING = 'missing'
+
+/** Songs added since last time are looked for once each time the app is opened. */
+let lookedThisTime = false
+
+export function MusicPage() {
+  if (!inDesktopApp())
+    return (
+      <p className="mx-auto max-w-xl px-4 py-24 text-center text-muted">
+        Music is in the desktop app: a web page can’t read your music folder.
+      </p>
+    )
+  return <Music />
+}
+
+function Music() {
+  const queryClient = useQueryClient()
+  const status = useQuery({
+    queryKey: ['music-status'],
+    queryFn: musicStatus,
+    staleTime: 0,
+    refetchInterval: (q) => (q.state.data?.scanning ? 500 : false),
+  })
+  const { data } = status
+  const scanning = data?.scanning ?? false
+  const tracks = useQuery({
+    queryKey: ['music-tracks'],
+    queryFn: allTracks,
+    staleTime: Infinity,
+    enabled: data?.known === true,
+  })
+
+  const act = async (what: () => Promise<MusicStatus>) => {
+    lookedThisTime = true
+    queryClient.setQueryData(['music-status'], await what())
+  }
+
+  useEffect(() => {
+    if (!data?.known || !data.exists || lookedThisTime) return
+    lookedThisTime = true
+    void startScan().then((s) => queryClient.setQueryData(['music-status'], s))
+  }, [data, queryClient])
+
+  // The songs are read again whenever a scan has ended.
+  useEffect(() => {
+    if (!scanning) void queryClient.invalidateQueries({ queryKey: ['music-tracks'] })
+  }, [scanning, queryClient])
+
+  if (status.error) return <ErrorNote error={status.error} />
+  if (!data) return <Spinner />
+  return (
+    <div className="mx-auto max-w-6xl px-4 pt-6 pb-24">
+      <Collection
+        tracks={tracks.data ?? NONE}
+        status={data}
+        loading={data.known && tracks.isLoading}
+        onScan={() => void act(startScan)}
+        onChoose={() => void act(chooseFolder)}
+      />
+      <NowPlaying />
+    </div>
+  )
+}
+
+const NONE: Track[] = []
+
+function Collection({
+  tracks: every,
+  status,
+  loading,
+  onScan,
+  onChoose,
+}: {
+  tracks: Track[]
+  status: MusicStatus
+  loading: boolean
+  onScan: () => void
+  onChoose: () => void
+}) {
+  const [params, setParams] = useSearchParams()
+  const asked = params.get('view') ?? 'albums'
+  const view = (asked in VIEWS ? asked : 'albums') as View
+  const folder = params.get('in') ?? ''
+  const query = useDeferredValue(params.get('q') ?? '')
+  const albumKey = params.get('album')
+  const artist = params.get('artist')
+  const { notice } = usePlayer()
+  const { error } = useSaved()
+
+  /** Changes part of the address; opening something is a step Back can undo, typing isn't. */
+  const go = (changes: Record<string, string | null>, replace = false) =>
+    setParams(
+      (old) => {
+        const next = new URLSearchParams(old)
+        for (const [k, v] of Object.entries(changes)) {
+          if (v) next.set(k, v)
+          else next.delete(k)
+        }
+        return next
+      },
+      { replace, preventScrollReset: replace },
+    )
+
+  const folders = useMemo(() => topFolders(every), [every])
+  const tracks = useMemo(
+    () => searchTracks(folder ? every.filter((t) => t.path.startsWith(folder)) : every, query),
+    [every, folder, query],
+  )
+  const kept = useKept()
+  const show = params.get('show') ?? ''
+  /** Everything in the folder and the library, before any narrowing. */
+  const merged = useMemo(() => mergeAlbums(toAlbums(every), kept.albums), [every, kept.albums])
+  const albums = useMemo(() => {
+    const found = new Set(tracks)
+    const words = fold(query).split(/\s+/).filter(Boolean)
+    const wanted = (a: Entry) =>
+      show === HERE
+        ? a.tracks.length > 0
+        : show === MISSING
+          ? !a.tracks.length
+          : !show ||
+            has(a.kept?.tags, show) ||
+            has(kept.artists.get(nameKey(a.artist))?.marks, show)
+    return merged.flatMap((a) => {
+      if (!wanted(a)) return []
+      if (!a.tracks.length) {
+        const text = fold(`${a.title} ${a.artist} ${a.kept?.tags.join(' ')}`)
+        return !folder && words.every((w) => text.includes(w)) ? [a] : []
+      }
+      const some = a.tracks.filter((t) => found.has(t))
+      return some.length ? [{ ...a, tracks: some }] : []
+    })
+  }, [merged, tracks, query, folder, show, kept.artists])
+  const songs = useMemo(
+    () => (show ? albums.flatMap((a) => a.tracks) : tracks),
+    [show, albums, tracks],
+  )
+  // An album is shown whole, even when only some of its songs match the search.
+  const album = albumKey
+    ? merged.find((a) => a.key === albumKey || `item:${a.kept?.id}` === albumKey)
+    : undefined
+  /** Artists marked as a whole, of whom there may be no album at all. */
+  const alone = folder
+    ? []
+    : [...kept.artists.values()]
+        .filter(
+          (a) =>
+            (!show || (show !== HERE && (show === MISSING || has(a.marks, show)))) &&
+            fold(a.name).includes(fold(query).trim()) &&
+            !merged.some((m) => nameKey(m.artist) === nameKey(a.name)),
+        )
+        .map((a) => a.name)
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <nav aria-label="Music" className="flex flex-wrap gap-1 text-sm">
+          {(Object.keys(VIEWS) as View[]).map((v) => (
+            <button
+              key={v}
+              type="button"
+              aria-current={v === view ? 'page' : undefined}
+              onClick={() => go({ view: v, album: null, artist: null, playlist: null })}
+              className={`rounded-full px-3 py-1.5 ${v === view ? 'bg-surface-2 font-medium' : 'text-muted hover:text-fg'}`}
+            >
+              {VIEWS[v]}
+            </button>
+          ))}
+        </nav>
+        <div className="ml-auto flex flex-1 items-center justify-end gap-2">
+          <input
+            type="search"
+            value={params.get('q') ?? ''}
+            onChange={(e) => go({ q: e.target.value, album: null, artist: null }, true)}
+            aria-label="Search your music"
+            placeholder="Search your music"
+            className={`${fieldClass} w-full max-w-64`}
+          />
+          {view !== 'bandcamp' && view !== 'playlists' && (
+            <select
+              value={show}
+              onChange={(e) => go({ show: e.target.value, album: null, artist: null }, true)}
+              aria-label="Show"
+              className={`${fieldClass} max-w-44`}
+            >
+              <option value="">Everything</option>
+              {kept.marks.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+              <option value={HERE}>In your folder</option>
+              <option value={MISSING}>Not in your folder</option>
+            </select>
+          )}
+          {folders.length > 1 && view !== 'bandcamp' && view !== 'playlists' && (
+            <select
+              value={folder}
+              onChange={(e) => go({ in: e.target.value, album: null, artist: null }, true)}
+              aria-label="Folder"
+              className={`${fieldClass} max-w-44`}
+            >
+              <option value="">All folders</option>
+              {folders.map((f) => (
+                <option key={f} value={f}>
+                  {f.split('/').at(-2)}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      </div>
+
+      {status.scanning && (
+        <p role="status" className="mt-4 text-sm text-muted">
+          Looking for music…{' '}
+          {status.total > 0 &&
+            `${status.done.toLocaleString()} of ${status.total.toLocaleString()} songs`}
+        </p>
+      )}
+      {(status.error || error) && (
+        <p role="alert" className="mt-4 rounded-md border border-border p-3 text-sm">
+          {status.error ?? error}
+        </p>
+      )}
+      {notice && (
+        <p
+          role="alert"
+          className="mt-4 flex items-center gap-2 rounded-md border border-border p-3 text-sm"
+        >
+          <span className="flex-1">{notice}</span>
+          <button type="button" onClick={() => player.dismissNotice()} aria-label="Dismiss">
+            <X className="size-4" aria-hidden />
+          </button>
+        </p>
+      )}
+
+      <div className="mt-6">
+        {view === 'bandcamp' ? (
+          <BandcampView query={query} onAdded={() => go({ q: null }, true)} />
+        ) : !status.known || !status.exists ? (
+          !status.scanning && <Welcome status={status} onScan={onScan} onChoose={onChoose} />
+        ) : loading ? (
+          <Spinner />
+        ) : view === 'playlists' ? (
+          <Playlists
+            tracks={every}
+            query={query}
+            chosen={params.get('playlist')}
+            onChoose={(playlist) => go({ playlist })}
+          />
+        ) : album ? (
+          <AlbumPage
+            key={album.key}
+            album={album}
+            metal={playsMetal(merged, album.artist)}
+            onBack={() => go({ album: null })}
+          />
+        ) : view === 'songs' ? (
+          <Songs tracks={songs} sort={params.get('sort')} onSort={(sort) => go({ sort }, true)} />
+        ) : view === 'artists' && !artist ? (
+          <Artists
+            albums={albums}
+            alone={alone}
+            marked={(name) => has(kept.artists.get(nameKey(name))?.marks, INSPIRATION)}
+            onChoose={(name) => go({ artist: name })}
+          />
+        ) : (
+          <>
+            {view === 'artists' && (
+              <div className="mb-6">
+                <Back label="All artists" onBack={() => go({ artist: null })} title={artist!} />
+                <div className="flex flex-wrap items-center gap-4">
+                  <MarkArtist
+                    key={artist}
+                    name={artist!}
+                    marks={kept.artists.get(nameKey(artist!))?.marks}
+                  />
+                  <AlbumLinks artist={artist!} metal={playsMetal(merged, artist!)} />
+                </div>
+              </div>
+            )}
+            <AlbumGrid
+              albums={
+                view === 'artists'
+                  ? albums.filter((a) => nameKey(a.artist) === nameKey(artist!))
+                  : albums
+              }
+              onOpen={(key) => go({ album: key })}
+            />
+          </>
+        )}
+      </div>
+
+      {status.known && status.exists && view !== 'bandcamp' && (
+        <footer className="mt-10 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-4 text-xs text-muted">
+          <span>
+            {status.tracks.toLocaleString()} songs in {status.folder}
+            {status.unplayable > 0 &&
+              `, and ${status.unplayable.toLocaleString()} files (such as WMA) that can’t be played here`}
+          </span>
+          <button
+            type="button"
+            onClick={onScan}
+            disabled={status.scanning}
+            className="flex items-center gap-1.5 hover:text-fg"
+          >
+            <RefreshCw className="size-3.5" aria-hidden /> Look for new music
+          </button>
+          <button
+            type="button"
+            onClick={onChoose}
+            disabled={status.scanning}
+            className="flex items-center gap-1.5 hover:text-fg"
+          >
+            <FolderOpen className="size-3.5" aria-hidden /> Use another folder
+          </button>
+        </footer>
+      )}
+    </>
+  )
+}
+
+/** Whether an artist's songs here are metal; undefined when there are none to tell by. */
+function playsMetal(albums: Entry[], artist: string): boolean | undefined {
+  const songs = albums.filter((a) => nameKey(a.artist) === nameKey(artist)).flatMap((a) => a.tracks)
+  return songs.length ? isMetal(songs) : undefined
+}
+
+function Welcome({
+  status,
+  onScan,
+  onChoose,
+}: {
+  status: MusicStatus
+  onScan: () => void
+  onChoose: () => void
+}) {
+  return (
+    <div className="mx-auto max-w-md py-16 text-center">
+      <h1 className="font-serif text-2xl font-semibold">Your music</h1>
+      <p className="mt-3 text-sm text-muted">
+        {status.exists
+          ? `Urdr can list and play the songs in ${status.folder}. It only reads them: your files are never changed.`
+          : `There’s no folder at ${status.folder}. Choose where your music is.`}
+      </p>
+      <div className="mt-6 flex flex-wrap justify-center gap-2">
+        {status.exists && (
+          <button
+            type="button"
+            onClick={onScan}
+            className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-accent-fg"
+          >
+            Look for music
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onChoose}
+          className="rounded-md border border-border px-4 py-2 text-sm hover:bg-surface-2"
+        >
+          Choose another folder
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function Back({ label, title, onBack }: { label: string; title: string; onBack: () => void }) {
+  return (
+    <div className="mb-5">
+      <button
+        type="button"
+        onClick={onBack}
+        className="flex items-center gap-1 text-sm text-muted hover:text-fg"
+      >
+        <ArrowLeft className="size-4" aria-hidden /> {label}
+      </button>
+      <h1 className="mt-2 font-serif text-2xl font-semibold">{title}</h1>
+    </div>
+  )
+}
+
+const Empty = () => <p className="py-12 text-center text-sm text-muted">Nothing here.</p>
+
+/** The picture in its files, or else the one the library has. */
+function AlbumArt({ album, className }: { album: Entry; className: string }) {
+  if (album.tracks.length) return <Art track={album.tracks[0]} className={className} />
+  return (
+    <Cover
+      url={album.kept?.coverUrl}
+      title={album.title}
+      byline={album.artist}
+      type="album"
+      size={className}
+    />
+  )
+}
+
+function AlbumGrid({ albums, onOpen }: { albums: Entry[]; onOpen: (key: string) => void }) {
+  if (!albums.length) return <Empty />
+  return (
+    <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-4 gap-y-6">
+      {albums.map((a) => (
+        // Albums off the screen are left undrawn until they're scrolled to.
+        <li key={a.key} className="[contain-intrinsic-size:auto_210px] [content-visibility:auto]">
+          <button
+            type="button"
+            onClick={() => onOpen(a.key)}
+            className="block w-full text-left hover:opacity-85"
+          >
+            <AlbumArt album={a} className="aspect-square w-full rounded-sm" />
+            <span className="mt-2 block truncate text-sm font-medium" title={a.title}>
+              {a.title}
+            </span>
+            <span className="block truncate text-xs text-muted">{a.artist}</span>
+            {(!a.tracks.length || has(a.kept?.tags, INSPIRATION)) && (
+              <span className="block truncate text-xs text-accent">
+                {[
+                  has(a.kept?.tags, INSPIRATION) && INSPIRATION,
+                  !a.tracks.length && (a.kept?.bandcamp ? 'On Bandcamp' : 'Not in your folder'),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            )}
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function AlbumPage({
+  album,
+  metal,
+  onBack,
+}: {
+  album: Entry
+  metal?: boolean
+  onBack: () => void
+}) {
+  const { bandcamp } = album.kept ?? {}
+  const various = album.artist === 'Various artists'
+  const length = album.tracks.reduce((n, t) => n + (t.seconds ?? 0), 0)
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={onBack}
+        className="flex items-center gap-1 text-sm text-muted hover:text-fg"
+      >
+        <ArrowLeft className="size-4" aria-hidden /> Back
+      </button>
+      <div className="my-5 flex flex-wrap items-end gap-6">
+        <AlbumArt album={album} className="size-44 rounded-md" />
+        <div className="min-w-0 flex-1">
+          <h1 className="font-serif text-2xl font-semibold">{album.title}</h1>
+          <p className="mt-1 text-muted">{album.artist}</p>
+          <p className="mt-1 text-xs text-muted">
+            {[
+              album.year,
+              album.tracks.length
+                ? `${album.tracks.length} ${album.tracks.length === 1 ? 'song' : 'songs'}`
+                : 'Not in your music folder',
+              length && clock(length),
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <Actions tracks={album.tracks} />
+            {bandcamp && (
+              <button
+                type="button"
+                onClick={() => player.openBandcamp({ ...album, ...bandcamp })}
+                className="flex items-center gap-1.5 rounded-full border border-border px-4 py-1.5 text-sm hover:bg-surface-2"
+              >
+                <Play className="size-4" aria-hidden /> Play on Bandcamp
+              </button>
+            )}
+            <MarkAlbum album={album} />
+          </div>
+          <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1">
+            <AlbumLinks
+              artist={various ? undefined : album.artist}
+              album={album.title}
+              bandcamp={bandcamp?.url}
+              metal={metal}
+            />
+            {album.kept && (
+              <Link
+                to={`/item/${album.kept.id}`}
+                state={{ from: `/music?${new URLSearchParams({ album: album.key })}` }}
+                className="text-sm text-muted underline hover:text-fg"
+              >
+                Rating and notes
+              </Link>
+            )}
+          </div>
+        </div>
+      </div>
+      {album.tracks.length > 0 && <TrackList tracks={album.tracks} numbered />}
+    </div>
+  )
+}
+
+function Actions({ tracks }: { tracks: Track[] }) {
+  const [adding, setAdding] = useState(false)
+  if (!tracks.length) return null
+  const quiet =
+    'flex items-center gap-1.5 rounded-full border border-border px-4 py-1.5 text-sm hover:bg-surface-2'
+  return (
+    <div className="flex flex-wrap gap-2">
+      <button
+        type="button"
+        onClick={() => player.play(tracks)}
+        className="flex items-center gap-1.5 rounded-full bg-accent px-4 py-1.5 text-sm font-medium text-accent-fg"
+      >
+        <Play className="size-4" aria-hidden /> Play
+      </button>
+      <button type="button" onClick={() => player.playShuffled(tracks)} className={quiet}>
+        <Shuffle className="size-4" aria-hidden /> Shuffle
+      </button>
+      <button type="button" onClick={() => setAdding(true)} className={quiet}>
+        <ListPlus className="size-4" aria-hidden /> Add to…
+      </button>
+      {adding && <AddDialog tracks={tracks} onClose={() => setAdding(false)} />}
+    </div>
+  )
+}
+
+function Artists({
+  albums,
+  alone,
+  marked,
+  onChoose,
+}: {
+  albums: Entry[]
+  /** Artists without an album. */
+  alone: string[]
+  marked: (name: string) => boolean
+  onChoose: (name: string) => void
+}) {
+  const counts = new Map(alone.map((name) => [name, 0]))
+  for (const a of albums) counts.set(a.artist, (counts.get(a.artist) ?? 0) + 1)
+  if (!counts.size) return <Empty />
+  return (
+    <ul className="gap-x-8 sm:columns-2 lg:columns-3">
+      {[...counts]
+        .toSorted(([a], [b]) => compareNames(a, b))
+        .map(([name, n]) => (
+          <li key={name}>
+            <button
+              type="button"
+              onClick={() => onChoose(name)}
+              className="flex w-full items-baseline gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-surface"
+            >
+              <span className="truncate">{name}</span>
+              <span className="text-xs text-muted">{n || 'no albums'}</span>
+              {marked(name) && <span className="text-xs text-accent">{INSPIRATION}</span>}
+            </button>
+          </li>
+        ))}
+    </ul>
+  )
+}
+
+const SORTS: Record<TrackSort, string> = {
+  artist: 'By artist',
+  title: 'By title',
+  album: 'By album',
+  newest: 'Newest files first',
+}
+
+function Songs({
+  tracks,
+  sort,
+  onSort,
+}: {
+  tracks: Track[]
+  sort: string | null
+  onSort: (sort: string) => void
+}) {
+  const by = (sort && sort in SORTS ? sort : 'artist') as TrackSort
+  const sorted = useMemo(() => sortTracks(tracks, by), [tracks, by])
+  if (!tracks.length) return <Empty />
+  return (
+    <>
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <Actions tracks={sorted} />
+        <span className="flex items-center gap-3 text-xs text-muted">
+          {tracks.length.toLocaleString()} songs
+          <select
+            value={by}
+            onChange={(e) => onSort(e.target.value)}
+            aria-label="Order"
+            className={fieldClass}
+          >
+            {Object.entries(SORTS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </span>
+      </div>
+      <TrackList tracks={sorted} />
+    </>
+  )
+}
+
+const FAVORITES = 'favourites'
+
+function Playlists({
+  tracks,
+  query,
+  chosen,
+  onChoose,
+}: {
+  tracks: Track[]
+  query: string
+  chosen: string | null
+  onChoose: (id: string | null) => void
+}) {
+  const { saved } = useSaved()
+  const byPath = useMemo(() => new Map(tracks.map((t) => [t.path, t])), [tracks])
+  if (!saved) return <Spinner />
+  const lists = [{ id: FAVORITES, name: 'Favourites', tracks: saved.favorites }, ...saved.playlists]
+  const list = lists.find((l) => l.id === chosen)
+  if (!list)
+    return (
+      <>
+        <ul className="divide-y divide-border">
+          {lists.map((l) => (
+            <li key={l.id}>
+              <button
+                type="button"
+                onClick={() => onChoose(l.id)}
+                className="flex w-full items-baseline gap-3 px-2 py-3 text-left hover:bg-surface"
+              >
+                <span className="font-medium">{l.name}</span>
+                <span className="text-xs text-muted">
+                  {l.tracks.length} {l.tracks.length === 1 ? 'song' : 'songs'}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-4 text-xs text-muted">
+          To make a playlist, choose “Add to…” on an album, or the button beside a song.
+        </p>
+      </>
+    )
+
+  const here = searchTracks(
+    list.tracks.flatMap((p) => byPath.get(p) ?? []),
+    query,
+  )
+  const missing = list.tracks.filter((p) => !byPath.has(p)).length
+  const own = list.id !== FAVORITES
+  return (
+    <>
+      <Back label="All playlists" title={list.name} onBack={() => onChoose(null)} />
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+        <Actions tracks={here} />
+        {own && <EditPlaylist key={list.id} {...list} onDeleted={() => onChoose(null)} />}
+      </div>
+      {missing > 0 && (
+        <p className="mb-3 text-sm text-muted">
+          {missing} {missing === 1 ? 'song isn’t' : 'songs aren’t'} in your music folder any more,
+          or
+          {missing === 1 ? ' has' : ' have'} moved.
+        </p>
+      )}
+      {here.length ? (
+        <TrackList
+          tracks={here}
+          onRemove={own ? (t) => removeFromPlaylist(list.id, t) : undefined}
+        />
+      ) : (
+        <Empty />
+      )}
+    </>
+  )
+}
+
+function EditPlaylist({
+  id,
+  name,
+  onDeleted,
+}: {
+  id: string
+  name: string
+  onDeleted: () => void
+}) {
+  const [draft, setDraft] = useState(name)
+  const [sure, setSure] = useState(false)
+  return (
+    <span className="flex items-center gap-3 text-sm">
+      <input
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={() => (draft.trim() ? renamePlaylist(id, draft.trim()) : setDraft(name))}
+        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        aria-label="Name of the playlist"
+        className={fieldClass}
+      />
+      <button
+        type="button"
+        onClick={() => {
+          if (!sure) return setSure(true)
+          deletePlaylist(id)
+          onDeleted()
+        }}
+        className="text-muted underline hover:text-fg"
+      >
+        {sure ? 'Delete it? The songs stay' : 'Delete'}
+      </button>
+    </span>
+  )
+}

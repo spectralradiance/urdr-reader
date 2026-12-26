@@ -66,7 +66,7 @@ async function readAll(dir: string): Promise<Record<string, string>> {
 }
 
 /** Writes beside the old file and then swaps, so a crash never leaves half a file. */
-async function replace(dir: string, name: string, text: string) {
+export async function replace(dir: string, name: string, text: string) {
   await mkdir(dir, { recursive: true })
   const temporary = join(dir, `.${name}.tmp`)
   const file = await open(temporary, 'w')

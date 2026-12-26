@@ -9,7 +9,13 @@ import {
   useLibraryVersion,
   useTags,
 } from '../../library/LibraryContext.tsx'
-import { ANY_OPTION, SORTS, type ItemFilter, type Sort } from '../../library/sqlIndex.ts'
+import {
+  ANY_OPTION,
+  SORTS,
+  type ItemFilter,
+  type ItemRow,
+  type Sort,
+} from '../../library/sqlIndex.ts'
 import {
   MEDIA_TYPES,
   OWNERSHIPS,
@@ -62,7 +68,7 @@ const primary =
 export function LibraryPage() {
   const library = useLibrary()
   const version = useLibraryVersion()
-  const total = useItems().length
+  const everything = useItems()
   const tags = useTags()
   const fields = useFields()
   const navigate = useNavigate()
@@ -87,7 +93,10 @@ export function LibraryPage() {
   // Re-run on every render: the query is a few milliseconds of SQLite, and `version`
   // above re-renders this page whenever the library changes.
   void version
-  const items = library.query(filter)
+  // Albums have pages of their own under Music, and are here only when asked for.
+  const shownHere = (i: ItemRow) => filter.type === 'album' || i.type !== 'album'
+  const items = library.query(filter).filter(shownHere)
+  const total = everything.filter(shownHere).length
 
   const set = (name: string, value: string | undefined) => {
     const next = new URLSearchParams(params)
@@ -96,7 +105,7 @@ export function LibraryPage() {
     setParams(next, { replace: true })
   }
 
-  if (total === 0)
+  if (everything.length === 0)
     return (
       <p className="text-[var(--muted)]">
         Your library is empty.{' '}
@@ -161,7 +170,7 @@ export function LibraryPage() {
           <summary className="cursor-pointer text-sm font-medium">Browse categories</summary>
           <div className="mt-3">{sidebar}</div>
         </details>
-        <div className="hidden lg:sticky lg:top-18 lg:block lg:max-h-[calc(100dvh-5.5rem)] lg:overflow-y-auto lg:pr-2">
+        <div className="hidden lg:sticky lg:top-[calc(4.5rem+var(--tabs))] lg:block lg:max-h-[calc(100dvh-5.5rem-var(--tabs))] lg:overflow-y-auto lg:pr-2">
           {sidebar}
         </div>
       </aside>
@@ -357,7 +366,7 @@ function SelectionBar({
   }
 
   return (
-    <div className="sticky top-16 z-10 mt-3 rounded-md border border-[var(--accent)] bg-[var(--surface)] p-3 shadow-md">
+    <div className="sticky top-[calc(4rem+var(--tabs))] z-10 mt-3 rounded-md border border-[var(--accent)] bg-[var(--surface)] p-3 shadow-md">
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" disabled={none} className={primary} onClick={() => setFiling(true)}>
           <FolderPlus aria-hidden size={16} />

@@ -19,7 +19,7 @@ export async function downloadOriginal(id: string, fileName: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
-export type LibraryFilter = 'all' | 'reading' | 'unread' | 'finished' | 'imported'
+export type LibraryFilter = 'all' | 'reading' | 'unread' | 'finished' | 'imported' | 'free'
 export type LibrarySort = 'recent' | 'added' | 'title' | 'author' | 'progress'
 
 export const FILTERS: { id: LibraryFilter; label: string }[] = [
@@ -28,6 +28,7 @@ export const FILTERS: { id: LibraryFilter; label: string }[] = [
   { id: 'unread', label: 'Not started' },
   { id: 'finished', label: 'Finished' },
   { id: 'imported', label: 'Your files' },
+  { id: 'free', label: 'Free books' },
 ]
 
 export const SORTS: { id: LibrarySort; label: string }[] = [
@@ -63,6 +64,8 @@ export function arrangeShelf(
         return isFinished(b, p)
       case 'imported':
         return isLocalBook(b.bookId)
+      case 'free':
+        return !isLocalBook(b.bookId)
       default:
         return true
     }

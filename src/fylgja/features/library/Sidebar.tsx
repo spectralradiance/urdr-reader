@@ -37,16 +37,21 @@ function tally(keys: Iterable<string | undefined>): Map<string, number> {
 export function Sidebar({ onNewCategory }: { onNewCategory: () => void }) {
   const library = useLibrary()
   useLibraryVersion()
-  const items = useItems()
-  const tags = useTags()
+  const everything = useItems()
+  const items = everything.filter((i) => i.type !== 'album')
+  const filed = tally(items.flatMap((i) => i.tags.map((t) => t.toLowerCase())))
+  const tags = useTags().flatMap((t) => {
+    const count = filed.get(t.name.toLowerCase())
+    return count ? [{ name: t.name, count }] : []
+  })
   const fields = useFields()
   const authors = library.personCategories()
 
-  const types = tally(items.map((i) => i.type))
+  const types = tally(everything.map((i) => i.type))
   const statuses = tally(items.map((i) => i.status))
   const owned = tally(items.map((i) => i.ownership))
   const readable = items.filter((i) => i.readerId).length
-  const onlyBooks = types.size === 1 && types.has('book')
+  const onlyBooks = items.every((i) => i.type === 'book')
   const statusLabel = onlyBooks ? STATUS_LABEL.book : STATUS_LABEL_ANY
 
   /** Items in each of a group's categories, counting an item once even if its quotes match too. */

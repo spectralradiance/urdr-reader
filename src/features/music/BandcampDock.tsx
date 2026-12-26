@@ -5,7 +5,9 @@ import { player, usePlayer } from './player.ts'
 /** A theme colour as the six digits Bandcamp's player takes. */
 function themeColor(name: string, fallback: string) {
   const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
-  return /^#[\da-f]{6}$/i.test(value) ? value.slice(1) : fallback
+  // Builds shorten #000000 to #000.
+  const hex = value.replace(/^#([\da-f])([\da-f])([\da-f])$/i, '#$1$1$2$2$3$3')
+  return /^#[\da-f]{6}$/i.test(hex) ? hex.slice(1) : fallback
 }
 
 /**

@@ -45,3 +45,8 @@ export function timeAgo(iso: string): string {
   if (s < 86400 * 7) return `${Math.floor(s / 86400)}d`
   return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
 }
+
+/** A language tag, or undefined for the tags that only say it isn't known ("und"). */
+export function knownLanguage(tag: string | undefined): string | undefined {
+  return tag && !/^(und|mul|mis|zxx)\b/i.test(tag.trim()) ? tag.trim() : undefined
+}

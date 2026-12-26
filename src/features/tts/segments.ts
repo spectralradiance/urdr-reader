@@ -4,6 +4,7 @@
 // splitting itself is shared with Verdandi Writer, in @norn-apps/speech.
 
 import { sentenceRanges } from '@norn-apps/speech'
+import { REPEAT } from '../reader/titles.ts'
 
 export type Segment = {
   block: number
@@ -12,11 +13,21 @@ export type Segment = {
   text: string
 }
 
+/** An element's text with hidden repeats (reader/titles.ts) blanked out, so offsets still hold. */
+function shownText(el: Element): string {
+  const text = el.textContent ?? ''
+  if (el.hasAttribute(REPEAT)) return ' '.repeat(text.length)
+  if (!el.querySelector(`[${REPEAT}]`)) return text
+  return [...el.childNodes]
+    .map((n) => (n.nodeType === 1 ? shownText(n as Element) : n.nodeType === 3 ? n.nodeValue : ''))
+    .join('')
+}
+
 /** Every speakable piece in a page, in reading order. */
 export function buildSegments(content: HTMLElement, lang?: string): Segment[] {
   const out: Segment[] = []
   ;[...content.children].forEach((el, block) => {
-    const text = el.textContent ?? ''
+    const text = shownText(el)
     for (const [start, end] of sentenceRanges(text, lang))
       out.push({ block, start, end, text: text.slice(start, end).replace(/\s+/g, ' ').trim() })
   })

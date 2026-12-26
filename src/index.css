@@ -136,6 +136,13 @@ body {
   text-indent: 0;
   break-after: avoid;
 }
+/* A title the book repeats: out of sight, but still somewhere a link can lead. */
+.reader-content [data-repeat] {
+  height: 0;
+  margin: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
 .reader-content h1 {
   font-size: 1.7em;
 }

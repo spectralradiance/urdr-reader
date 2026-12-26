@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { height, loudness, slices, steady } from './spectrum.ts'
+import { height, levelAt, loudness, makeBeat, slices, steady } from './spectrum.ts'
 
 const sine = (n: number, turns: number, tall = 1) =>
   Float32Array.from({ length: n }, (_, i) => tall * Math.sin((2 * Math.PI * turns * i) / n))
@@ -25,4 +25,20 @@ it('measures peaks and averages', () => {
 it('begins a wave where it rises', () => {
   const wave = sine(1000, 4).map((v) => -v)
   expect(Math.abs(steady(wave, 500) - 125)).toBeLessThanOrEqual(1)
+})
+
+it('reads the level at a pitch', () => {
+  const levels = new Float32Array(4096).fill(-100)
+  levels[Math.round((880 / 22050) * 4096)] = -10
+  expect(levelAt(levels, 44100, 880)).toBeGreaterThan(-60)
+  expect(levelAt(levels, 44100, 440)).toBe(-100)
+  expect(Number.isFinite(levelAt(levels, 44100, 30_000))).toBe(true)
+})
+
+it('feels a beat when the bass jumps, but not when it stays loud', () => {
+  const beat = makeBeat()
+  for (let i = 0; i < 60; i++) beat(0.3, 1 / 60)
+  expect(beat(0.8, 1 / 60)).toBe(1)
+  for (let i = 0; i < 120; i++) beat(0.8, 1 / 60)
+  expect(beat(0.8, 1 / 60)).toBeLessThan(0.05)
 })

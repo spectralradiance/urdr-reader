@@ -1,15 +1,33 @@
 import { Maximize } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { sound, type Scopes } from './sound.ts'
+import {
+  color,
+  kaleidoscope,
+  mountains,
+  type Painter,
+  spiral,
+  stereo,
+  sun,
+  vortex,
+} from './pictures.ts'
+import { sound } from './sound.ts'
 import { height, HIGHEST, loudness, LOWEST, slices, steady } from './spectrum.ts'
 
 const KINDS = {
+  sun: 'Sun',
+  spiral: 'Note spiral',
+  mountains: 'Mountains',
+  vortex: 'Vortex',
+  kaleidoscope: 'Kaleidoscope',
+  stereo: 'Stereo field',
   spectrum: 'Spectrum',
   spectrogram: 'Spectrogram',
   scope: 'Oscilloscope',
   meters: 'Level meters',
 }
 type Kind = keyof typeof KINDS
+/** These need more room than the ones that read like a chart. */
+const TALL = new Set<Kind>(['sun', 'spiral', 'mountains', 'vortex', 'kaleidoscope', 'stereo'])
 const STORED = 'urdr.visualization'
 const saved = () => {
   const kind = localStorage.getItem(STORED) ?? ''
@@ -23,41 +41,81 @@ export function Visualizer({ playing, caption }: { playing: boolean; caption: st
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
 
+  const [still, setStill] = useState(false)
+  const run = useRef<(on: boolean) => void>(() => {})
+  const on = useRef(playing)
+
   useEffect(() => {
     const { scopes, stop } = sound.watch()
     const c = canvas.current
-    if (!scopes || !c) {
+    let draw: ((now: number) => void) | undefined
+    try {
+      if (scopes && c) draw = PAINTERS[kind](c, scopes)
+    } catch (e) {
+      console.warn(`${KINDS[kind]} can’t be drawn here.`, e)
+    }
+    if (!draw || !c) {
       setFailed(true)
       return stop
     }
-    const draw = PAINTERS[kind](c, scopes)
-    const size = () => {
-      const scale = window.devicePixelRatio
-      c.width = Math.max(1, Math.round(c.clientWidth * scale))
-      c.height = Math.max(1, Math.round(c.clientHeight * scale))
-    }
-    size()
-    const watcher = new ResizeObserver(size)
-    watcher.observe(c)
     let frame = 0
+    let rest: ReturnType<typeof setTimeout> | undefined
     const next = (now: number) => {
       draw(now)
       frame = requestAnimationFrame(next)
     }
-    frame = requestAnimationFrame(next)
-    // Paused, it settles and then rests.
-    const rest = playing ? undefined : setTimeout(() => cancelAnimationFrame(frame), 1500)
+    run.current = (going) => {
+      clearTimeout(rest)
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(next)
+      // Paused, it settles and then rests.
+      if (!going) rest = setTimeout(() => cancelAnimationFrame(frame), 1500)
+    }
+    const watcher = new ResizeObserver(() => {
+      const scale = window.devicePixelRatio
+      c.width = Math.max(1, Math.round(c.clientWidth * scale))
+      c.height = Math.max(1, Math.round(c.clientHeight * scale))
+      run.current(on.current)
+    })
+    watcher.observe(c)
     return () => {
+      run.current = () => {}
       clearTimeout(rest)
       cancelAnimationFrame(frame)
       watcher.disconnect()
       stop()
     }
-  }, [kind, playing])
+  }, [kind])
+
+  useEffect(() => {
+    on.current = playing
+    run.current(playing)
+  }, [playing])
+
+  // On a full screen the buttons and the pointer go away until the mouse moves.
+  useEffect(() => {
+    let wait: ReturnType<typeof setTimeout> | undefined
+    const wake = () => {
+      clearTimeout(wait)
+      setStill(false)
+      if (document.fullscreenElement) wait = setTimeout(() => setStill(true), 2500)
+    }
+    const events = ['pointermove', 'keydown', 'fullscreenchange']
+    for (const e of events) document.addEventListener(e, wake)
+    return () => {
+      clearTimeout(wait)
+      for (const e of events) document.removeEventListener(e, wake)
+    }
+  }, [])
 
   return (
-    <div ref={box} className="flex h-52 flex-col bg-bg [&:fullscreen]:h-full [&:fullscreen]:p-6">
-      <div className="mx-auto flex w-full max-w-6xl items-center gap-1 px-4 pt-3 text-xs">
+    <div
+      ref={box}
+      className={`flex flex-col bg-bg [&:fullscreen]:h-full [&:fullscreen]:p-6 ${TALL.has(kind) ? 'h-88' : 'h-52'} ${still ? 'cursor-none' : ''}`}
+    >
+      <div
+        className={`mx-auto flex w-full max-w-6xl flex-wrap items-center gap-1 px-4 pt-3 text-xs transition-opacity duration-500 ${still ? 'opacity-0' : ''}`}
+      >
         {(Object.keys(KINDS) as Kind[]).map((k) => (
           <button
             key={k}
@@ -66,6 +124,7 @@ export function Visualizer({ playing, caption }: { playing: boolean; caption: st
             onClick={() => {
               localStorage.setItem(STORED, k)
               setKind(k)
+              setFailed(false)
             }}
             className={`rounded-full px-3 py-1 ${k === kind ? 'bg-surface-2 text-fg' : 'text-muted hover:text-fg'}`}
           >
@@ -87,28 +146,30 @@ export function Visualizer({ playing, caption }: { playing: boolean; caption: st
         </button>
       </div>
       <div className="mx-auto min-h-0 w-full max-w-6xl flex-1 px-4 py-2 in-[:fullscreen]:max-w-none">
-        {failed ? (
-          <p className="text-sm text-muted">This computer’s sound can’t be measured here.</p>
-        ) : (
-          <canvas
-            ref={canvas}
-            role="img"
-            aria-label={`${KINDS[kind]} of the music`}
-            className="size-full"
-          />
-        )}
+        {failed && <p className="text-sm text-muted">This picture can’t be drawn here.</p>}
+        <canvas
+          // A canvas can't change between flat drawing and WebGL.
+          key={kind}
+          ref={canvas}
+          role="img"
+          aria-label={`${KINDS[kind]} of the music`}
+          className="size-full"
+          hidden={failed}
+        />
       </div>
       <p className="hidden pt-2 text-center text-muted in-[:fullscreen]:block">{caption}</p>
     </div>
   )
 }
 
-/** Makes what draws one frame. */
-type Painter = (c: HTMLCanvasElement, scopes: Scopes) => (now: number) => void
-
-const color = (c: HTMLCanvasElement, name: string) => getComputedStyle(c).getPropertyValue(name)
-
 const PAINTERS: Record<Kind, Painter> = {
+  sun,
+  spiral,
+  mountains,
+  vortex,
+  kaleidoscope,
+  stereo,
+
   spectrum(c, { both }) {
     const g = c.getContext('2d')!
     const levels = new Float32Array(both.frequencyBinCount)

@@ -44,3 +44,28 @@ export function steady(wave: Float32Array, search: number): number {
   for (let i = 1; i < search; i++) if (wave[i - 1] < 0 && wave[i] >= 0) return i
   return 0
 }
+
+/** The level at one pitch: the loudest measured within an eighth of a tone of it. */
+export function levelAt(levels: Float32Array, rate: number, f: number): number {
+  const bin = (hz: number) => Math.min((hz / (rate / 2)) * levels.length, levels.length - 1)
+  const [from, to] = [bin(f / 2 ** (1 / 48)), bin(f * 2 ** (1 / 48))]
+  if (to - from < 1) {
+    const low = Math.min(Math.floor(bin(f)), levels.length - 2)
+    return levels[low] + (levels[low + 1] - levels[low]) * (bin(f) - low)
+  }
+  let most = -Infinity
+  for (let b = Math.ceil(from); b <= to; b++) most = Math.max(most, levels[b])
+  return most
+}
+
+/** Follows the drums: jumps towards 1 when the bass is suddenly louder, then dies away. */
+export function makeBeat() {
+  let [usual, beat] = [0, 0]
+  /** `bass` from 0 to 1, and the seconds since the last. */
+  return (bass: number, passed: number) => {
+    const jump = Math.max(0, bass - usual) * 5
+    usual += (bass - usual) * Math.min(1, passed * 4)
+    beat = Math.max(beat * Math.exp(-passed * 5), Math.min(1, jump))
+    return beat
+  }
+}

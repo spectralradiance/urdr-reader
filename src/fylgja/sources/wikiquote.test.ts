@@ -79,6 +79,37 @@ describe('reading a Wikiquote page', () => {
     })
     expect(q!.speaker).toBeUndefined()
   })
+
+  it('knows another language in the same alphabet, wherever its source is', () => {
+    const [flat, nested, after] = read(`
+      <ul><li><i>Flumen quidem suum tempus servat.</i>
+        <ul><li>The river keeps its own time.</li><li>Lines 7–8 (tr. B. Lind)</li></ul></li></ul>
+      <ul><li><i>Omnis via in aqua desinit.</i>
+        <ul><li>All of the roads end in water.<ul><li>Prose IV, line 2</li></ul></li></ul></li></ul>
+      <ul><li><i>Nihil in arena manet.</i>
+        <ul><li>Book II, line 3</li><li>There is nothing that stays in the sand.</li></ul></li></ul>`)
+    expect(flat).toMatchObject({
+      text: 'The river keeps its own time.',
+      original: 'Flumen quidem suum tempus servat.',
+      source: 'Lines 7–8 (tr. B. Lind)',
+    })
+    expect(nested).toMatchObject({
+      text: 'All of the roads end in water.',
+      source: 'Prose IV, line 2',
+    })
+    expect(after).toMatchObject({
+      text: 'There is nothing that stays in the sand.',
+      source: 'Book II, line 3',
+    })
+  })
+
+  it('leaves English as it is, with a note beneath it', () => {
+    const [q] = read(
+      '<ul><li>Salt, sand, slow water.<ul><li>This is the line that they put on her grave.</li></ul></li></ul>',
+    )
+    expect(q).toMatchObject({ text: 'Salt, sand, slow water.' })
+    expect(q!.original).toBeUndefined()
+  })
 })
 
 it('knows a name from a title on a page about a subject', () => {

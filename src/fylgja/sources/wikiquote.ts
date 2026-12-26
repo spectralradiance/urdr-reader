@@ -71,6 +71,42 @@ const mostlyLatin = (s: string) => {
   return letters === 0 || (s.match(/\p{Script=Latin}/gu)?.length ?? 0) > letters / 2
 }
 
+/** Small words an English sentence can hardly do without, and other languages rarely share. */
+const ENGLISH = new Set(
+  `the and of to that is it with not for you your are be been this these those we they he she his
+  her him their them our us my from which by would have has had were what who when where if but or
+  as all one there than then can could should shall must does its into out nothing`.split(/\s+/),
+)
+
+const englishness = (s: string) => {
+  const all = words(s)
+  return all.filter((w) => ENGLISH.has(w)).length / (all.length || 1)
+}
+
+/** The same, for the languages Wikiquote most often gives beside their English. */
+const OTHER = new Set(
+  `et est non sed cum ut quod qui nec atque ad ex sunt che di il della per der das und ist ein eine
+  nicht zu den les que des une du est pas el los las es`.split(/\s+/),
+)
+
+/** Set all in italics, as Wikiquote sets another language's words. */
+const inItalics = (li: Element, own: string) => {
+  const set = [...li.children].filter((c) => /^i$/i.test(c.tagName)).map((c) => textOf(c))
+  return set.join('').replace(/\W/g, '').length > own.replace(/\W/g, '').length * 0.9
+}
+
+/** Whether a bullet's words are in another language, with their English in the note beneath. */
+const isTranslated = (li: Element, own: string, note: string) => {
+  if (!mostlyLatin(note)) return false
+  if (!mostlyLatin(own)) return true
+  const mine = englishness(own)
+  return (
+    mine < 0.15 &&
+    englishness(note) > mine + 0.1 &&
+    (inItalics(li, own) || words(own).some((w) => OTHER.has(w)))
+  )
+}
+
 const NAME =
   /^\p{Lu}[\p{L}.'’-]*(?: (?:\p{Lu}[\p{L}.'’-]*|de|du|da|di|la|le|von|van|der|al|ibn|bin|of|the)){0,5}$/u
 
@@ -112,10 +148,18 @@ export function readPage(root: Element, page: string, ofPerson = false): FoundQu
       .filter((c) => /^(ul|ol|dl)$/i.test(c.tagName))
       .flatMap((list) => [...list.children])
     const notes = under.map((n) => ({ el: n, text: textOf(n) })).filter((n) => n.text)
-    if (!mostlyLatin(own) && notes.length > 0) {
-      const [translation, source] = notes
-      if (!mostlyLatin(translation!.text)) return
-      add(translation!.text, { original: own, source: source?.text })
+    // Another language's own words come first, with their English and the source beneath.
+    const english =
+      notes.find((n) => !LOOKS_LIKE_SOURCE.test(n.text) && isTranslated(li, own, n.text)) ??
+      (mostlyLatin(own) ? undefined : notes[0])
+    if (english) {
+      if (!mostlyLatin(english.text)) return
+      const others = [
+        ...notes.filter((n) => n !== english),
+        ...[...english.el.querySelectorAll('li')].map((x) => ({ text: textOf(x) })),
+      ].filter((n) => !/^(alternat|variant|other)/i.test(n.text))
+      const source = others.find((n) => LOOKS_LIKE_SOURCE.test(n.text)) ?? others[0]
+      add(english.text, { original: own, source: source?.text })
       return
     }
     const from = notes.find((n) => LOOKS_LIKE_SOURCE.test(n.text)) ?? notes[0]

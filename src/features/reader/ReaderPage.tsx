@@ -25,7 +25,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { useBookImages, useChapterHtml, useManifest } from '../../books/hosted.ts'
 import type { BookManifest } from '../../books/types.ts'
 import { db, type Quote, type ReadingPosition } from '../../db/db.ts'
-import { displayHeading, readingTime, shortTitle } from '../../lib/format.ts'
+import { displayHeading, knownLanguage, readingTime, shortTitle } from '../../lib/format.ts'
 import { ErrorNote, Spinner } from '../../ui/AppShell.tsx'
 import { offsetsToRange } from '../quotes/quotes.ts'
 import type { Segment } from '../tts/segments.ts'
@@ -110,8 +110,11 @@ function Reader({
   const images = useBookImages(book.id)
   const imageUrls = images.data
   const html = useMemo(
-    () => (raw.data && imageUrls !== undefined ? prepareChapter(book.id, raw.data, imageUrls) : ''),
-    [book.id, raw.data, imageUrls],
+    () =>
+      raw.data && imageUrls !== undefined
+        ? prepareChapter(book.id, raw.data, { book: book.title, chapter: chapter.title }, imageUrls)
+        : '',
+    [book.id, book.title, chapter.title, raw.data, imageUrls],
   )
 
   const contentRef = useRef<HTMLDivElement>(null)
@@ -467,8 +470,10 @@ function Reader({
       })
   }
 
+  // Unknown is taken as the reader's own language: it decides which voices are offered.
+  const lang = knownLanguage(book.language)
   const speech = useSpeech(contentRef, html, {
-    lang: book.language,
+    lang,
     title: displayHeading(chapter.title),
     artist: shortTitle(book.title),
     onSegment: follow,
@@ -551,7 +556,9 @@ function Reader({
           <ArrowLeft className="size-5" aria-hidden />
         </Link>
         <div className="min-w-0 flex-1 text-center">
-          <p className="truncate text-xs text-muted">{shortTitle(book.title)}</p>
+          {displayHeading(chapter.title).toLowerCase() !== shortTitle(book.title).toLowerCase() && (
+            <p className="truncate text-xs text-muted">{shortTitle(book.title)}</p>
+          )}
           <p className="truncate text-sm font-medium">{displayHeading(chapter.title)}</p>
         </div>
         {book.source.name === 'PDF' && (
@@ -614,7 +621,7 @@ function Reader({
           {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- delegates clicks on in-book links, which are focusable and fire click on Enter */}
           <div
             ref={contentRef}
-            lang={book.language}
+            lang={lang}
             className="reader-content transition-transform duration-300 ease-out motion-reduce:transition-none"
             style={{
               ...readerVars,
@@ -635,7 +642,7 @@ function Reader({
           {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- delegates clicks on in-book links, which are focusable and fire click on Enter */}
           <div
             ref={contentRef}
-            lang={book.language}
+            lang={lang}
             className="reader-content"
             style={readerVars}
             onClick={onContentClick}

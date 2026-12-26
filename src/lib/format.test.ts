@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { authorName, displayHeading, readingTime, shortTitle, subtitle } from './format.ts'
+import {
+  authorName,
+  displayHeading,
+  readingTime,
+  shortTitle,
+  subtitle,
+  knownLanguage,
+} from './format.ts'
 
 describe('shortTitle and subtitle', () => {
   it('split a Gutenberg title at the slash', () => {
@@ -56,5 +63,13 @@ describe('readingTime', () => {
   it('shows hours and minutes', () => {
     expect(readingTime(230 * 90)).toBe('1 h 30 min')
     expect(readingTime(230 * 120)).toBe('2 h')
+  })
+})
+
+describe('knownLanguage', () => {
+  it('keeps a real language and drops the tags for an unknown one', () => {
+    expect(knownLanguage('en-GB')).toBe('en-GB')
+    expect(knownLanguage('UND')).toBeUndefined()
+    expect(knownLanguage('')).toBeUndefined()
   })
 })

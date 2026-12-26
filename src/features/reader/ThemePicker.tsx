@@ -4,7 +4,6 @@ const THEMES: { id: Theme; label: string }[] = [
   { id: 'system', label: 'Auto' },
   { id: 'light', label: 'Light' },
   { id: 'dark', label: 'Dark' },
-  { id: 'black', label: 'Black' },
 ]
 
 /** Light or dark, and the palette. Used in the reader's panel and on the Settings page. */

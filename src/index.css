@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 @plugin '@tailwindcss/typography';
 
-@custom-variant dark (&:where([data-theme='dark'], [data-theme='black'], [data-theme='dark'] *, [data-theme='black'] *));
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 /* Theme tokens. The reading theme drives the whole app, so chrome and page always match. */
 :root,
@@ -50,23 +50,9 @@
   color-scheme: dark;
 }
 
-[data-theme='black'] {
-  --bg: #000000;
-  --surface: #0b0b0c;
-  --surface-2: #161618;
-  --fg: #d8d4cc;
-  --muted: #8b877f;
-  --border: #26262a;
-  --accent: #e0a15e;
-  --accent-fg: #000000;
-  --link: #e8b47a;
-  --highlight: #4a3c14;
-  color-scheme: dark;
-}
-
 /*
  * Palettes, named and coloured as in Verdandi and Skuldr. Parchment and Slate keep Urdr's own
- * accent. The light set applies by default, the dark set in the dark and black themes.
+ * accent. The light set applies by default, the dark set in the dark theme.
  */
 [data-palette='parchment'] {
   --bg: #f5eedc;
@@ -77,7 +63,7 @@
   --muted: #6f6351;
   --highlight: #f0d98a;
 }
-:is([data-theme='dark'], [data-theme='black'])[data-palette='parchment'] {
+[data-theme='dark'][data-palette='parchment'] {
   --bg: #1e1a15;
   --surface: #2e2820;
   --surface-2: #27221b;
@@ -96,7 +82,7 @@
   --muted: #5c667a;
   --highlight: #ebdca0;
 }
-:is([data-theme='dark'], [data-theme='black'])[data-palette='slate'] {
+[data-theme='dark'][data-palette='slate'] {
   --bg: #242933;
   --surface: #323946;
   --surface-2: #2b313d;
@@ -118,7 +104,7 @@
   --accent-fg: #ffffff;
   --link: #111111;
 }
-:is([data-theme='dark'], [data-theme='black'])[data-palette='mono'] {
+[data-theme='dark'][data-palette='mono'] {
   --bg: #121212;
   --surface: #232323;
   --surface-2: #1b1b1b;
@@ -143,7 +129,7 @@
   --accent-fg: #ffffff;
   --link: #0000c8;
 }
-:is([data-theme='dark'], [data-theme='black'])[data-palette='ink'] {
+[data-theme='dark'][data-palette='ink'] {
   --bg: #000000;
   --surface: #000000;
   --surface-2: #000000;
@@ -168,7 +154,7 @@
   --accent-fg: #ffffff;
   --link: #1f4fbf;
 }
-:is([data-theme='dark'], [data-theme='black'])[data-palette='blazon'] {
+[data-theme='dark'][data-palette='blazon'] {
   --bg: #000000;
   --surface: #16130b;
   --surface-2: #0f0d08;
@@ -179,14 +165,6 @@
   --accent: #ffd97a;
   --accent-fg: #000000;
   --link: #ffd97a;
-}
-
-/* True black under the palettes whose dark set isn't black already. */
-[data-theme='black']:is([data-palette='parchment'], [data-palette='slate'], [data-palette='mono']) {
-  --bg: #000000;
-  --surface: #0b0b0c;
-  --surface-2: #161618;
-  --border: #26262a;
 }
 
 @theme inline {

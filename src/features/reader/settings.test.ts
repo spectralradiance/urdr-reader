@@ -10,9 +10,16 @@ describe('upgradeSettings', () => {
     })
   })
 
-  it('leaves other settings as they are', () => {
+  it('turns the old black theme into the dark one', () => {
     expect(upgradeSettings({ theme: 'black', palette: 'slate' })).toEqual({
-      theme: 'black',
+      theme: 'dark',
+      palette: 'slate',
+    })
+  })
+
+  it('leaves other settings as they are', () => {
+    expect(upgradeSettings({ theme: 'dark', palette: 'slate' })).toEqual({
+      theme: 'dark',
       palette: 'slate',
     })
     expect(upgradeSettings(undefined)).toEqual({})

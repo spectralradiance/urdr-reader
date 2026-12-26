@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback } from 'react'
 import { db } from '../../db/db.ts'
 
-export type Theme = 'system' | 'light' | 'dark' | 'black'
+export type Theme = 'system' | 'light' | 'dark'
 
 /** The colours behind the light and dark themes: background, text and accent, for the swatches. */
 export const PALETTES = {
@@ -41,11 +41,66 @@ export const PALETTES = {
 export type Palette = keyof typeof PALETTES
 export type ReadingMode = 'scroll' | 'paged'
 
+/** Reading fonts, in the order they're offered. Their files are loaded in src/fonts.ts. */
+export const FONTS = {
+  literata: { label: 'Literata', kind: 'serif', stack: "'Literata Variable', Georgia, serif" },
+  garamond: {
+    label: 'EB Garamond',
+    kind: 'serif',
+    stack: "'EB Garamond Variable', Garamond, serif",
+  },
+  sourceSerif: {
+    label: 'Source Serif',
+    kind: 'serif',
+    stack: "'Source Serif 4 Variable', Georgia, serif",
+  },
+  crimson: { label: 'Crimson Pro', kind: 'serif', stack: "'Crimson Pro Variable', Georgia, serif" },
+  newsreader: {
+    label: 'Newsreader',
+    kind: 'serif',
+    stack: "'Newsreader Variable', Georgia, serif",
+  },
+  lora: { label: 'Lora', kind: 'serif', stack: "'Lora Variable', Georgia, serif" },
+  merriweather: {
+    label: 'Merriweather',
+    kind: 'serif',
+    stack: "'Merriweather Variable', Georgia, serif",
+  },
+  vollkorn: { label: 'Vollkorn', kind: 'serif', stack: "'Vollkorn Variable', Georgia, serif" },
+  alegreya: { label: 'Alegreya', kind: 'serif', stack: "'Alegreya Variable', Georgia, serif" },
+  gentium: { label: 'Gentium', kind: 'serif', stack: "'Gentium Book Plus', Gentium, serif" },
+  inter: { label: 'Inter', kind: 'sans', stack: "'Inter Variable', system-ui, sans-serif" },
+  sourceSans: {
+    label: 'Source Sans',
+    kind: 'sans',
+    stack: "'Source Sans 3 Variable', system-ui, sans-serif",
+  },
+  atkinson: {
+    label: 'Atkinson',
+    kind: 'easy',
+    stack: "'Atkinson Hyperlegible', Verdana, sans-serif",
+  },
+  lexend: { label: 'Lexend', kind: 'easy', stack: "'Lexend Variable', Verdana, sans-serif" },
+  openDyslexic: {
+    label: 'OpenDyslexic',
+    kind: 'easy',
+    stack: "'OpenDyslexic', Verdana, sans-serif",
+  },
+} as const
+
+export type Font = keyof typeof FONTS
+
+export const FONT_KINDS = [
+  { kind: 'serif', label: 'Serif' },
+  { kind: 'sans', label: 'Sans serif' },
+  { kind: 'easy', label: 'Made to be easier to read' },
+] as const
+
 export type ReaderSettings = {
   mode: ReadingMode
   theme: Theme
   palette: Palette
-  font: 'literata' | 'garamond' | 'atkinson' | 'inter'
+  font: Font
   size: number
   leading: number
   width: number
@@ -70,19 +125,18 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   ttsRate: 1,
 }
 
-export const FONTS: Record<ReaderSettings['font'], { label: string; stack: string }> = {
-  literata: { label: 'Literata', stack: "'Literata Variable', Georgia, serif" },
-  garamond: { label: 'EB Garamond', stack: "'EB Garamond Variable', Garamond, serif" },
-  atkinson: { label: 'Atkinson', stack: "'Atkinson Hyperlegible', Verdana, sans-serif" },
-  inter: { label: 'Inter', stack: "'Inter Variable', system-ui, sans-serif" },
+type StoredSettings = Partial<Omit<ReaderSettings, 'theme'>> & {
+  theme?: Theme | 'sepia' | 'black'
 }
 
-type StoredSettings = Partial<Omit<ReaderSettings, 'theme'>> & { theme?: Theme | 'sepia' }
-
-/** Sepia was a theme of its own before palettes; it's now Parchment in the light theme. */
+/**
+ * Themes that are gone: Sepia, which is now Parchment in the light theme, and Black, whose place
+ * the dark theme takes.
+ */
 export function upgradeSettings(stored: StoredSettings = {}): Partial<ReaderSettings> {
   const { theme, ...rest } = stored
   if (theme === 'sepia') return { palette: 'parchment', ...rest, theme: 'light' }
+  if (theme === 'black') return { ...rest, theme: 'dark' }
   return theme ? { ...rest, theme } : rest
 }
 

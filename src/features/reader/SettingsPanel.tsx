@@ -1,6 +1,6 @@
 import { Minus, Plus } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { FONTS, type ReaderSettings } from './settings.ts'
+import { FONT_KINDS, FONTS, type Font, type ReaderSettings } from './settings.ts'
 import { ThemePicker } from './ThemePicker.tsx'
 
 export function SettingsPanel({
@@ -30,18 +30,27 @@ export function SettingsPanel({
       </Row>
 
       <Row label="Font">
-        <div className="grid grid-cols-2 gap-2">
-          {Object.entries(FONTS).map(([id, f]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => update({ font: id as ReaderSettings['font'] })}
-              aria-pressed={settings.font === id}
-              className={`rounded-md border px-3 py-2 text-base ${settings.font === id ? 'border-accent text-accent' : 'border-border'}`}
-              style={{ fontFamily: f.stack }}
-            >
-              {f.label}
-            </button>
+        <div className="space-y-3">
+          {FONT_KINDS.map(({ kind, label }) => (
+            <div key={kind} role="group" aria-label={label}>
+              <p className="mb-1.5 text-xs text-muted">{label}</p>
+              <div className="grid grid-cols-2 gap-2">
+                {(Object.keys(FONTS) as Font[])
+                  .filter((id) => FONTS[id].kind === kind)
+                  .map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => update({ font: id })}
+                      aria-pressed={settings.font === id}
+                      className={`truncate rounded-md border px-2 py-2 text-base last:odd:col-span-2 ${settings.font === id ? 'border-accent text-accent' : 'border-border'}`}
+                      style={{ fontFamily: FONTS[id].stack }}
+                    >
+                      {FONTS[id].label}
+                    </button>
+                  ))}
+              </div>
+            </div>
           ))}
         </div>
       </Row>

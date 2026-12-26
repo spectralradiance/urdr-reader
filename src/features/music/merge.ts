@@ -32,7 +32,7 @@ export const nameKey = (name: string) => {
 }
 
 /** An album's name without what files add to it, and that name again without a subtitle. */
-function titleKeys(title: string): [string, string] {
+export function titleKeys(title: string): [string, string] {
   const bare = fold(title)
     .replace(/[([{].*?[)\]}]/g, ' ')
     .replace(/[\s,-]+(ep|cd|lp|ost|(cd|dis[ck])\s*\d+)\s*$/, '')
@@ -40,7 +40,7 @@ function titleKeys(title: string): [string, string] {
   return [full, nameKey(bare.split(/:\s/)[0]) || full]
 }
 
-const sameTitle = (a: [string, string], b: [string, string]) =>
+export const sameTitle = (a: [string, string], b: [string, string]) =>
   a[0] === b[0] || a[0] === b[1] || a[1] === b[0]
 
 /** Songs' albums and the library's, with each that is in both shown once. */

@@ -24,6 +24,8 @@ export const musicStatus = async () => (await (await ask('/music')).json()) as M
 export const allTracks = async () => (await (await ask('/music/tracks')).json()) as Track[]
 export const startScan = async () =>
   (await (await ask('/music/scan', { method: 'POST' })).json()) as MusicStatus
+export const findCovers = async () =>
+  (await (await ask('/music/covers', { method: 'POST' })).json()) as MusicStatus
 export const chooseFolder = async () =>
   (await (await ask('/music/folder', { method: 'POST' })).json()) as MusicStatus
 export const savedMusic = async () => (await (await ask('/music/saved')).json()) as SavedMusic

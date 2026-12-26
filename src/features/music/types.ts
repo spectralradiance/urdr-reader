@@ -26,6 +26,16 @@ export interface MusicStatus {
   /** Audio files in formats the app can't play. */
   unplayable: number
   error?: string
+  covers: CoverSearch
+}
+
+/** How looking for albums' missing pictures is going, or went. */
+export interface CoverSearch {
+  looking: boolean
+  done: number
+  total: number
+  found: number
+  error?: string
 }
 
 export interface Playlist {

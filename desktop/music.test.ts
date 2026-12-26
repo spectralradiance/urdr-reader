@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { MusicStatus, Track } from '../src/features/music/types.ts'
 import { byteRange, Music } from './music.ts'
+import { matching, pickFront } from './pictures.ts'
 
 /** A short, silent WAV with no tags. */
 function wav(samples = 800) {
@@ -158,5 +159,101 @@ describe('byteRange', () => {
     expect(byteRange('bytes=10-500', 100)).toEqual({ start: 10, end: 99 })
     expect(byteRange('bytes=-20', 100)).toEqual({ start: 80, end: 99 })
     expect(byteRange('bytes=100-', 100)).toBe('invalid')
+  })
+})
+
+describe('covers', () => {
+  it('are picked from among the pictures of the whole box', () => {
+    expect(pickFront(['a.txt', 'Band - Album - Back.jpg', 'Band - Album - Front.jpg'])).toBe(
+      'Band - Album - Front.jpg',
+    )
+    expect(pickFront(['AlbumArtSmall.jpg', 'Folder.jpg'])).toBe('Folder.jpg')
+    expect(pickFront(['x-B1.jpg', 'x-CD.jpg', 'x-F1.jpg'])).toBe('x-F1.jpg')
+    expect(pickFront(['back.jpg'])).toBe('back.jpg')
+    expect(pickFront(['notes.txt'])).toBeUndefined()
+  })
+
+  it('match the same album by the same artist only', () => {
+    const group = (title: string, name: string, type = 'Album') => ({
+      id: `${title} ${type}`,
+      title,
+      'primary-type': type,
+      'artist-credit': [{ name, artist: { name } }],
+    })
+    const found = matching(
+      [
+        group('Dawn', 'Others'),
+        group('Dawn', 'The Band', 'Single'),
+        group('Dawn', 'The Band'),
+        group('Dawn Chorus', 'The Band'),
+      ],
+      { artist: 'Band', title: 'Dawn (EP) [192kb]' },
+    )
+    expect(found.map((g) => g.id)).toEqual(['Dawn Album', 'Dawn Single'])
+  })
+
+  it('come from nearby folders, or online when asked for', async () => {
+    const songs = join(dir, 'more')
+    const put = async (path: string, content: string | Buffer) => {
+      await mkdir(join(songs, path, '..'), { recursive: true })
+      await writeFile(join(songs, path), content)
+    }
+    await put('A/2001 - Scanned/01 - x.wav', wav())
+    await put('A/2001 - Scanned/Covers/front.png', 'scan')
+    await put('A/2002 - Double/CD 1/01 - x.wav', wav())
+    await put('A/2002 - Double/cover.jpg', 'above')
+    await put('A/2003 - Bare/01 - x.wav', wav())
+    await put('A/2004 - Nowhere/01 - x.wav', wav())
+    await put('B/notes.txt', '')
+    const asked: string[] = []
+    let busy = true
+    const from = new Music({
+      indexFile: join(dir, 'more-data', 'index.json'),
+      defaultFolder: songs,
+      libraryFolder: join(dir, 'library'),
+      chooseFolder: async () => undefined,
+      covers: {
+        pauseMs: 0,
+        fetch: async (input) => {
+          const asking = decodeURIComponent(String(input))
+          asked.push(asking)
+          if (asking.includes('coverartarchive'))
+            return new Response('found', { headers: { 'content-type': 'image/jpeg' } })
+          if (busy) {
+            busy = false
+            return new Response('busy', { status: 503 })
+          }
+          const credit = [{ name: 'A', artist: { name: 'A' } }]
+          return Response.json({
+            'release-groups': asking.includes('Bare')
+              ? [{ id: 'id-1', title: 'Bare', 'artist-credit': credit }]
+              : [],
+          })
+        },
+      },
+    })
+    await ask('/music', {}, from)
+    await from.scan()
+    const cover = async (path: string, at = from) => ask(`/music/cover/${url(path)}`, {}, at)
+    expect(await (await cover('A/2001 - Scanned/01 - x.wav')).text()).toBe('scan')
+    expect(await (await cover('A/2002 - Double/CD 1/01 - x.wav')).text()).toBe('above')
+    expect((await cover('A/2003 - Bare/01 - x.wav')).status).toBe(204)
+    expect(asked).toEqual([])
+
+    await from.findCovers()
+    expect(await (await cover('A/2003 - Bare/01 - x.wav')).text()).toBe('found')
+    expect((await cover('A/2004 - Nowhere/01 - x.wav')).status).toBe(204)
+    expect(((await (await ask('/music', {}, from)).json()) as MusicStatus).covers).toEqual({
+      looking: false,
+      done: 2,
+      total: 2,
+      found: 1,
+    })
+    expect(asked.some((u) => /Scanned|Double/.test(u))).toBe(false)
+
+    // Neither is asked about again so soon.
+    const before = asked.length
+    await from.findCovers()
+    expect(asked).toHaveLength(before)
   })
 })

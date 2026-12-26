@@ -1,5 +1,15 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, FolderOpen, Heart, ListPlus, Play, RefreshCw, Shuffle, X } from 'lucide-react'
+import {
+  ArrowLeft,
+  FolderOpen,
+  Heart,
+  Image,
+  ListPlus,
+  Play,
+  RefreshCw,
+  Shuffle,
+  X,
+} from 'lucide-react'
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { inDesktopApp } from '../../fylgja/storage/folderFileStore.ts'
@@ -14,6 +24,7 @@ import {
   allTracks,
   chooseFolder,
   compareNames,
+  findCovers,
   clock,
   fold,
   musicStatus,
@@ -24,6 +35,7 @@ import {
   topFolders,
   type TrackSort,
 } from './collection.ts'
+import { coversFound } from './coverVersion.ts'
 import { albumGenres, byGenre } from './genres.ts'
 import { listeningTotals } from './listening.ts'
 import { isMetal } from './links.ts'
@@ -59,7 +71,8 @@ function Music() {
     queryKey: ['music-status'],
     queryFn: musicStatus,
     staleTime: 0,
-    refetchInterval: (q) => (q.state.data?.scanning ? 500 : false),
+    refetchInterval: (q) =>
+      q.state.data?.scanning ? 500 : q.state.data?.covers.looking ? 2000 : false,
   })
   const { data } = status
   const scanning = data?.scanning ?? false
@@ -87,6 +100,10 @@ function Music() {
     if (!scanning) void queryClient.invalidateQueries({ queryKey: ['music-tracks'] })
   }, [scanning, queryClient])
 
+  useEffect(() => {
+    if (data) coversFound(data.covers.found, data.covers.looking)
+  }, [data])
+
   if (status.error) return <ErrorNote error={status.error} />
   if (!data) return <Spinner />
   return (
@@ -97,6 +114,7 @@ function Music() {
         loading={data.known && tracks.isLoading}
         onScan={() => void act(startScan)}
         onChoose={() => void act(chooseFolder)}
+        onFindCovers={() => void act(findCovers)}
       />
       <NowPlaying />
     </div>
@@ -111,12 +129,14 @@ function Collection({
   loading,
   onScan,
   onChoose,
+  onFindCovers,
 }: {
   tracks: Track[]
   status: MusicStatus
   loading: boolean
   onScan: () => void
   onChoose: () => void
+  onFindCovers: () => void
 }) {
   const [params, setParams] = useSearchParams()
   const view = musicView(params)
@@ -353,6 +373,7 @@ function Collection({
           >
             <FolderOpen className="size-3.5" aria-hidden /> Use another folder
           </button>
+          <FindCovers status={status} onFind={onFindCovers} />
         </footer>
       )}
     </>
@@ -385,6 +406,41 @@ function Listened() {
       {plays.toLocaleString()} {plays === 1 ? 'song' : 'songs'}) since{' '}
       {new Date(since!).toLocaleDateString(undefined, { dateStyle: 'medium' })}
     </span>
+  )
+}
+
+/** Looks online for the pictures of albums that have none, and says how it went. */
+function FindCovers({ status, onFind }: { status: MusicStatus; onFind: () => void }) {
+  const { looking, done, total, found, error } = status.covers
+  if (looking)
+    return (
+      <span role="status">
+        Looking for covers…{' '}
+        {total > 0 &&
+          `${done.toLocaleString()} of ${total.toLocaleString()} albums, ${found.toLocaleString()} found. You can go on using Urdr.`}
+      </span>
+    )
+  return (
+    <>
+      <button
+        type="button"
+        onClick={onFind}
+        disabled={status.scanning}
+        title="Looks up albums without a picture on MusicBrainz, by their names"
+        className="flex items-center gap-1.5 hover:text-fg"
+      >
+        <Image className="size-3.5" aria-hidden /> Find missing covers
+      </button>
+      {error ? (
+        <span role="alert">{error}</span>
+      ) : (
+        total > 0 && (
+          <span>
+            Found {found.toLocaleString()} of {total.toLocaleString()} missing covers
+          </span>
+        )
+      )}
+    </>
   )
 }
 
@@ -446,8 +502,7 @@ const Empty = () => <p className="py-12 text-center text-sm text-muted">Nothing 
 
 /** The picture in its files, or else the one the library has. */
 function AlbumArt({ album, className }: { album: Entry; className: string }) {
-  if (album.tracks.length) return <Art track={album.tracks[0]} className={className} />
-  return (
+  const drawn = (
     <Cover
       url={album.kept?.coverUrl}
       title={album.title}
@@ -456,6 +511,8 @@ function AlbumArt({ album, className }: { album: Entry; className: string }) {
       size={className}
     />
   )
+  if (!album.tracks.length) return drawn
+  return <Art track={album.tracks[0]} className={className} otherwise={drawn} />
 }
 
 /** How many albums a genre shows until it's opened: whole rows at every width of the grid. */

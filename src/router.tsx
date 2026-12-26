@@ -10,6 +10,7 @@ import { ImportPage } from './fylgja/features/import/ImportPage.tsx'
 import { ItemPage } from './fylgja/features/item/ItemPage.tsx'
 import { LibraryPage } from './fylgja/features/library/LibraryPage.tsx'
 import { PeoplePage, PersonPage } from './fylgja/features/people/PeoplePages.tsx'
+import { FindQuotesPage } from './fylgja/features/quotes/FindQuotesPage.tsx'
 import { QuotesPage } from './fylgja/features/quotes/QuotesPage.tsx'
 import { SearchPage } from './fylgja/features/search/SearchPage.tsx'
 import { SettingsPage } from './fylgja/features/settings/SettingsPage.tsx'
@@ -45,6 +46,7 @@ export const router = createBrowserRouter([
               { path: 'add', element: <AddPage /> },
               { path: 'import', element: <ImportPage /> },
               { path: 'quotes', element: <QuotesPage /> },
+              { path: 'quotes/find', element: <FindQuotesPage /> },
               { path: 'settings', element: <SettingsPage /> },
             ],
           },

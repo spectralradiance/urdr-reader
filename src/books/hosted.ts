@@ -27,11 +27,14 @@ export function useCatalog() {
   })
 }
 
+export function loadManifest(id: string): Promise<BookManifest> {
+  return isLocalBook(id) ? localManifest(id) : getJson<BookManifest>(bookUrl(id, 'manifest.json'))
+}
+
 export function useManifest(id: string | undefined) {
   return useQuery({
     queryKey: ['manifest', id],
-    queryFn: () =>
-      isLocalBook(id!) ? localManifest(id!) : getJson<BookManifest>(bookUrl(id!, 'manifest.json')),
+    queryFn: () => loadManifest(id!),
     enabled: Boolean(id),
     staleTime: Infinity,
   })

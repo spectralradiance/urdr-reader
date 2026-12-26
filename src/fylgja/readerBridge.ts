@@ -58,6 +58,14 @@ const toReaderQuote = (item: Item, authors: string[], q: Quote): ReaderQuote => 
   }
 }
 
+const samePlace = (a: NonNullable<Quote['passage']>, b: NonNullable<Quote['passage']>) =>
+  a.bookId === b.bookId &&
+  a.chapterIndex === b.chapterIndex &&
+  a.start.block === b.start.block &&
+  a.start.offset === b.start.offset &&
+  a.end.block === b.end.block &&
+  a.end.offset === b.end.offset
+
 export class ReaderBridge {
   private readonly library: Library
   private timer: ReturnType<typeof setTimeout> | undefined
@@ -145,6 +153,11 @@ export class ReaderBridge {
         // The library is where notes are written.
         if ((theirs.quote.note ?? '') !== (q.note ?? ''))
           await db.quotes.update(q.id, { note: theirs.quote.note })
+        // And where a quote can be attached to another line, or another book.
+        if (!samePlace(q, theirs.quote.passage!)) {
+          const authors = this.library.creditsOf(theirs.item).map((c) => c.person.name)
+          await db.quotes.put(toReaderQuote(theirs.item, authors, theirs.quote))
+        }
       } else if (!(q.id in known.quotes)) {
         const itemId = await this.link({ ...q, title: q.bookTitle })
         await this.library.addQuote(itemId, toLibraryQuote(q))

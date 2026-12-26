@@ -1,48 +1,55 @@
-import { BookOpen, Copy, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
+import { BookOpen, Copy, Link2, Pencil, Plus, Search, Trash2 } from 'lucide-react'
+import { useState, type FormEvent, type MouseEvent } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { ensureReflow, setPdfView } from '../../../books/pdfReflow.ts'
 import { citationOf } from '../quotes/markdown.ts'
+import { AttachDialog } from '../quotes/AttachDialog.tsx'
+import type { SavedQuote } from '../../library/library.ts'
 import { useFields, useLibrary } from '../../library/LibraryContext.tsx'
-import type { FieldValues, Item, Quote } from '../../model/types.ts'
+import type { FieldValues, Item, Person, Quote, QuoteOwner } from '../../model/types.ts'
 import { FieldChips, FieldPicker } from '../../ui/FieldPicker.tsx'
 import { fieldClass, focusOnMount } from '../../ui/controls.tsx'
 
-export function QuotesEditor({ item }: { item: Item }) {
-  const [editing, setEditing] = useState<string | null>(null)
-  const quotes = item.quotes ?? []
-  const library = useLibrary()
-  const names = library.creditsOf(item).map((c) => c.person.name)
+/** The quotes kept with one book or person. */
+export function QuotesEditor({ of }: { of: Item | Person }) {
+  const [adding, setAdding] = useState(false)
+  const quotes = of.quotes ?? []
+  const saved = (quote: Quote): SavedQuote =>
+    'credits' in of
+      ? { item: of, quote, owner: { kind: 'item', id: of.id } }
+      : { person: of, quote, owner: { kind: 'person', id: of.id } }
+  const name = 'credits' in of ? of.title.split(':')[0]! : of.name
+  const button = 'inline-flex items-center gap-1 text-sm text-[var(--muted)] hover:text-[var(--fg)]'
   return (
     <section className="mt-8" aria-labelledby="quotes-heading">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="quotes-heading" className="font-medium">
           Quotes{quotes.length > 0 && ` (${quotes.length})`}
         </h2>
-        {editing !== 'new' && (
-          <button
-            type="button"
-            onClick={() => setEditing('new')}
-            className="inline-flex items-center gap-1 text-sm text-[var(--muted)] hover:text-[var(--fg)]"
-          >
-            <Plus aria-hidden size={16} />
-            Add a quote
-          </button>
-        )}
+        <span className="flex gap-4">
+          <Link to={`/quotes/find?q=${encodeURIComponent(name)}`} className={button}>
+            <Search aria-hidden size={14} />
+            Find quotes
+          </Link>
+          {!adding && (
+            <button type="button" onClick={() => setAdding(true)} className={button}>
+              <Plus aria-hidden size={16} />
+              Add a quote
+            </button>
+          )}
+        </span>
       </div>
-      {editing === 'new' && <QuoteForm item={item} onClose={() => setEditing(null)} />}
+      {adding && (
+        <QuoteForm
+          owner={{ kind: 'credits' in of ? 'item' : 'person', id: of.id }}
+          onClose={() => setAdding(false)}
+        />
+      )}
       <ul className="mt-3 space-y-5">
         {quotes.map((q) => (
           <li key={q.id}>
-            {editing === q.id ? (
-              <QuoteForm item={item} quote={q} onClose={() => setEditing(null)} />
-            ) : (
-              <QuoteView
-                item={item}
-                quote={q}
-                citation={citationOf(item, q, names)}
-                onEdit={() => setEditing(q.id)}
-              />
-            )}
+            <QuoteCard saved={saved(q)} />
           </li>
         ))}
       </ul>
@@ -61,6 +68,11 @@ export function QuoteBody({ quote }: { quote: Quote }) {
       {quote.note && <p className="mt-1.5 text-sm whitespace-pre-wrap">{quote.note}</p>}
       <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-[var(--muted)]">
         {quote.location && <span>{quote.location}</span>}
+        {quote.source && (
+          <a href={quote.source.url} target="_blank" rel="noreferrer" className="underline">
+            {quote.source.name}
+          </a>
+        )}
         <FieldChips fields={fields} values={quote.fields} />
       </p>
     </>
@@ -68,43 +80,69 @@ export function QuoteBody({ quote }: { quote: Quote }) {
 }
 
 /** A quote that can be edited, copied, deleted or found again in the reader. */
-export function QuoteCard(props: { item: Item; quote: Quote; citation: string }) {
+export function QuoteCard({ saved }: { saved: SavedQuote }) {
   const [editing, setEditing] = useState(false)
-  const { item, quote, citation } = props
   return editing ? (
-    <QuoteForm item={item} quote={quote} onClose={() => setEditing(false)} />
+    <QuoteForm owner={saved.owner} quote={saved.quote} onClose={() => setEditing(false)} />
   ) : (
-    <QuoteView item={item} quote={quote} citation={citation} onEdit={() => setEditing(true)} />
+    <QuoteView saved={saved} onEdit={() => setEditing(true)} />
   )
 }
 
-function QuoteView({
-  item,
-  quote,
-  citation,
-  onEdit,
-}: {
-  item: Item
-  quote: Quote
-  /** Added to the words when they're copied. */
-  citation: string
-  onEdit: () => void
-}) {
+/** Opens the reader at a quote's line. */
+function PassageLink({ passage: p }: { passage: NonNullable<Quote['passage']> }) {
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const [error, setError] = useState<string | null>(null)
+  const to = `/read/${p.bookId}/${p.chapterIndex}`
+  const state = { restore: { ...p.start, ...p, percent: 0, updatedAt: 0 } }
+  // A PDF's saved lines are in its text view, which it may not be open in.
+  const openPdf = async (e: MouseEvent) => {
+    e.preventDefault()
+    try {
+      await ensureReflow(p.bookId)
+      await setPdfView(p.bookId, 'reflow')
+      queryClient.removeQueries({ queryKey: ['manifest', p.bookId] })
+      void navigate(to, { state })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }
+  return (
+    <>
+      <Link
+        to={to}
+        state={state}
+        onClick={p.bookId.startsWith('pdf-') ? (e) => void openPdf(e) : undefined}
+        className="inline-flex items-center gap-1"
+      >
+        <BookOpen aria-hidden size={12} />
+        Go to passage
+      </Link>
+      {error && <span role="alert">{error}</span>}
+    </>
+  )
+}
+
+function QuoteView({ saved, onEdit }: { saved: SavedQuote; onEdit: () => void }) {
+  const { quote, owner, item } = saved
   const library = useLibrary()
   const [confirming, setConfirming] = useState(false)
   const [copied, setCopied] = useState(false)
-  const p = quote.passage
+  const [attaching, setAttaching] = useState(false)
+  // What's added to the words when they're copied.
+  const citation = citationOf(saved, item ? library.creditsOf(item).map((c) => c.person.name) : [])
   return (
     <div>
       <QuoteBody quote={quote} />
-      <div className="mt-1.5 flex items-center gap-3 text-xs text-[var(--muted)]">
+      <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-[var(--muted)]">
         {confirming ? (
           <>
             <span>Delete this quote?</span>
             <button
               type="button"
               className="underline"
-              onClick={() => void library.removeQuote(item.id, quote.id)}
+              onClick={() => void library.removeQuote(owner, quote.id)}
             >
               Delete
             </button>
@@ -114,16 +152,7 @@ function QuoteView({
           </>
         ) : (
           <>
-            {p && (
-              <Link
-                to={`/read/${p.bookId}/${p.chapterIndex}`}
-                state={{ restore: { ...p.start, ...p, percent: 0, updatedAt: 0 } }}
-                className="inline-flex items-center gap-1"
-              >
-                <BookOpen aria-hidden size={12} />
-                Go to passage
-              </Link>
-            )}
+            {quote.passage && <PassageLink passage={quote.passage} />}
             <button
               type="button"
               className="inline-flex items-center gap-1"
@@ -144,6 +173,14 @@ function QuoteView({
             <button
               type="button"
               className="inline-flex items-center gap-1"
+              onClick={() => setAttaching(true)}
+            >
+              <Link2 aria-hidden size={12} />
+              Attach
+            </button>
+            <button
+              type="button"
+              className="inline-flex items-center gap-1"
               onClick={() => setConfirming(true)}
             >
               <Trash2 aria-hidden size={12} />
@@ -152,11 +189,20 @@ function QuoteView({
           </>
         )}
       </div>
+      {attaching && <AttachDialog saved={saved} onClose={() => setAttaching(false)} />}
     </div>
   )
 }
 
-function QuoteForm({ item, quote, onClose }: { item: Item; quote?: Quote; onClose: () => void }) {
+function QuoteForm({
+  owner,
+  quote,
+  onClose,
+}: {
+  owner: QuoteOwner
+  quote?: Quote
+  onClose: () => void
+}) {
   const library = useLibrary()
   const fields = useFields()
   const [text, setText] = useState(quote?.text ?? '')
@@ -168,7 +214,7 @@ function QuoteForm({ item, quote, onClose }: { item: Item; quote?: Quote; onClos
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     try {
-      await library.saveQuote(item.id, { id: quote?.id, text, location, note, fields: values })
+      await library.saveQuote(owner, { id: quote?.id, text, location, note, fields: values })
       onClose()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))

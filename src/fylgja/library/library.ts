@@ -11,6 +11,7 @@ import {
   type Person,
   type Progress,
   type Quote,
+  type QuoteOwner,
   type ReadDates,
   type RefreshableField,
   type Role,
@@ -95,7 +96,17 @@ export interface QuoteDraft {
   location?: string
   note?: string
   fields?: FieldValues
+  /** Left out, an edited quote keeps the ones it has. Null takes its line away. */
+  source?: Quote['source']
+  passage?: Quote['passage'] | null
 }
+
+/** A quote with whatever it's kept with: an item or a person. */
+export type SavedQuote = { quote: Quote; owner: QuoteOwner } & (
+  { item: Item; person?: undefined } | { person: Person; item?: undefined }
+)
+
+const itemOwner = (id: string): QuoteOwner => ({ kind: 'item', id })
 
 /**
  * A category a book can be put in: one of the loose ones (stored as tags), or an option in one of
@@ -470,7 +481,10 @@ export class Library {
       ))
   }
 
-  /** Everyone credited with something other than an album; musicians are under Music. */
+  /**
+   * Everyone credited with something other than an album, or only quoted; musicians are under
+   * Music.
+   */
   authors = (): PersonRow[] => {
     if (this.authorsCache) return this.authorsCache
     const ids = new Set(
@@ -478,7 +492,9 @@ export class Library {
         i.type === 'album' ? [] : i.credits.map((c) => c.personId),
       ),
     )
-    return (this.authorsCache = this.people().filter(({ person }) => ids.has(person.id)))
+    return (this.authorsCache = this.people().filter(
+      ({ person, count }) => ids.has(person.id) || (count === 0 && person.quotes),
+    ))
   }
 
   /** Categories people are in, A to Z, with how many people are in each. */
@@ -555,6 +571,25 @@ export class Library {
     return [...this.itemFiles.values()]
       .flatMap((item) => (item.quotes ?? []).map((quote) => ({ item, quote })))
       .toSorted((a, b) => b.quote.createdAt.localeCompare(a.quote.createdAt))
+  }
+
+  /** The same, with quotes kept with a person as well. */
+  savedQuotes(): SavedQuote[] {
+    const said = [...this.personFiles.values()].flatMap((person) =>
+      (person.quotes ?? []).map((quote): SavedQuote => ({
+        person,
+        quote,
+        owner: { kind: 'person', id: person.id },
+      })),
+    )
+    const written = this.quotes().map(({ item, quote }): SavedQuote => ({
+      item,
+      quote,
+      owner: itemOwner(item.id),
+    }))
+    return [...said, ...written].toSorted((a, b) =>
+      b.quote.createdAt.localeCompare(a.quote.createdAt),
+    )
   }
 
   /** Every item's whole record, for counting. */
@@ -930,6 +965,15 @@ export class Library {
         updatedAt: stamp,
       })
     }
+    for (const person of this.personFiles.values()) {
+      if (!person.quotes?.some((q) => q.fields?.[fieldId])) continue
+      await this.writePerson({
+        ...person,
+        quotes: person.quotes.map((q) =>
+          q.fields?.[fieldId] ? { ...q, fields: mapFields(q.fields, one), updatedAt: stamp } : q,
+        ),
+      })
+    }
   }
 
   /** How many items or quotes use each of a field's options. */
@@ -938,45 +982,128 @@ export class Library {
     for (const item of this.itemFiles.values())
       for (const fields of [item.fields, ...(item.quotes ?? []).map((q) => q.fields)])
         for (const v of fields?.[fieldId] ?? []) counts.set(v, (counts.get(v) ?? 0) + 1)
+    for (const person of this.personFiles.values())
+      for (const q of person.quotes ?? [])
+        for (const v of q.fields?.[fieldId] ?? []) counts.set(v, (counts.get(v) ?? 0) + 1)
     return counts
   }
 
-  saveQuote(itemId: string, draft: QuoteDraft): Promise<void> {
+  /** The person with this name, made if there's none, so something they said can be kept. */
+  async personNamed(typed: string): Promise<string> {
+    const name = cleanName(typed)
+    if (!name) throw new ValidationError('Who said it?')
     return this.serial(async () => {
-      const item = this.itemFiles.get(itemId)
-      if (!item) throw new Error('That item is no longer in the library.')
+      const known = this.index.findPersonByName(name)
+      if (known) return known
+      const person: Person = { v: 1, id: this.newId(), name, externalIds: {} }
+      await this.writePerson(person)
+      this.changed()
+      return person.id
+    })
+  }
+
+  private async writePerson(person: Person) {
+    await this.fs.write(personPath(person.id), toFileText(person))
+    this.putPerson(person)
+  }
+
+  private quotesOf({ kind, id }: QuoteOwner): Quote[] | null {
+    const holder = kind === 'item' ? this.itemFiles.get(id) : this.personFiles.get(id)
+    return holder ? (holder.quotes ?? []) : null
+  }
+
+  private async writeQuotes({ kind, id }: QuoteOwner, list: Quote[]) {
+    const quotes = list.length ? list : undefined
+    if (kind === 'item') {
+      const updatedAt = this.now().toISOString()
+      await this.writeItem({ ...this.itemFiles.get(id)!, quotes, updatedAt })
+      return
+    }
+    await this.writePerson({ ...this.personFiles.get(id)!, quotes })
+    // Someone who was only here for that quote goes with it.
+    const { best, categories } = this.personFiles.get(id)!
+    if (!quotes && !best && !categories)
+      await this.dropUncredited([{ personId: id, role: 'author' }])
+  }
+
+  saveQuote(owner: string | QuoteOwner, draft: QuoteDraft): Promise<void> {
+    const place = typeof owner === 'string' ? itemOwner(owner) : owner
+    return this.serial(async () => {
+      const list = this.quotesOf(place)
+      if (!list) throw new Error('What this quote is with is no longer in the library.')
       const text = draft.text.trim()
       if (!text) throw new ValidationError('A quote needs some text.')
       const stamp = this.now().toISOString()
-      const old = item.quotes?.find((q) => q.id === draft.id)
+      const old = list.find((q) => q.id === draft.id)
       const quote: Quote = {
         id: old?.id ?? this.newId(),
         text,
         location: draft.location?.trim() || undefined,
         note: draft.note?.trim() || undefined,
         fields: await this.settleFields(draft.fields),
-        passage: old?.passage,
+        source: draft.source ?? old?.source,
+        passage: draft.passage === undefined ? old?.passage : (draft.passage ?? undefined),
         createdAt: old?.createdAt ?? stamp,
         updatedAt: stamp,
       }
-      const quotes = old
-        ? item.quotes!.map((q) => (q.id === old.id ? quote : q))
-        : [...(item.quotes ?? []), quote]
-      await this.writeItem({ ...item, quotes, updatedAt: stamp })
+      await this.writeQuotes(
+        place,
+        old ? list.map((q) => (q.id === old.id ? quote : q)) : [...list, quote],
+      )
       this.changed()
     })
   }
 
-  removeQuote(itemId: string, quoteId: string): Promise<void> {
+  /**
+   * Attaches a quote to another book or person, or to a line of the book it's with. Its line is
+   * whatever `passage` says, since the old one means nothing in another book.
+   */
+  attachQuote(
+    from: QuoteOwner,
+    quoteId: string,
+    to: QuoteOwner,
+    passage?: Quote['passage'],
+    /** Where it is, for a quote that doesn't say. */
+    location?: string,
+  ): Promise<void> {
     return this.serial(async () => {
-      const item = this.itemFiles.get(itemId)
-      if (!item?.quotes) return
-      const quotes = item.quotes.filter((q) => q.id !== quoteId)
-      await this.writeItem({
-        ...item,
-        quotes: quotes.length ? quotes : undefined,
+      const list = this.quotesOf(from)
+      const old = list?.find((q) => q.id === quoteId)
+      const target = this.quotesOf(to)
+      if (!list || !old || !target)
+        throw new Error('That quote, or what it was going to, is no longer in the library.')
+      const quote: Quote = {
+        ...old,
+        passage,
+        location: old.location ?? location,
         updatedAt: this.now().toISOString(),
-      })
+      }
+      if (from.kind === to.kind && from.id === to.id)
+        await this.writeQuotes(
+          from,
+          list.map((q) => (q.id === quoteId ? quote : q)),
+        )
+      else {
+        // The new place first, so stopping halfway loses nothing.
+        await this.writeQuotes(to, [...target, quote])
+        await this.writeQuotes(
+          from,
+          list.filter((q) => q.id !== quoteId),
+        )
+      }
+      this.changed()
+    })
+  }
+
+  removeQuote(owner: string | QuoteOwner, quoteId: string): Promise<void> {
+    const place = typeof owner === 'string' ? itemOwner(owner) : owner
+    return this.serial(async () => {
+      const list = this.quotesOf(place)
+      if (!list?.some((q) => q.id === quoteId)) return
+      await this.writeQuotes(
+        place,
+        list.filter((q) => q.id !== quoteId),
+      )
       this.changed()
     })
   }
@@ -1272,7 +1399,7 @@ export class Library {
 
       const quoted = (q: Quote) =>
         from.fieldId !== undefined && (q.fields?.[from.fieldId]?.some(is) ?? false)
-      const quotes = [...this.itemFiles.values()].flatMap((i) => (i.quotes ?? []).filter(quoted))
+      const quotes = this.savedQuotes().filter(({ quote }) => quoted(quote))
       if (!to.fieldId && quotes.length)
         throw new ValidationError(
           `${quotes.length === 1 ? 'A quote is' : `${quotes.length} quotes are`} in this category, and quotes can only be in categories that belong to a group.`,
@@ -1316,6 +1443,14 @@ export class Library {
             updatedAt: stamp,
           })
         }
+        for (const person of this.personFiles.values())
+          if (person.quotes?.some(quoted))
+            await this.writePerson({
+              ...person,
+              quotes: person.quotes.map((q) =>
+                quoted(q) ? { ...q, fields: refile(q.fields), updatedAt: stamp } : q,
+              ),
+            })
         const source = from.fieldId && !stays ? this.fieldFiles.get(from.fieldId) : undefined
         if (source)
           await this.writeField({
@@ -1445,13 +1580,17 @@ export class Library {
     })
   }
 
-  /** Deletes the files of any of these people whom no item credits now. */
+  /** Deletes the files of any of these people whom no item credits now, unless they're quoted. */
   private async dropUncredited(credits: Item['credits']) {
     const stillCredited = new Set(
       [...this.itemFiles.values()].flatMap((i) => i.credits.map((c) => c.personId)),
     )
     for (const { personId } of credits)
-      if (!stillCredited.has(personId) && this.personFiles.has(personId)) {
+      if (
+        !stillCredited.has(personId) &&
+        this.personFiles.has(personId) &&
+        !this.personFiles.get(personId)!.quotes
+      ) {
         await this.fs.remove(personPath(personId))
         this.personFiles.delete(personId)
         this.index.removePerson(personId)

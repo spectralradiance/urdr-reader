@@ -173,6 +173,11 @@ function series(o: Obj): Series | undefined {
   return s && { name: str(s, 'name'), number: optStr(s, 'number') }
 }
 
+function quoteSource(q: Obj): Quote['source'] {
+  const s = child(q, 'source')
+  return s && { name: str(s, 'name'), url: str(s, 'url') }
+}
+
 function quotes(o: Obj): Quote[] | undefined {
   const v = o.quotes
   if (v === undefined) return undefined
@@ -185,6 +190,7 @@ function quotes(o: Obj): Quote[] | undefined {
       location: optStr(q, 'location'),
       note: optStr(q, 'note'),
       fields: fieldValues(q),
+      source: quoteSource(q),
       passage: passage(q),
       createdAt: str(q, 'createdAt'),
       updatedAt: str(q, 'updatedAt'),
@@ -275,6 +281,7 @@ export function parsePerson(text: string): Person {
     name: str(o, 'name'),
     categories: categories.length ? categories : undefined,
     best: o.best === true || categories.length < all.length || undefined,
+    quotes: quotes(o),
     externalIds: externalIds(o.externalIds),
   }
 }

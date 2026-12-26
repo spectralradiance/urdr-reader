@@ -46,6 +46,32 @@ beforeEach(async () => {
 })
 
 describe('the reader and the library', () => {
+  it('moves a highlight when its quote is attached to another line, and drops it with the line', async () => {
+    const { library, bridge } = await open()
+    await db.shelf.put(SHELF)
+    await db.quotes.put(quote)
+    await bridge.copy()
+    const owner = { kind: 'item' as const, id: only(library).id }
+    const passage = { ...only(library).quotes![0]!.passage!, chapterIndex: 5 }
+    await library.attachQuote(owner, 'q1', owner, passage)
+    await bridge.copy()
+    expect(await db.quotes.get('q1')).toMatchObject({ chapterIndex: 5 })
+
+    const person = { kind: 'person' as const, id: only(library).credits[0]!.personId }
+    await library.attachQuote(owner, 'q1', person)
+    await bridge.copy()
+    await bridge.copy()
+    expect(await db.quotes.count()).toBe(0)
+    expect(library.savedQuotes()).toMatchObject([{ owner: person, quote: { id: 'q1' } }])
+
+    // And back again.
+    await library.attachQuote(person, 'q1', owner, passage)
+    await bridge.copy()
+    await bridge.copy()
+    expect(await db.quotes.count()).toBe(1)
+    expect(library.savedQuotes()).toHaveLength(1)
+  })
+
   it('makes an item for a book in the reader, once', async () => {
     const { library, bridge } = await open()
     await db.shelf.put(SHELF)

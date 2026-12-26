@@ -1,19 +1,7 @@
 import { Minus, Plus } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { FONTS, type ReaderSettings, type Theme } from './settings.ts'
-
-const THEMES: { id: Theme; label: string; bg: string; fg: string }[] = [
-  {
-    id: 'system',
-    label: 'Auto',
-    bg: 'linear-gradient(135deg,#fbfaf7 50%,#15171a 50%)',
-    fg: '#888',
-  },
-  { id: 'light', label: 'Light', bg: '#fbfaf7', fg: '#1d1b18' },
-  { id: 'sepia', label: 'Sepia', bg: '#f4ecd8', fg: '#3b2f20' },
-  { id: 'dark', label: 'Dark', bg: '#15171a', fg: '#e6e2da' },
-  { id: 'black', label: 'Black', bg: '#000', fg: '#d8d4cc' },
-]
+import { FONTS, type ReaderSettings } from './settings.ts'
+import { ThemePicker } from './ThemePicker.tsx'
 
 export function SettingsPanel({
   settings,
@@ -38,20 +26,7 @@ export function SettingsPanel({
       </Row>
 
       <Row label="Theme">
-        <div className="flex gap-2">
-          {THEMES.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => update({ theme: t.id })}
-              aria-pressed={settings.theme === t.id}
-              className={`flex size-11 items-center justify-center rounded-full border-2 text-[10px] ${settings.theme === t.id ? 'border-accent' : 'border-border'}`}
-              style={{ background: t.bg, color: t.fg }}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+        <ThemePicker settings={settings} update={update} />
       </Row>
 
       <Row label="Font">

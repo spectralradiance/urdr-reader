@@ -305,6 +305,11 @@ function Collection({
             metal={metal(album.artist)}
             genre={genres.get(album.key)}
             onBack={() => go({ album: null })}
+            artistUrl={
+              isNobody(album.artist)
+                ? undefined
+                : `?${new URLSearchParams({ view: 'artists', artist: album.artist })}`
+            }
           />
         ) : view === 'songs' ? (
           <Songs tracks={songs} sort={params.get('sort')} onSort={(sort) => go({ sort }, true)} />
@@ -642,11 +647,14 @@ function AlbumPage({
   album,
   metal,
   genre,
+  artistUrl,
   onBack,
 }: {
   album: Entry
   metal?: boolean
   genre?: string
+  /** The artist's page, if there is one. */
+  artistUrl?: string
   onBack: () => void
 }) {
   const { bandcamp } = album.kept ?? {}
@@ -665,7 +673,15 @@ function AlbumPage({
         <AlbumArt album={album} className="size-44 rounded-md" />
         <div className="min-w-0 flex-1">
           <h1 className="font-serif text-2xl font-semibold">{album.title}</h1>
-          <p className="mt-1 text-muted">{album.artist}</p>
+          <p className="mt-1 text-muted">
+            {artistUrl ? (
+              <Link to={artistUrl} className="hover:text-fg hover:underline">
+                {album.artist}
+              </Link>
+            ) : (
+              album.artist
+            )}
+          </p>
           <p className="mt-1 text-xs text-muted">
             {[
               album.year,

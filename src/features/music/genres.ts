@@ -7,11 +7,16 @@ export const OTHER = 'Other'
 const VAGUE = /^(other|unknown|<unknown>|unbekannt|genre|misc|music|unclassifiable|other; ?misc)$/i
 
 const METAL = /metal|grindcore|crust|djent|deathcore|sludge|\bdoom|\bviking|\bpagan\b|\bdeath\b/
+const NO_METAL = /^(?!.*(metal|\bdoom|\bblack\b))/
+
 /**
  * Files name hundreds of genres, often several at once and each spelled several ways. These are
  * the shelves they go on: the first one that fits, so the more particular come before the general.
  */
 const SHELVES: [name: string, fits: RegExp, also?: RegExp][] = [
+  // Beside metal, these only say what kind of metal it is.
+  ['Neofolk', /neo.?folk|(dark|apocalyptic|martial) folk/, NO_METAL],
+  ['Dungeon Synth', /(dungeon|fantasy).?synth/, NO_METAL],
   ['Folk, Pagan & Viking Metal', /folk|viking|celtic|gaelic|heathen|pagan(?! black)/, METAL],
   ['Black Metal', /black/, /metal|drone|atmospheric|doom|crust/],
   ['Metalcore & Hardcore', /metal ?core|deathcore|hardcore|rapcore|\bcrust|djent/],

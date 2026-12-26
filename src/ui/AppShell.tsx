@@ -4,7 +4,7 @@ import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-rou
 import { useLibrary, useLibraryVersion } from '../fylgja/library/LibraryContext.tsx'
 import { SyncIndicator } from '../fylgja/ui/SyncIndicator.tsx'
 import { BandcampDock } from '../features/music/BandcampDock.tsx'
-import { MiniPlayer } from '../features/music/MiniPlayer.tsx'
+import { MusicBar, MusicButton } from '../features/music/MusicBar.tsx'
 import { useSettings } from '../features/reader/settings.ts'
 import { SectionNav } from './SectionNav.tsx'
 import { hasMusic, sectionOf, type Section } from './sections.ts'
@@ -60,7 +60,7 @@ function useSection() {
 
 export function AppShell() {
   const section = useSection()
-  const { pathname } = useLocation()
+  const onMusic = useLocation().pathname === '/music'
   return (
     <div className="min-h-dvh pb-16 sm:pb-0">
       <header className="sticky top-0 z-20 border-b border-border bg-bg/85 backdrop-blur-md">
@@ -82,8 +82,8 @@ export function AppShell() {
             ))}
           </nav>
           <div className="ml-auto flex min-w-0 items-center gap-1">
-            {/* The Music page has the full controls. */}
-            {pathname !== '/music' && <MiniPlayer />}
+            {/* The Music page always has the bar. */}
+            {hasMusic && !onMusic && <MusicButton />}
             <SyncIndicator />
             <NewTabButton className="rounded-md p-1.5 text-muted hover:text-fg" />
             <NavLink
@@ -99,6 +99,7 @@ export function AppShell() {
           </div>
         </div>
         <TabStrip />
+        {hasMusic && <MusicBar always={onMusic} />}
       </header>
 
       <SectionNav section={section} />

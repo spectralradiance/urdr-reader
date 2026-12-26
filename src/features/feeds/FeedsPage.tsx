@@ -102,7 +102,7 @@ export function FeedsPage() {
         )}
       </section>
 
-      <aside className="lg:sticky lg:top-[calc(5rem+var(--tabs))] lg:self-start">
+      <aside className="lg:sticky lg:top-[calc(5rem+var(--tabs)+var(--music,0px))] lg:self-start">
         <Sidebar
           sources={sources}
           selected={sourceId ? { source: sourceId } : tag ? { tag } : {}}

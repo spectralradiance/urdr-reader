@@ -41,7 +41,7 @@ import { listeningTotals } from './listening.ts'
 import { isMetal } from './links.ts'
 import { has, LikeAlbum, LikeArtist, useKept } from './marks.tsx'
 import { mergeAlbums, nameKey, type Entry } from './merge.ts'
-import { Art, NowPlaying } from './NowPlaying.tsx'
+import { Art } from './NowPlaying.tsx'
 import { player, usePlayer } from './player.ts'
 import { deletePlaylist, removeFromPlaylist, renamePlaylist, useSaved } from './saved.ts'
 import { AddDialog, TrackList } from './TrackList.tsx'
@@ -107,7 +107,7 @@ function Music() {
   if (status.error) return <ErrorNote error={status.error} />
   if (!data) return <Spinner />
   return (
-    <div className="mx-auto max-w-6xl px-4 pt-6 pb-24">
+    <div className="mx-auto max-w-6xl px-4 pt-6 pb-8">
       <Collection
         tracks={tracks.data ?? NONE}
         status={data}
@@ -116,7 +116,6 @@ function Music() {
         onChoose={() => void act(chooseFolder)}
         onFindCovers={() => void act(findCovers)}
       />
-      <NowPlaying />
     </div>
   )
 }

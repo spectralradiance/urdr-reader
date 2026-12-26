@@ -4,8 +4,8 @@ import { player, usePlayer } from './player.ts'
 
 const button = 'grid size-6 shrink-0 place-items-center rounded hover:bg-bg/60'
 
-/** What's playing, in the bar at the top of every page. `small` leaves the name to a tooltip. */
-export function MiniPlayer({ small = false }: { small?: boolean }) {
+/** What's playing, in a reader's top bar, with the name in a tooltip. */
+export function MiniPlayer() {
   const { queue, at, playing, bandcamp } = usePlayer()
   const track = queue[at]
   if (!track && !bandcamp) return null
@@ -13,7 +13,7 @@ export function MiniPlayer({ small = false }: { small?: boolean }) {
     <div
       role="region"
       aria-label="Music"
-      title={small && track ? `${track.title} · ${track.artist}` : undefined}
+      title={track ? `${track.title} · ${track.artist}` : undefined}
       className="mr-1 flex max-w-60 min-w-0 items-center gap-0.5 rounded-full bg-surface-2 px-2 py-1 text-xs max-md:hidden"
     >
       {track && !bandcamp ? (
@@ -44,7 +44,7 @@ export function MiniPlayer({ small = false }: { small?: boolean }) {
       )}
       <Link
         to={bandcamp ? '/music?view=bandcamp' : '/music'}
-        className={`ml-1 truncate text-muted hover:text-fg ${small ? 'sr-only' : ''}`}
+        className="sr-only"
         title="Open Music"
       >
         {bandcamp

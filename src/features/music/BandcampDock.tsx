@@ -28,7 +28,7 @@ export function BandcampDock() {
   return (
     <section
       aria-label="Bandcamp player"
-      className="fixed bottom-20 left-3 z-40 w-[min(360px,calc(100vw-24px))] overflow-hidden rounded-xl border border-border bg-surface shadow-xl"
+      className="fixed bottom-20 left-3 sm:bottom-3 z-40 w-[min(360px,calc(100vw-24px))] overflow-hidden rounded-xl border border-border bg-surface shadow-xl"
     >
       <div className="flex items-center gap-0.5 py-1 pr-1 pl-3 text-xs">
         <p className="min-w-0 flex-1 truncate">

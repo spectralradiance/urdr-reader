@@ -95,6 +95,11 @@ function Results({ found, kept }: { found: FoundQuote[]; kept: ReadonlySet<strin
             <blockquote className="border-l-2 border-[var(--accent)] pl-3 whitespace-pre-wrap">
               {f.text}
             </blockquote>
+            {f.original && (
+              <p className="mt-1.5 text-sm whitespace-pre-wrap text-[var(--muted)] italic">
+                {f.original}
+              </p>
+            )}
             {DOUBT[f.standing] && (
               <p className="mt-1.5 text-xs font-medium text-[var(--accent)]">{DOUBT[f.standing]}</p>
             )}

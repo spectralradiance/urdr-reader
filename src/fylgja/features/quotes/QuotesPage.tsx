@@ -5,7 +5,7 @@ import { useFields, useLibrary, useLibraryVersion } from '../../library/LibraryC
 import { ANY_OPTION } from '../../library/sqlIndex.ts'
 import { FieldFilters, fieldFilter } from '../../ui/FieldFilters.tsx'
 import { fieldClass } from '../../ui/controls.tsx'
-import { QuoteCard } from '../item/QuotesEditor.tsx'
+import { QuoteBody } from '../item/QuotesEditor.tsx'
 import { toMarkdown } from './markdown.ts'
 import { QuoteTabs } from './QuoteTabs.tsx'
 
@@ -102,7 +102,7 @@ export function QuotesPage() {
       <ul className="mt-4 space-y-6">
         {shown.map((saved) => (
           <li key={saved.quote.id}>
-            <QuoteCard saved={saved} />
+            <QuoteBody quote={saved.quote} />
             <p className="mt-1.5 text-sm">
               {saved.item ? (
                 <>

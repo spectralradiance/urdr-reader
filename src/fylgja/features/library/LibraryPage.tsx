@@ -190,7 +190,7 @@ export function LibraryPage() {
           <summary className="cursor-pointer text-sm font-medium">Browse categories</summary>
           <div className="mt-3">{sidebar}</div>
         </details>
-        <div className="hidden lg:sticky lg:top-[calc(4.5rem+var(--tabs))] lg:block lg:max-h-[calc(100dvh-5.5rem-var(--tabs))] lg:overflow-y-auto lg:pr-2">
+        <div className="hidden lg:sticky lg:top-[calc(4.5rem+var(--tabs)+var(--music,0px))] lg:block lg:max-h-[calc(100dvh-5.5rem-var(--tabs)-var(--music,0px))] lg:overflow-y-auto lg:pr-2">
           {sidebar}
         </div>
       </aside>
@@ -410,7 +410,7 @@ function SelectionBar({
   }
 
   return (
-    <div className="sticky top-[calc(4rem+var(--tabs))] z-10 mt-3 rounded-md border border-[var(--accent)] bg-[var(--surface)] p-3 shadow-md">
+    <div className="sticky top-[calc(4rem+var(--tabs)+var(--music,0px))] z-10 mt-3 rounded-md border border-[var(--accent)] bg-[var(--surface)] p-3 shadow-md">
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" disabled={none} className={primary} onClick={() => setFiling(true)}>
           <FolderPlus aria-hidden size={16} />

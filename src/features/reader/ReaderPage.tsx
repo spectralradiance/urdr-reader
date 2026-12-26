@@ -580,7 +580,7 @@ function Reader({
             )}
             <p className="truncate text-sm font-medium">{displayHeading(chapter.title)}</p>
           </div>
-          <MiniPlayer small />
+          <MiniPlayer />
           {book.source.name === 'PDF' && (
             <button
               type="button"

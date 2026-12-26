@@ -198,7 +198,7 @@ export function PdfReader({ book, page }: { book: BookManifest & { pdf: PdfInfo 
             onGo={(p) => navigate(`/read/${book.id}/${p}`, { replace: true })}
           />
         </div>
-        <MiniPlayer small />
+        <MiniPlayer />
         <button
           type="button"
           onClick={() => changeZoom(ZOOMS[zoomIndex - 1])}

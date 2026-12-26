@@ -437,6 +437,11 @@ Your note, if any.
 | Later | Open links from Skuldr in the article view | Takes a URL; see Handoffs |
 | Later | Sync across devices | Optional; see open questions |
 | Later | LibriVox audiobook pairing | |
+| Later | Import music from Spotify | Saved albums, artists, playlists and listening history. Compare the account's data export with the API, and check the API's terms |
+| Later | Import a Bandcamp collection | Purchases and wishlist. Albums are added one at a time now; robots.txt rules out `/api/`, so find an allowed way first |
+| Later | Import books from StoryGraph | From its CSV export, with its columns filled in by themselves; any CSV already comes in with columns matched by hand |
+| Later | Goodreads import: go over it again | Its export file already comes in; see what's missing |
+| Later | Listening stats | The music player records plays and time listened, on the device: totals by day, month and year, preferred genres, top artists, albums and songs |
 
 ## Platforms
 

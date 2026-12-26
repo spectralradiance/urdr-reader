@@ -196,6 +196,12 @@ function quotes(o: Obj): Quote[] | undefined {
 const REFRESHABLE: readonly RefreshableField[] = ['title', 'year', 'coverUrl', 'credits']
 
 /** Reads an item file, checking each field, so a hand-edited or newer file fails clearly. */
+/**
+ * Albums and musicians used to be marked with this word; now they're liked, which is the same heart
+ * books have. Files are only rewritten once they're next changed.
+ */
+const isOldLike = (mark: string) => mark.toLowerCase() === 'inspiration'
+
 export function parseItem(text: string): Item {
   const o = object(text)
   const rating = optNum(o, 'rating')
@@ -208,16 +214,19 @@ export function parseItem(text: string): Item {
   const editedFields = strings(o, 'editedFields')
   if (editedFields.some((f) => !REFRESHABLE.includes(f as RefreshableField)))
     fail(`"editedFields" may only list ${REFRESHABLE.join(', ')}`)
+  const type = oneOf(o, 'type', MEDIA_TYPES)
+  const tags = strings(o, 'tags')
+  const oldLike = type === 'album' && tags.some(isOldLike)
   return {
     v: 1,
     id: str(o, 'id'),
-    type: oneOf(o, 'type', MEDIA_TYPES),
+    type,
     title: str(o, 'title'),
     year: optNum(o, 'year'),
     coverUrl: optStr(o, 'coverUrl'),
     status: oneOf(o, 'status', STATUSES),
     rating,
-    best: o.best === true || undefined,
+    best: o.best === true || oldLike || undefined,
     notes: optStr(o, 'notes'),
     review: optStr(o, 'review'),
     pages: optNum(o, 'pages'),
@@ -230,7 +239,7 @@ export function parseItem(text: string): Item {
     quotes: quotes(o),
     externalIds: externalIds(o.externalIds),
     credits,
-    tags: strings(o, 'tags'),
+    tags: oldLike ? tags.filter((t) => !isOldLike(t)) : tags,
     editedFields: editedFields as RefreshableField[],
     createdAt: str(o, 'createdAt'),
     updatedAt: str(o, 'updatedAt'),
@@ -258,13 +267,14 @@ export function parseGoal(text: string): Goal {
 
 export function parsePerson(text: string): Person {
   const o = object(text)
-  const categories = strings(o, 'categories')
+  const all = strings(o, 'categories')
+  const categories = all.filter((c) => !isOldLike(c))
   return {
     v: 1,
     id: str(o, 'id'),
     name: str(o, 'name'),
     categories: categories.length ? categories : undefined,
-    best: o.best === true || undefined,
+    best: o.best === true || categories.length < all.length || undefined,
     externalIds: externalIds(o.externalIds),
   }
 }

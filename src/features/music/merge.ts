@@ -9,7 +9,8 @@ export interface KeptAlbum {
   coverUrl?: string
   /** Its ID and page on Bandcamp, when it was added from there. */
   bandcamp?: { id: string; url: string }
-  /** What the user has filed it under, such as "Inspiration". */
+  liked: boolean
+  /** What the user has filed it under. */
   tags: string[]
 }
 

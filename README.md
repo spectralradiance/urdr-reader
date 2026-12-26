@@ -16,8 +16,8 @@ In the desktop app, pages open in tabs (the button beside Settings, Ctrl+T, Ctrl
 can sit beside the book while you read (`n`); they are the book's own notes in the library.
 
 The desktop app also plays music: the songs in your music folder, which it reads and never
-changes, by album, artist, song or playlist, and Bandcamp albums in Bandcamp's own player. Music
-goes on while you read. Albums in your library, such as ones marked as inspiration, are shown in the
+changes, by genre, album, artist, song or playlist, and Bandcamp albums in Bandcamp's own player. Music
+goes on while you read. Albums in your library, such as ones you like, are shown in the
 same list whether or not you have the files, with links to Bandcamp, Encyclopaedia Metallum and
 DarkLyrics.
 

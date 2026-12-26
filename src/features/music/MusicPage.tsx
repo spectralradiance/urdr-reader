@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, FolderOpen, ListPlus, Play, RefreshCw, Shuffle, X } from 'lucide-react'
+import { ArrowLeft, FolderOpen, Heart, ListPlus, Play, RefreshCw, Shuffle, X } from 'lucide-react'
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { inDesktopApp } from '../../fylgja/storage/folderFileStore.ts'
@@ -24,9 +24,10 @@ import {
   topFolders,
   type TrackSort,
 } from './collection.ts'
+import { albumGenres, byGenre } from './genres.ts'
 import { listeningTotals } from './listening.ts'
 import { isMetal } from './links.ts'
-import { has, INSPIRATION, MarkAlbum, MarkArtist, useKept } from './marks.tsx'
+import { has, LikeAlbum, LikeArtist, useKept } from './marks.tsx'
 import { mergeAlbums, nameKey, type Entry } from './merge.ts'
 import { Art, NowPlaying } from './NowPlaying.tsx'
 import { player, usePlayer } from './player.ts'
@@ -34,7 +35,8 @@ import { deletePlaylist, removeFromPlaylist, renamePlaylist, useSaved } from './
 import { AddDialog, TrackList } from './TrackList.tsx'
 import type { MusicStatus, Track } from './types.ts'
 
-/** The parts of the collection that can be shown alone, besides those with a mark. */
+/** The parts of the collection that can be shown alone, besides those with a tag. */
+const LIKED = 'liked'
 const HERE = 'here'
 const MISSING = 'missing'
 
@@ -148,17 +150,20 @@ function Collection({
   const show = params.get('show') ?? ''
   /** Everything in the folder and the library, before any narrowing. */
   const merged = useMemo(() => mergeAlbums(toAlbums(every), kept.albums), [every, kept.albums])
+  const genres = useMemo(() => albumGenres(merged), [merged])
   const albums = useMemo(() => {
     const found = new Set(tracks)
     const words = fold(query).split(/\s+/).filter(Boolean)
     const wanted = (a: Entry) =>
-      show === HERE
-        ? a.tracks.length > 0
-        : show === MISSING
-          ? !a.tracks.length
-          : !show ||
-            has(a.kept?.tags, show) ||
-            has(kept.artists.get(nameKey(a.artist))?.marks, show)
+      show === LIKED
+        ? a.kept?.liked || kept.artists.get(nameKey(a.artist))?.liked
+        : show === HERE
+          ? a.tracks.length > 0
+          : show === MISSING
+            ? !a.tracks.length
+            : !show ||
+              has(a.kept?.tags, show) ||
+              has(kept.artists.get(nameKey(a.artist))?.marks, show)
     return merged.flatMap((a) => {
       if (!wanted(a)) return []
       if (!a.tracks.length) {
@@ -183,7 +188,7 @@ function Collection({
     : [...kept.artists.values()]
         .filter(
           (a) =>
-            (!show || (show !== HERE && (show === MISSING || has(a.marks, show)))) &&
+            (!show || (show === LIKED ? a.liked : show === MISSING || has(a.marks, show))) &&
             fold(a.name).includes(fold(query).trim()) &&
             !merged.some((m) => nameKey(m.artist) === nameKey(a.name)),
         )
@@ -209,6 +214,7 @@ function Collection({
               className={`${fieldClass} max-w-44`}
             >
               <option value="">Everything</option>
+              <option value={LIKED}>Liked</option>
               {kept.marks.map((m) => (
                 <option key={m} value={m}>
                   {m}
@@ -287,7 +293,7 @@ function Collection({
           <Artists
             albums={albums}
             alone={alone}
-            marked={(name) => has(kept.artists.get(nameKey(name))?.marks, INSPIRATION)}
+            liked={(name) => kept.artists.get(nameKey(name))?.liked ?? false}
             onChoose={(name) => go({ artist: name })}
           />
         ) : (
@@ -296,23 +302,29 @@ function Collection({
               <div className="mb-6">
                 <Back label="All artists" onBack={() => go({ artist: null })} title={artist!} />
                 <div className="flex flex-wrap items-center gap-4">
-                  <MarkArtist
+                  <LikeArtist
                     key={artist}
                     name={artist!}
-                    marks={kept.artists.get(nameKey(artist!))?.marks}
+                    liked={kept.artists.get(nameKey(artist!))?.liked}
                   />
                   <AlbumLinks artist={artist!} metal={playsMetal(merged, artist!)} />
                 </div>
               </div>
             )}
-            <AlbumGrid
-              albums={
-                view === 'artists'
-                  ? albums.filter((a) => nameKey(a.artist) === nameKey(artist!))
-                  : albums
-              }
-              onOpen={(key) => go({ album: key })}
-            />
+            {view === 'artists' ? (
+              <AlbumGrid
+                albums={albums.filter((a) => nameKey(a.artist) === nameKey(artist!))}
+                onOpen={(key) => go({ album: key })}
+              />
+            ) : (
+              <Genres
+                albums={albums}
+                genres={genres}
+                chosen={params.get('genre')}
+                onChoose={(genre) => go({ genre })}
+                onOpen={(key) => go({ album: key })}
+              />
+            )}
           </>
         )}
       </div>
@@ -446,13 +458,81 @@ function AlbumArt({ album, className }: { album: Entry; className: string }) {
   )
 }
 
+/** How many albums a genre shows until it's opened: whole rows at every width of the grid. */
+const SHOWN = 12
+
+/** The home page of the music: a few albums of every genre, or all of one. */
+function Genres({
+  albums,
+  genres,
+  chosen,
+  onChoose,
+  onOpen,
+}: {
+  albums: Entry[]
+  genres: ReadonlyMap<string, string>
+  chosen: string | null
+  onChoose: (genre: string | null) => void
+  onOpen: (key: string) => void
+}) {
+  const shelves = useMemo(() => byGenre(albums, genres), [albums, genres])
+  if (chosen)
+    return (
+      <>
+        <Back label="All genres" title={chosen} onBack={() => onChoose(null)} />
+        <AlbumGrid albums={shelves.find((s) => s.name === chosen)?.albums ?? []} onOpen={onOpen} />
+      </>
+    )
+  if (!shelves.length) return <Empty />
+  return (
+    <>
+      <nav aria-label="Genres" className="mb-8 flex flex-wrap gap-2">
+        {shelves.map((s) => (
+          <button
+            key={s.name}
+            type="button"
+            onClick={() => onChoose(s.name)}
+            className="rounded-full border border-border px-3 py-1 text-xs hover:bg-surface-2"
+          >
+            {s.name} <span className="text-muted">{s.albums.length.toLocaleString()}</span>
+          </button>
+        ))}
+      </nav>
+      {shelves.map((s) => (
+        <section key={s.name} aria-label={s.name} className="mb-10">
+          <div className="mb-3 flex items-baseline justify-between gap-4">
+            <h2 className="font-serif text-xl font-semibold">{s.name}</h2>
+            {s.albums.length > SHOWN && (
+              <button
+                type="button"
+                onClick={() => onChoose(s.name)}
+                aria-label={`See all ${s.albums.length} albums in ${s.name}`}
+                className="shrink-0 text-sm text-muted hover:text-fg"
+              >
+                See all {s.albums.length.toLocaleString()}
+              </button>
+            )}
+          </div>
+          <AlbumGrid albums={likedFirst(s.albums).slice(0, SHOWN)} onOpen={onOpen} />
+        </section>
+      ))}
+    </>
+  )
+}
+
+const likedFirst = (albums: Entry[]) =>
+  albums.toSorted((a, b) => Number(b.kept?.liked ?? false) - Number(a.kept?.liked ?? false))
+
 function AlbumGrid({ albums, onOpen }: { albums: Entry[]; onOpen: (key: string) => void }) {
   if (!albums.length) return <Empty />
   return (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-4 gap-y-6">
+    <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
       {albums.map((a) => (
         // Albums off the screen are left undrawn until they're scrolled to.
-        <li key={a.key} className="[contain-intrinsic-size:auto_210px] [content-visibility:auto]">
+        <li
+          key={a.key}
+          className="relative [contain-intrinsic-size:auto_210px] [content-visibility:auto]"
+        >
           <button
             type="button"
             onClick={() => onOpen(a.key)}
@@ -463,17 +543,15 @@ function AlbumGrid({ albums, onOpen }: { albums: Entry[]; onOpen: (key: string) 
               {a.title}
             </span>
             <span className="block truncate text-xs text-muted">{a.artist}</span>
-            {(!a.tracks.length || has(a.kept?.tags, INSPIRATION)) && (
+            {!a.tracks.length && (
               <span className="block truncate text-xs text-accent">
-                {[
-                  has(a.kept?.tags, INSPIRATION) && INSPIRATION,
-                  !a.tracks.length && (a.kept?.bandcamp ? 'On Bandcamp' : 'Not in your folder'),
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
+                {a.kept?.bandcamp ? 'On Bandcamp' : 'Not in your folder'}
               </span>
             )}
           </button>
+          <div className="absolute top-1.5 right-1.5">
+            <LikeAlbum album={a} small />
+          </div>
         </li>
       ))}
     </ul>
@@ -528,7 +606,7 @@ function AlbumPage({
                 <Play className="size-4" aria-hidden /> Play on Bandcamp
               </button>
             )}
-            <MarkAlbum album={album} />
+            <LikeAlbum album={album} />
           </div>
           <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1">
             <AlbumLinks
@@ -582,13 +660,13 @@ function Actions({ tracks }: { tracks: Track[] }) {
 function Artists({
   albums,
   alone,
-  marked,
+  liked,
   onChoose,
 }: {
   albums: Entry[]
   /** Artists without an album. */
   alone: string[]
-  marked: (name: string) => boolean
+  liked: (name: string) => boolean
   onChoose: (name: string) => void
 }) {
   const counts = new Map(alone.map((name) => [name, 0]))
@@ -607,7 +685,12 @@ function Artists({
             >
               <span className="truncate">{name}</span>
               <span className="text-xs text-muted">{n || 'no albums'}</span>
-              {marked(name) && <span className="text-xs text-accent">{INSPIRATION}</span>}
+              {liked(name) && (
+                <Heart
+                  className="size-3.5 shrink-0 self-center fill-current text-accent"
+                  aria-label="Liked"
+                />
+              )}
             </button>
           </li>
         ))}

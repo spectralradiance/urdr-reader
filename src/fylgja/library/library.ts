@@ -532,8 +532,8 @@ export class Library {
     })
   }
 
-  /** Changes the categories of someone known only by name, such as a musician with no album here. */
-  async categorizeByName(name: string, change: (categories: string[]) => string[]): Promise<void> {
+  /** Likes someone known only by name, such as a musician with no album here, or takes it back. */
+  async likeByName(name: string, liked: boolean): Promise<void> {
     let id = this.index.findPersonByName(cleanName(name))
     if (!id) {
       const person: Person = { v: 1, id: this.newId(), name: cleanName(name), externalIds: {} }
@@ -543,7 +543,7 @@ export class Library {
         this.putPerson(person)
       })
     }
-    await this.categorize([id], change)
+    await this.flagPerson(id, liked)
   }
 
   getPerson(id: string): Person | undefined {

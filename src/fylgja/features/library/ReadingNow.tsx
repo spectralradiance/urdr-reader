@@ -1,12 +1,12 @@
+import { Info } from 'lucide-react'
 import { Link } from 'react-router'
 import { useLibrary, useLibraryVersion } from '../../library/LibraryContext.tsx'
 import { ItemCover } from '../../ui/ItemCover.tsx'
-import { ProgressEditor } from '../../ui/ProgressEditor.tsx'
-import { ReadButton } from '../../ui/ReadButton.tsx'
+import { ICON_BUTTON, ReadButton } from '../../ui/ReadButton.tsx'
 
 const MOST = 4
 
-/** The books being read, latest first, to carry on with or to update. */
+/** The books being read, latest first, to carry on with; their pages have the rest. */
 export function ReadingNow() {
   const library = useLibrary()
   useLibraryVersion()
@@ -26,21 +26,25 @@ export function ReadingNow() {
         {rows.slice(0, MOST).map((row) => (
           <li
             key={row.id}
-            className="flex gap-3 rounded-md border border-[var(--border)] bg-[var(--surface)] p-3"
+            className="flex items-center gap-3 rounded-md border border-[var(--border)] bg-[var(--surface)] p-3"
           >
             <ItemCover item={row} />
             <div className="min-w-0 flex-1">
               <Link to={`/item/${row.id}`} className="font-medium hover:underline">
                 {row.title}
               </Link>
-              <p className="mb-2 truncate text-sm text-[var(--muted)]">{row.people.join(', ')}</p>
-              <ProgressEditor item={library.getItem(row.id)!} />
-              {row.readerId && (
-                <p className="mt-2">
-                  <ReadButton readerId={row.readerId} begun />
-                </p>
-              )}
+              <p className="truncate text-sm text-[var(--muted)]">{row.people.join(', ')}</p>
+              <p className="mt-1 text-sm">{row.percent ?? 0}%</p>
             </div>
+            <Link
+              to={`/item/${row.id}`}
+              aria-label={`Details of ${row.title}`}
+              title="Details"
+              className={`${ICON_BUTTON} border border-[var(--border)] text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--fg)]`}
+            >
+              <Info aria-hidden size={16} />
+            </Link>
+            {row.readerId && <ReadButton readerId={row.readerId} begun iconFor={row.title} />}
           </li>
         ))}
       </ul>

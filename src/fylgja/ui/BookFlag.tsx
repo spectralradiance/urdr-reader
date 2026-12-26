@@ -17,7 +17,10 @@ export function BookFlag({
   className?: string
 }) {
   const library = useLibrary()
-  const grouped = useFields().some((f) => f.id === FLAGGED_GROUP)
+  const fields = useFields()
+  // The categories are for books: an album is just liked.
+  const grouped =
+    library.getItem(id)?.type !== 'album' && fields.some((f) => f.id === FLAGGED_GROUP)
   const [filing, setFiling] = useState(false)
   return (
     <>

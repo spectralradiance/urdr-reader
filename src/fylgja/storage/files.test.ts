@@ -56,6 +56,20 @@ describe('item files', () => {
     expect(() => parseItem(JSON.stringify(bad))).toThrow(message)
   })
 
+  it('takes the old mark on albums and musicians as a like, but leaves a book’s category', () => {
+    const tags = ['Inspiration', 'Loud']
+    const album = parseItem(JSON.stringify({ ...item, type: 'album', tags }))
+    expect([album.best, album.tags]).toEqual([true, ['Loud']])
+    // Taken back, it stays taken back.
+    expect(parseItem(toFileText({ ...album, best: undefined })).best).toBeUndefined()
+    const book = parseItem(JSON.stringify({ ...item, tags }))
+    expect([book.best, book.tags]).toEqual([undefined, tags])
+
+    const p = { v: 1, id: 'p1', name: 'A Band', externalIds: {}, categories: ['Inspiration'] }
+    const person = parsePerson(JSON.stringify(p))
+    expect([person.best, person.categories]).toEqual([true, undefined])
+  })
+
   it('reads a person', () => {
     const p = { v: 1, id: 'p1', name: 'Frank Herbert', externalIds: { openLibrary: 'OL79034A' } }
     expect(parsePerson(JSON.stringify(p))).toEqual(p)

@@ -8,10 +8,10 @@ export function SectionNav({ section }: { section: Section | null }) {
   if (section !== 'books' && section !== 'music') return null
 
   const inMusic = pathname === '/music'
-  /** Another view keeps the search and the filters, but leaves the album that's open. */
+  /** Another view keeps the search and the filters, but leaves the album or genre that's open. */
   const musicUrl = (view: string) => {
     const next = new URLSearchParams(inMusic ? params : undefined)
-    for (const name of ['album', 'artist', 'playlist']) next.delete(name)
+    for (const name of ['album', 'artist', 'playlist', 'genre']) next.delete(name)
     next.set('view', view)
     return `/music?${next}`
   }

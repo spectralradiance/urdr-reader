@@ -9,7 +9,13 @@ const album = (artist: string, title: string, key = title): Album => ({
   artist,
   tracks: [{ path: `${key}/1.mp3`, artist, album: title } as Track],
 })
-const kept = (artist: string, title: string): KeptAlbum => ({ id: title, artist, title, tags: [] })
+const kept = (artist: string, title: string): KeptAlbum => ({
+  id: title,
+  artist,
+  title,
+  liked: false,
+  tags: [],
+})
 const merged = (a: Album[], k: KeptAlbum[]) =>
   mergeAlbums(a, k).map((e) => [e.artist, e.title, e.tracks.length, e.kept?.id])
 

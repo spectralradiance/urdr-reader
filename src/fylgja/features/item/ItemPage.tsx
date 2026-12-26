@@ -89,7 +89,7 @@ function ItemView({ item }: { item: Item }) {
         className="mb-4 inline-flex items-center gap-1 text-sm text-[var(--muted)] hover:text-[var(--fg)]"
       >
         <ArrowLeft aria-hidden size={16} />
-        {from.startsWith('/library') ? 'Library' : 'Back'}
+        {from.startsWith('/library') ? 'Your books' : 'Back'}
       </Link>
 
       <header className="flex gap-4">

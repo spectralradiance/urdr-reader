@@ -42,6 +42,26 @@ export interface SavedMusic {
   playlists: Playlist[]
 }
 
+/**
+ * One hearing of a song. It carries the song's details, so what was heard is still known after the
+ * file is moved, retagged or deleted.
+ */
+export interface Listen {
+  id: string
+  /** When it began, in UTC. */
+  at: string
+  /** Time it was really heard, without pauses. */
+  seconds: number
+  path: string
+  title: string
+  artist: string
+  albumArtist?: string
+  album: string
+  genre?: string
+  /** The whole song's length in seconds. */
+  length?: number
+}
+
 /** An album or song on Bandcamp, as its page describes it. */
 export interface BandcampRelease {
   /** `album/123` or `track/123`: what Bandcamp's own player is told to play. */

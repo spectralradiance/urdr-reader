@@ -141,7 +141,7 @@ export function CategoryPicker({
                 .then(onClose, (e: unknown) => setError(e instanceof Error ? e.message : String(e)))
             }
           >
-            Take the flag off
+            Take out of favorites
           </button>
         ) : (
           <span className="text-xs text-[var(--muted)]">Changes save as you tick.</span>

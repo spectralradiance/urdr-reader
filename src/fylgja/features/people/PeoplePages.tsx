@@ -1,4 +1,4 @@
-import { ArrowLeft, Flag } from 'lucide-react'
+import { ArrowLeft, Heart } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { useTabTitle } from '../../../ui/tabs.ts'
@@ -71,8 +71,8 @@ export function PeoplePage() {
             flagged ? 'border-[var(--accent)] text-[var(--accent)]' : 'border-[var(--border)]'
           }`}
         >
-          <Flag aria-hidden size={16} fill={flagged ? 'currentColor' : 'none'} />
-          Best authors
+          <Heart aria-hidden size={16} fill={flagged ? 'currentColor' : 'none'} />
+          Favorites
         </button>
       </div>
       <div className="mt-3 flex items-center justify-between text-sm text-[var(--muted)]">
@@ -102,7 +102,7 @@ export function PeoplePage() {
       )}
       {flagged && !q && !category && shown.length === 0 && (
         <p className="mt-4 text-sm text-[var(--muted)]">
-          No flags yet. Click the flag beside a name to put it here.
+          No favorites yet. Click the heart beside a name to put it here.
         </p>
       )}
       <ul className="mt-2 gap-8 sm:columns-2">

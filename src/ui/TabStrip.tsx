@@ -1,20 +1,40 @@
-import { Plus, X } from 'lucide-react'
+import { CopyPlus, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router'
-import { MiniPlayer } from '../features/music/MiniPlayer.tsx'
-import { tabs, TABS_HEIGHT, useTabs } from './tabs.ts'
+import { tabs, hasTabs, STRIP, useTabs } from './tabs.ts'
 
-/** The tabs along the top of the desktop app, with what's playing at the end. */
+/** Opens a second tab, or another. Browsers have a button of their own. */
+export function NewTabButton({ className }: { className: string }) {
+  const navigate = useNavigate()
+  if (!hasTabs) return null
+  return (
+    <button
+      type="button"
+      onClick={() => tabs.open('/library', navigate)}
+      aria-label="New tab"
+      title="New tab (Ctrl+T)"
+      className={className}
+    >
+      <CopyPlus className="size-4.5" aria-hidden />
+    </button>
+  )
+}
+
+/** The open tabs, under the bar at the top of the page. Nothing while there's only one. */
 export function TabStrip() {
   const { tabs: all, active } = useTabs()
   const navigate = useNavigate()
   const front = useRef<HTMLDivElement>(null)
-  useEffect(() => front.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), [active])
+  useEffect(() => {
+    // In braces: it returns a promise, which React would take for a clean-up.
+    void front.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [active])
 
+  if (!hasTabs || all.length < 2) return null
   return (
     <div
-      className="sticky top-0 z-35 flex items-stretch border-b border-border bg-surface-2 text-xs"
-      style={{ height: TABS_HEIGHT }}
+      className="flex shrink-0 items-stretch border-t border-border bg-surface-2 text-xs"
+      style={{ height: STRIP }}
     >
       <div
         role="tablist"
@@ -52,17 +72,7 @@ export function TabStrip() {
             </div>
           )
         })}
-        <button
-          type="button"
-          onClick={() => tabs.open('/library', navigate)}
-          aria-label="New tab"
-          title="New tab (Ctrl+T)"
-          className="mb-1 ml-1 grid size-6 shrink-0 place-items-center rounded hover:bg-bg/60"
-        >
-          <Plus className="size-4" aria-hidden />
-        </button>
       </div>
-      <MiniPlayer />
     </div>
   )
 }

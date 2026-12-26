@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -53,6 +53,45 @@ beforeAll(async () => {
   await music.scan()
 })
 afterAll(() => rm(dir, { recursive: true }))
+
+describe('what was heard', () => {
+  const listen = (id: string, at: string) =>
+    ({ id, at, seconds: 60, path: SONG, title: 'T', artist: 'A', album: 'B' }) as const
+  const post = (body: unknown) =>
+    ask('/music/listens', { method: 'POST', body: JSON.stringify(body) })
+
+  it('is added to, and read past a damaged or repeated line', async () => {
+    expect(await (await ask('/music/listens')).json()).toEqual([])
+    const [a, b] = [listen('a', '2026-01-02T00:00:00Z'), listen('b', '2026-01-01T00:00:00Z')]
+    expect((await post([a])).status).toBe(204)
+    await appendFile(join(dir, 'library', 'listening.jsonl'), '{"id":\n')
+    await post([a, b])
+    expect(await (await ask('/music/listens')).json()).toEqual([b, a])
+  })
+
+  it('refuses anything else', async () => {
+    expect((await post([{ id: 'x' }])).status).toBe(400)
+    expect((await post({})).status).toBe(400)
+  })
+})
+
+it('looks in the only folder inside the usual one', async () => {
+  const outer = join(dir, 'usual')
+  await mkdir(join(outer, 'mine'), { recursive: true })
+  await writeFile(join(outer, 'desktop.ini'), '')
+  const folder = async () => {
+    const from = new Music({
+      indexFile: join(dir, 'none.json'),
+      defaultFolder: outer,
+      libraryFolder: dir,
+      chooseFolder: async () => undefined,
+    })
+    return ((await (await ask('/music', {}, from)).json()) as MusicStatus).folder
+  }
+  expect(await folder()).toBe(join(outer, 'mine'))
+  await writeFile(join(outer, 'a.mp3'), '')
+  expect(await folder()).toBe(outer)
+})
 
 describe('the music folder', () => {
   it('lists songs, naming one with no tags after its file and folders', async () => {

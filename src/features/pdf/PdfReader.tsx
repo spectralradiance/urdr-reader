@@ -10,7 +10,8 @@ import type { BookManifest, PdfInfo } from '../../books/types.ts'
 import { db } from '../../db/db.ts'
 import { shortTitle } from '../../lib/format.ts'
 import { ErrorNote, Spinner } from '../../ui/AppShell.tsx'
-import { TABS_HEIGHT } from '../../ui/tabs.ts'
+import { MiniPlayer } from '../music/MiniPlayer.tsx'
+import { NewTabButton, TabStrip } from '../../ui/TabStrip.tsx'
 import { NotesPanel } from '../notes/NotesPanel.tsx'
 import { notesPanel, useNotesPanel, useNotesWidth } from '../notes/panel.ts'
 import { Sheet } from '../reader/Sheet.tsx'
@@ -178,8 +179,8 @@ export function PdfReader({ book, page }: { book: BookManifest & { pdf: PdfInfo 
 
   return (
     <div
-      className="fixed bottom-0 left-0 flex flex-col bg-surface-2 text-fg"
-      style={{ top: TABS_HEIGHT, right: notesWidth }}
+      className="fixed top-0 bottom-0 left-0 flex flex-col bg-surface-2 text-fg"
+      style={{ right: notesWidth }}
     >
       <header className="flex h-14 shrink-0 items-center gap-1 border-b border-border bg-bg px-2">
         <Link
@@ -197,6 +198,7 @@ export function PdfReader({ book, page }: { book: BookManifest & { pdf: PdfInfo 
             onGo={(p) => navigate(`/read/${book.id}/${p}`, { replace: true })}
           />
         </div>
+        <MiniPlayer small />
         <button
           type="button"
           onClick={() => changeZoom(ZOOMS[zoomIndex - 1])}
@@ -254,7 +256,9 @@ export function PdfReader({ book, page }: { book: BookManifest & { pdf: PdfInfo 
             <List className="size-5" aria-hidden />
           </button>
         )}
+        <NewTabButton className="grid size-10 place-items-center rounded-full hover:bg-surface-2" />
       </header>
+      <TabStrip />
 
       <div
         ref={scroller}

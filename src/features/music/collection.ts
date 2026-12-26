@@ -1,4 +1,4 @@
-import type { MusicStatus, SavedMusic, Track } from './types.ts'
+import type { Listen, MusicStatus, SavedMusic, Track } from './types.ts'
 
 /** The desktop app's side of the music library (desktop/music.ts). */
 
@@ -29,6 +29,11 @@ export const chooseFolder = async () =>
 export const savedMusic = async () => (await (await ask('/music/saved')).json()) as SavedMusic
 export const putSavedMusic = (saved: SavedMusic) =>
   ask('/music/saved', { method: 'PUT', body: JSON.stringify(saved) })
+
+/** Every hearing on this computer, oldest first. */
+export const allListens = async () => (await (await ask('/music/listens')).json()) as Listen[]
+export const addListens = (listens: Listen[]) =>
+  ask('/music/listens', { method: 'POST', body: JSON.stringify(listens) })
 
 const compare = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare
 

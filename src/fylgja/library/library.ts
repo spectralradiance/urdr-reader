@@ -520,7 +520,7 @@ export class Library {
     })
   }
 
-  /** Flags a person as one of the best, or takes the flag off. */
+  /** Makes a person a favorite, or takes them out. */
   flagPerson(id: string, best: boolean): Promise<void> {
     return this.serial(async () => {
       const person = this.personFiles.get(id)

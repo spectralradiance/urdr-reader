@@ -24,7 +24,15 @@ import { SyncController } from './fylgja/sync/syncController.ts'
 import { router } from './router.tsx'
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 5 * 60_000, retry: 1, refetchOnWindowFocus: false } },
+  defaultOptions: {
+    queries: {
+      staleTime: 5 * 60_000,
+      retry: 1,
+      refetchOnWindowFocus: false,
+      // Books on the device load through queries too, so they mustn't wait for a connection.
+      networkMode: 'always',
+    },
+  },
 })
 
 async function openFiles(): Promise<{ fs: FileStore; persistent: boolean }> {
@@ -77,3 +85,9 @@ async function start() {
 }
 
 void start()
+
+// Lets the site open offline and be installed (pwa/sw.js). The desktop app has its files already.
+if (import.meta.env.PROD && !inDesktopApp() && 'serviceWorker' in navigator)
+  navigator.serviceWorker
+    .register('/sw.js')
+    .catch((e: unknown) => console.warn('Urdr won’t open offline.', e))

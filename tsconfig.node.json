@@ -4,5 +4,5 @@
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
     "lib": ["ES2023", "DOM"]
   },
-  "include": ["vite.config.ts", "vitest.config.ts", "scripts", "desktop"]
+  "include": ["vite.config.ts", "vitest.config.ts", "scripts", "desktop", "pwa"]
 }

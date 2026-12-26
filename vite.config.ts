@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import { kokoroAssets } from '@norn-apps/speech-kokoro/vite'
 import { defineConfig, type Plugin } from 'vite'
 import { localRelay } from './desktop/relay.ts'
+import { offline } from './pwa/plugin.ts'
 
 /** Dev stand-in for the Worker's feed routes, which the desktop app also runs (desktop/relay.ts). */
 function feedRelay(): Plugin {
@@ -32,7 +33,7 @@ function feedRelay(): Plugin {
 // https://vite.dev/config/
 export default defineConfig({
   // kokoroAssets serves ONNX Runtime's files for the Kokoro voices from the app, not a CDN.
-  plugins: [react(), tailwindcss(), feedRelay(), kokoroAssets()],
+  plugins: [react(), tailwindcss(), feedRelay(), kokoroAssets(), offline()],
   // The Kokoro worker's runtime loads part of itself on demand, which needs module workers.
   worker: { format: 'es' },
   server: {

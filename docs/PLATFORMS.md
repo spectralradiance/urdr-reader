@@ -5,7 +5,7 @@ live, and the desktop app runs from the source folder. Installers come later.
 
 | Platform | Wrapper | Made with | Must be built on | State |
 | --- | --- | --- | --- | --- |
-| Web | none | Vite, Cloudflare Worker | anything | live |
+| Web | none | Vite, Cloudflare Worker | anything | live; installable and works offline (`pwa/`) |
 | Windows | Electron | electron-builder, NSIS `.exe` | Windows | runs from source |
 | macOS | Electron | electron-builder, `.dmg` for Apple and Intel chips | a Mac | not tried |
 | Android | Capacitor | Android Studio, `.apk` or `.aab` | anything | not started |

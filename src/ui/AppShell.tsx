@@ -21,6 +21,9 @@ export function RootLayout() {
       const system = systemDark.matches ? 'dark' : 'light'
       root.dataset.theme = settings.theme === 'system' ? system : settings.theme
       root.dataset.palette = settings.palette
+      // The phone's own bar, above an installed app, goes with the page.
+      const bg = getComputedStyle(root).getPropertyValue('--bg').trim()
+      document.querySelector('meta[name=theme-color]')?.setAttribute('content', bg)
     }
     apply()
     systemDark.addEventListener('change', apply)
@@ -158,11 +161,19 @@ export function Spinner({ label }: { label?: string }) {
 }
 
 export function ErrorNote({ error }: { error: unknown }) {
+  // What fetch throws when there's no answer at all, in Chrome, Firefox and Safari.
+  const unreachable =
+    error instanceof TypeError && /failed to fetch|networkerror|load failed/i.test(error.message)
+  const message = error instanceof Error ? error.message : String(error)
   return (
     <div className="mx-auto max-w-md px-4 py-24 text-center">
-      <p className="font-medium">Something went wrong</p>
+      <p className="font-medium">
+        {unreachable ? 'This needs a connection' : 'Something went wrong'}
+      </p>
       <p className="mt-2 text-sm text-muted">
-        {error instanceof Error ? error.message : String(error)}
+        {unreachable
+          ? 'You’re offline, or the site can’t be reached. Your own books, and chapters you’ve already opened here, can still be read.'
+          : message}
       </p>
     </div>
   )

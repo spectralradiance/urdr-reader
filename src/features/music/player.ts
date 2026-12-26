@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { addListens, trackUrl } from './collection.ts'
 import { ListeningRecorder } from './listening.ts'
+import { sound } from './sound.ts'
 import type { BandcampRelease, Track } from './types.ts'
 
 /**
@@ -130,7 +131,8 @@ class Player {
   }
 
   setVolume(volume: number) {
-    this.element().volume = volume
+    this.element()
+    sound.setVolume(volume)
     localStorage.setItem(VOLUME, String(volume))
     this.set({ volume })
   }
@@ -182,6 +184,7 @@ class Player {
       .catch(() => {})
   }
 
+  /** The audio element, made when first needed. */
   private element(): HTMLAudioElement {
     if (this.audio) return this.audio
     const audio = new Audio()
@@ -215,6 +218,7 @@ class Player {
       if (goOn) this.start(next)
       this.set({ notice: `“${track.title}” couldn’t be played.`, playing: goOn })
     })
+    sound.use(audio, this.state.volume)
     return (this.audio = audio)
   }
 

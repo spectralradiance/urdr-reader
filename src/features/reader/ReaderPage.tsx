@@ -499,12 +499,11 @@ function Reader({
       speech.continueOnLoad(0)
       goChapter(index + 1)
     },
-    onPassageEnd: () => setSpeaking(false),
   })
 
-  const readPassage = (passage: Pick<Quote, 'start' | 'end'>) => {
+  const readFrom = (at: Quote['start']) => {
     setSpeaking(true)
-    speech.playPassage(passage)
+    speech.playFrom(at)
   }
 
   // A PDF's reflow view can switch back to its pages, at the page this text came from.
@@ -791,7 +790,7 @@ function Reader({
           contentRef={contentRef}
           book={book}
           chapterIndex={index}
-          onReadAloud={speech.supported ? readPassage : undefined}
+          onReadAloud={speech.supported ? readFrom : undefined}
           onNote={(text) => notesPanel.send(passageNote(text, place))}
         />
       )}

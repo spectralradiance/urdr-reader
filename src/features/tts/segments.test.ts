@@ -1,6 +1,6 @@
 import { DOMParser } from 'linkedom'
 import { expect, it } from 'vitest'
-import { blockOffset, buildSegments, clipSegments } from './segments.ts'
+import { blockOffset, buildSegments, segmentsFrom } from './segments.ts'
 
 it('buildSegments indexes top-level blocks with offsets into their text', () => {
   const doc = new DOMParser().parseFromString(
@@ -26,24 +26,24 @@ it('blockOffset finds a spoken word in text with runs of whitespace', () => {
   expect(blockOffset(raw, spoken.length)).toBe(raw.length)
 })
 
-it('clipSegments keeps only the selected words, across blocks', () => {
+it('segmentsFrom starts at the selected word and goes on to the end of the page', () => {
   const doc = new DOMParser().parseFromString(
-    '<html><body><div id="c"><p>The first sentence is here, plainly. And a second one follows it now.</p><p>Then another paragraph begins right here.</p><p>Not this.</p></div></body></html>',
+    '<html><body><div id="c"><p>The first sentence is here, plainly. And a second one follows it now.</p><p>Then another paragraph begins right here.</p></div></body></html>',
     'text/html',
   )
   const content = doc.getElementById('c') as unknown as HTMLElement
   const segs = buildSegments(content, 'en')
-  const said = (start: [number, number], end: [number, number]) =>
-    clipSegments(segs, content, {
-      start: { block: start[0], offset: start[1] },
-      end: { block: end[0], offset: end[1] },
-    }).map((s) => s.text)
-  expect(said([0, 4], [0, 18])).toEqual(['first sentence'])
-  expect(said([0, 28], [1, 22])).toEqual([
-    'plainly.',
-    'And a second one follows it now.',
-    'Then another paragraph',
-  ])
-  // A selection that runs to the very start of the next block takes nothing from it.
-  expect(said([1, 0], [2, 0])).toEqual(['Then another paragraph begins right here.'])
+  const said = (block: number, offset: number) => {
+    const from = segmentsFrom(segs, content, { block, offset })
+    return from.segments.slice(from.index).map((s) => s.text)
+  }
+  const second = 'And a second one follows it now.'
+  const last = 'Then another paragraph begins right here.'
+  expect(said(0, 4)).toEqual(['first sentence is here, plainly.', second, last])
+  // From the full stop, or a sentence's own start, the next sentence is whole.
+  expect(said(0, 35)).toEqual([second, last])
+  expect(said(1, 0)).toEqual([last])
+  expect(said(1, last.length)).toEqual([])
+  // What came before is still there to skip back to.
+  expect(segmentsFrom(segs, content, { block: 1, offset: 5 }).segments[0]).toEqual(segs[0])
 })

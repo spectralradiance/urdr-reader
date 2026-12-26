@@ -21,7 +21,8 @@ export function SelectionToolbar({
   book: BookManifest
   chapterIndex: number
   /** Reads the selection aloud; left out where nothing can speak. */
-  onReadAloud?: (passage: Pick<Quote, 'start' | 'end'>) => void
+  /** Reads on from where the selection starts. */
+  onReadAloud?: (at: Quote['start']) => void
   /** Copies the selection into the notes beside the page. */
   onNote: (text: string) => void
 }) {
@@ -108,7 +109,7 @@ export function SelectionToolbar({
     // The sentence being spoken is highlighted, which the selection would cover.
     window.getSelection()?.removeAllRanges()
     setPending(null)
-    onReadAloud?.(quote)
+    onReadAloud?.(quote.start)
   }
 
   return (

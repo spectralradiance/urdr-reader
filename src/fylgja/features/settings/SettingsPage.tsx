@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
+import { useSettings } from '../../../features/reader/settings.ts'
+import { ThemePicker } from '../../../features/reader/ThemePicker.tsx'
 import { toGoodreadsCsv } from '../../import/goodreads.ts'
 import { useLibrary } from '../../library/LibraryContext.tsx'
 import { setTmdbKey, useTmdbKey } from '../../settings/tmdbKey.ts'
@@ -11,6 +13,7 @@ import { SyncSettings } from './SyncSettings.tsx'
 type Check = { state: 'idle' | 'checking' | 'saved' } | { state: 'error'; message: string }
 
 export function SettingsPage() {
+  const [settings, updateSettings] = useSettings()
   const saved = useTmdbKey()
   const [draft, setDraft] = useState('')
   const [check, setCheck] = useState<Check>({ state: 'idle' })
@@ -49,6 +52,11 @@ export function SettingsPage() {
   return (
     <div className="max-w-xl">
       <h1 className="text-2xl font-semibold">Settings</h1>
+
+      <section className="mt-6">
+        <h2 className="mb-3 font-medium">Appearance</h2>
+        <ThemePicker settings={settings} update={updateSettings} />
+      </section>
 
       <LibraryFolder />
       <SyncSettings />

@@ -346,8 +346,9 @@ This is the heart of the app. It applies to books, Wikipedia articles and feed a
 - **Layout settings:** font size, line height, margins and max line width.
 - **Text alignment:** justify or left, with `hyphens: auto` and the `lang` attribute set
   from the book's language.
-- **Themes:** light, sepia, dark and true black. These are CSS variables, so user
-  settings don't fight Tailwind.
+- **Themes:** light, dark and true black, each in six palettes (Urdr, Parchment, Slate,
+  Mono, Ink, Blazon) shared by name with Verdandi and Skuldr. These are CSS variables, so
+  user settings don't fight Tailwind.
 - **Focus mode:** hides all chrome. Tap the center to show it again.
 - **Screen and motion:** Screen Wake Lock while reading, and `prefers-reduced-motion`
   respected for page-turn animation.

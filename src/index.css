@@ -19,6 +19,7 @@
   color-scheme: light;
 }
 
+/* Until the saved theme is read (RootLayout sets data-theme, also when it follows the system). */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     --bg: #15171a;
@@ -33,20 +34,6 @@
     --highlight: #5a4a1c;
     color-scheme: dark;
   }
-}
-
-[data-theme='sepia'] {
-  --bg: #f4ecd8;
-  --surface: #f9f3e3;
-  --surface-2: #ebe0c6;
-  --fg: #3b2f20;
-  --muted: #7a6a52;
-  --border: #ddcfae;
-  --accent: #8a4b14;
-  --accent-fg: #fff8ec;
-  --link: #7a3f0c;
-  --highlight: #ecd58c;
-  color-scheme: light;
 }
 
 [data-theme='dark'] {
@@ -75,6 +62,131 @@
   --link: #e8b47a;
   --highlight: #4a3c14;
   color-scheme: dark;
+}
+
+/*
+ * Palettes, named and coloured as in Verdandi and Skuldr. Parchment and Slate keep Urdr's own
+ * accent. The light set applies by default, the dark set in the dark and black themes.
+ */
+[data-palette='parchment'] {
+  --bg: #f5eedc;
+  --surface: #fbf7ea;
+  --surface-2: #ece3cc;
+  --border: #d8cba8;
+  --fg: #3b3226;
+  --muted: #6f6351;
+  --highlight: #f0d98a;
+}
+:is([data-theme='dark'], [data-theme='black'])[data-palette='parchment'] {
+  --bg: #1e1a15;
+  --surface: #2e2820;
+  --surface-2: #27221b;
+  --border: #433b2f;
+  --fg: #e8dfcc;
+  --muted: #a39682;
+  --highlight: #5e4a1c;
+}
+
+[data-palette='slate'] {
+  --bg: #eceff4;
+  --surface: #ffffff;
+  --surface-2: #e1e6ee;
+  --border: #cdd4e0;
+  --fg: #2e3440;
+  --muted: #5c667a;
+  --highlight: #ebdca0;
+}
+:is([data-theme='dark'], [data-theme='black'])[data-palette='slate'] {
+  --bg: #242933;
+  --surface: #323946;
+  --surface-2: #2b313d;
+  --border: #424b5c;
+  --fg: #e5e9f0;
+  --muted: #9aa5b8;
+  --highlight: #5a5230;
+}
+
+[data-palette='mono'] {
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f3f3f3;
+  --border: #cfcfcf;
+  --fg: #111111;
+  --muted: #5f5f5f;
+  --highlight: #ffe58a;
+  --accent: #111111;
+  --accent-fg: #ffffff;
+  --link: #111111;
+}
+:is([data-theme='dark'], [data-theme='black'])[data-palette='mono'] {
+  --bg: #121212;
+  --surface: #232323;
+  --surface-2: #1b1b1b;
+  --border: #3a3a3a;
+  --fg: #eeeeee;
+  --muted: #a0a0a0;
+  --highlight: #5c4c10;
+  --accent: #eeeeee;
+  --accent-fg: #121212;
+  --link: #eeeeee;
+}
+
+[data-palette='ink'] {
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #ffffff;
+  --border: #000000;
+  --fg: #000000;
+  --muted: #2b2b2b;
+  --highlight: #ffee00;
+  --accent: #0000c8;
+  --accent-fg: #ffffff;
+  --link: #0000c8;
+}
+:is([data-theme='dark'], [data-theme='black'])[data-palette='ink'] {
+  --bg: #000000;
+  --surface: #000000;
+  --surface-2: #000000;
+  --border: #ffffff;
+  --fg: #ffffff;
+  --muted: #d6d6d6;
+  --highlight: #6b5a00;
+  --accent: #ffd400;
+  --accent-fg: #000000;
+  --link: #ffd400;
+}
+
+[data-palette='blazon'] {
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f2f5fb;
+  --border: #c3cee6;
+  --fg: #14306e;
+  --muted: #4d5f8c;
+  --highlight: #f6e3a1;
+  --accent: #1f4fbf;
+  --accent-fg: #ffffff;
+  --link: #1f4fbf;
+}
+:is([data-theme='dark'], [data-theme='black'])[data-palette='blazon'] {
+  --bg: #000000;
+  --surface: #16130b;
+  --surface-2: #0f0d08;
+  --border: #4a3e1e;
+  --fg: #e6be5a;
+  --muted: #a68c4c;
+  --highlight: #5c4a10;
+  --accent: #ffd97a;
+  --accent-fg: #000000;
+  --link: #ffd97a;
+}
+
+/* True black under the palettes whose dark set isn't black already. */
+[data-theme='black']:is([data-palette='parchment'], [data-palette='slate'], [data-palette='mono']) {
+  --bg: #000000;
+  --surface: #0b0b0c;
+  --surface-2: #161618;
+  --border: #26262a;
 }
 
 @theme inline {

@@ -16,9 +16,16 @@ export function RootLayout() {
   const [settings] = useSettings()
   useEffect(() => {
     const root = document.documentElement
-    if (settings.theme === 'system') delete root.dataset.theme
-    else root.dataset.theme = settings.theme
-  }, [settings.theme])
+    const systemDark = matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => {
+      const system = systemDark.matches ? 'dark' : 'light'
+      root.dataset.theme = settings.theme === 'system' ? system : settings.theme
+      root.dataset.palette = settings.palette
+    }
+    apply()
+    systemDark.addEventListener('change', apply)
+    return () => systemDark.removeEventListener('change', apply)
+  }, [settings.theme, settings.palette])
   useTabKeeping()
   return (
     <>

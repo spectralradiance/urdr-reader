@@ -36,21 +36,25 @@ export function buildSegments(content: HTMLElement, lang?: string): Segment[] {
 
 type Point = { block: number; offset: number }
 
-/** Only what's between two points: whole sentences inside, parts of them at the ends. */
-export function clipSegments(
+/**
+ * Everything on the page, with the sentence holding `at` cut to begin there, and the index of the
+ * piece to start speaking at (the number of pieces when nothing is left to say).
+ */
+export function segmentsFrom(
   segments: Segment[],
   content: HTMLElement,
-  { start, end }: { start: Point; end: Point },
-): Segment[] {
-  return segments.flatMap((s) => {
-    if (s.block < start.block || s.block > end.block) return []
-    const from = s.block === start.block ? Math.max(s.start, start.offset) : s.start
-    const to = s.block === end.block ? Math.min(s.end, end.offset) : s.end
-    if (from >= to) return []
-    const raw = content.children[s.block]?.textContent ?? ''
-    const text = raw.slice(from, to).replace(/\s+/g, ' ').trim()
-    return /[\p{L}\p{N}]/u.test(text) ? [{ block: s.block, start: from, end: to, text }] : []
-  })
+  at: Point,
+): { segments: Segment[]; index: number } {
+  const after = (s: Segment) => s.block > at.block || (s.block === at.block && s.end > at.offset)
+  const index = segments.findIndex(after)
+  if (index < 0) return { segments, index: segments.length }
+  const s = segments[index]
+  if (s.block !== at.block || s.start >= at.offset) return { segments, index }
+  const raw = content.children[s.block]?.textContent ?? ''
+  const text = raw.slice(at.offset, s.end).replace(/\s+/g, ' ').trim()
+  // Only the full stop was left of it: go on to the next.
+  if (!/[\p{L}\p{N}]/u.test(text)) return { segments, index: index + 1 }
+  return { segments: segments.with(index, { ...s, start: at.offset, text }), index }
 }
 
 /**

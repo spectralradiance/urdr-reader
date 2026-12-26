@@ -15,6 +15,7 @@ import {
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useLicense, useManifest } from '../../books/hosted.ts'
+import { useTabTitle } from '../../ui/tabs.ts'
 import { deleteLocalBook, isFileSource, updateLocalBook } from '../../books/local.ts'
 import { reflowManifest } from '../../books/pdfReflow.ts'
 import type { BookManifest, FileSource } from '../../books/types.ts'
@@ -23,12 +24,14 @@ import { db } from '../../db/db.ts'
 import { authorName, readingTime, shortTitle, subtitle } from '../../lib/format.ts'
 import { Cover } from '../../ui/Cover.tsx'
 import { ErrorNote, Spinner } from '../../ui/AppShell.tsx'
+import { useEditions } from '../../fylgja/library/editions.ts'
 import { useLibrary, useLibraryVersion } from '../../fylgja/library/LibraryContext.tsx'
 import { TocList } from '../reader/TocList.tsx'
 
 export function BookPage() {
   const { id } = useParams()
   const manifest = useManifest(id)
+  useTabTitle(manifest.data && shortTitle(manifest.data.title))
   const position = useLiveQuery(() => (id ? db.positions.get(id) : undefined), [id])
   const onShelf = useLiveQuery(() => (id ? db.shelf.get(id) : undefined), [id])
   const quoteCount = useLiveQuery(
@@ -39,6 +42,7 @@ export function BookPage() {
   const library = useLibrary()
   useLibraryVersion()
   const item = id ? library.readable().get(id) : undefined
+  const others = useEditions().othersOf.get(id ?? '')
 
   if (manifest.isLoading) return <Spinner />
   if (manifest.error || !manifest.data)
@@ -128,6 +132,24 @@ export function BookPage() {
               </Link>
             ) : null}
           </div>
+
+          {others && (
+            <p className="mt-4 text-sm text-muted">
+              You also have:{' '}
+              {others.map((o, i) => (
+                <span key={o.id}>
+                  {i > 0 && ', '}
+                  <Link
+                    to={`/item/${o.id}`}
+                    state={{ from: `/book/${book.id}` }}
+                    className="text-fg underline"
+                  >
+                    {o.title}
+                  </Link>
+                </span>
+              ))}
+            </p>
+          )}
 
           {book.subjects.length > 0 && (
             <ul className="mt-6 flex flex-wrap gap-2">

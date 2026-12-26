@@ -1,6 +1,11 @@
 import { ArrowLeft, ExternalLink, FolderPlus, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { AlbumLinks } from '../../../features/music/AlbumLinks.tsx'
+import { useEditions } from '../../library/editions.ts'
+import { shortTitle } from '../../../lib/format.ts'
+import { inDesktopApp } from '../../storage/folderFileStore.ts'
+import { useTabTitle } from '../../../ui/tabs.ts'
 import { CREATOR_ROLE, type ItemPatch, type Library } from '../../library/library.ts'
 import { useFields, useLibrary, useLibraryVersion } from '../../library/LibraryContext.tsx'
 import { OWNERSHIPS, ROLES, type ExternalIds, type Item, type Role } from '../../model/types.ts'
@@ -45,6 +50,7 @@ export function ItemPage() {
   const library = useLibrary()
   useLibraryVersion()
   const item = library.getItem(id)
+  useTabTitle(item?.title)
 
   if (!item)
     return (
@@ -68,6 +74,7 @@ function ItemView({ item }: { item: Item }) {
   const fields = useFields()
   const [error, setError] = useState<string | null>(null)
   const credits = library.creditsOf(item)
+  const free = useEditions().freeFor.get(item.id)
 
   const update = (patch: ItemPatch) =>
     library.update(item.id, patch).then(
@@ -157,6 +164,31 @@ function ItemView({ item }: { item: Item }) {
                 begun={item.status === 'in-progress' || Boolean(item.progress)}
               />
             </p>
+          )}
+          {free && !item.externalIds.urdr && (
+            <p className="mt-3 text-sm">
+              Free to read here:{' '}
+              <Link to={`/book/${free.id}`} className="underline">
+                {shortTitle(free.title)}
+              </Link>
+            </p>
+          )}
+          {item.type === 'album' && (
+            <div className="mt-3 space-y-2">
+              <AlbumLinks
+                artist={credits[0]?.person.name}
+                album={item.title}
+                bandcamp={item.externalIds.bandcamp ? item.link : undefined}
+              />
+              {inDesktopApp() && (
+                <Link
+                  to={`/music?${new URLSearchParams({ album: `item:${item.id}` })}`}
+                  className="text-sm underline"
+                >
+                  Open in Music
+                </Link>
+              )}
+            </div>
           )}
         </div>
       </header>

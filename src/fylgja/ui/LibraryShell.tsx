@@ -18,7 +18,7 @@ const APART = new Set(['/quotes', '/settings'])
 export function LibraryShell() {
   const { library, persistent } = useLibraryContext()
   // Re-render as files are read or written, for the list of problems.
-  const count = useItems().length
+  const count = useItems().filter((i) => i.type !== 'album').length
   const { pathname } = useLocation()
   return (
     <div className="mx-auto max-w-6xl px-4 py-6">

@@ -285,6 +285,7 @@ export class Library {
   private fieldsCache: FieldDef[] | null = null
   private categoriesCache: TagCount[] | null = null
   private peopleCache: PersonRow[] | null = null
+  private authorsCache: PersonRow[] | null = null
   private itemsCache: ItemRow[] | null = null
   private tagsCache: TagCount[] | null = null
   private changes = 0
@@ -350,6 +351,7 @@ export class Library {
     this.tagsCache = null
     this.fieldsCache = null
     this.peopleCache = null
+    this.authorsCache = null
     this.categoriesCache = null
     for (const listener of this.listeners) listener()
   }
@@ -468,12 +470,23 @@ export class Library {
       ))
   }
 
+  /** Everyone credited with something other than an album; musicians are under Music. */
+  authors = (): PersonRow[] => {
+    if (this.authorsCache) return this.authorsCache
+    const ids = new Set(
+      [...this.itemFiles.values()].flatMap((i) =>
+        i.type === 'album' ? [] : i.credits.map((c) => c.personId),
+      ),
+    )
+    return (this.authorsCache = this.people().filter(({ person }) => ids.has(person.id)))
+  }
+
   /** Categories people are in, A to Z, with how many people are in each. */
   personCategories = (): TagCount[] => {
     if (this.categoriesCache) return this.categoriesCache
     const counts = new Map<string, TagCount>()
-    for (const p of this.personFiles.values())
-      for (const name of p.categories ?? []) {
+    for (const { person } of this.authors())
+      for (const name of person.categories ?? []) {
         const seen = counts.get(fold(name))
         if (seen) seen.count++
         else counts.set(fold(name), { name, count: 1 })
@@ -517,6 +530,20 @@ export class Library {
       this.putPerson(saved)
       this.changed()
     })
+  }
+
+  /** Changes the categories of someone known only by name, such as a musician with no album here. */
+  async categorizeByName(name: string, change: (categories: string[]) => string[]): Promise<void> {
+    let id = this.index.findPersonByName(cleanName(name))
+    if (!id) {
+      const person: Person = { v: 1, id: this.newId(), name: cleanName(name), externalIds: {} }
+      id = person.id
+      await this.serial(async () => {
+        await this.fs.write(personPath(person.id), toFileText(person))
+        this.putPerson(person)
+      })
+    }
+    await this.categorize([id], change)
   }
 
   getPerson(id: string): Person | undefined {

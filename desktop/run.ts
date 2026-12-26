@@ -15,6 +15,8 @@ await build({
   root,
   publicDir: false,
   logLevel: 'warn',
+  // Everything goes in the one file, so the app doesn't need node_modules beside it.
+  ssr: { noExternal: true },
   build: {
     ssr: 'desktop/main.ts',
     outDir: 'dist-desktop',

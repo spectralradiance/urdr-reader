@@ -60,7 +60,7 @@ export async function relayFeed(req: RelayRequest, checkHost: HostCheck): Promis
 
 type Fetched = { status: number; url: URL; headers: Headers; body: string }
 
-async function fetchPublic(
+export async function fetchPublic(
   start: URL,
   checkHost: HostCheck,
   headers: Record<string, string>,

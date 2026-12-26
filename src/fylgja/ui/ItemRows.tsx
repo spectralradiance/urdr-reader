@@ -1,7 +1,8 @@
-import { FolderPlus } from 'lucide-react'
+import { BookOpen, FolderPlus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { CategoryPicker } from '../features/categories/CategoryPicker.tsx'
+import { useEditions } from '../library/editions.ts'
 import { useFields, useLibrary } from '../library/LibraryContext.tsx'
 import type { ItemRow } from '../library/sqlIndex.ts'
 import { BookFlag } from './BookFlag.tsx'
@@ -31,6 +32,7 @@ export function ItemRows({
 }) {
   const { pathname, search } = useLocation()
   const [filing, setFiling] = useState<string | null>(null)
+  const { freeFor } = useEditions()
   const Entry = layout === 'covers' ? CoverEntry : ListEntry
   return (
     <>
@@ -76,6 +78,20 @@ export function ItemRows({
                   best={item.best}
                   className={layout === 'covers' ? 'absolute top-1.5 left-1.5' : ''}
                 />
+                {(item.readerId || freeFor.has(item.id)) && (
+                  <Link
+                    to={
+                      item.readerId ? `/read/${item.readerId}` : `/book/${freeFor.get(item.id)!.id}`
+                    }
+                    aria-label={`Read ${item.title}${item.readerId ? '' : ' in a free edition'}`}
+                    title={item.readerId ? 'Read' : 'There’s a free edition to read here'}
+                    className={`rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 hover:border-[var(--accent)] ${
+                      item.readerId ? 'text-[var(--accent)]' : 'text-[var(--muted)]'
+                    } ${layout === 'covers' ? 'absolute top-1.5 left-[2.7rem]' : ''}`}
+                  >
+                    <BookOpen aria-hidden size={16} />
+                  </Link>
+                )}
                 <button
                   type="button"
                   aria-label={`Choose categories for ${item.title}`}

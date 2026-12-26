@@ -3,20 +3,30 @@ import { Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { useCatalog } from '../../books/hosted.ts'
+import type { ItemRow } from '../../fylgja/library/sqlIndex.ts'
 import type { CatalogEntry } from '../../books/types.ts'
 import { db } from '../../db/db.ts'
 import { authorName, readingTime, shortTitle } from '../../lib/format.ts'
+import { useEditions } from '../../fylgja/library/editions.ts'
+import { useLibrary, useLibraryVersion } from '../../fylgja/library/LibraryContext.tsx'
+import { ItemRows } from '../../fylgja/ui/ItemRows.tsx'
 import { Cover } from '../../ui/Cover.tsx'
 import { ErrorNote, Spinner } from '../../ui/AppShell.tsx'
+
+/** Books shown from the user's library before “See all”. */
+const SOME = 8
 
 export function DiscoverPage() {
   const catalog = useCatalog()
   const [query, setQuery] = useState('')
   const recent = useLiveQuery(
     // oxlint-disable-next-line unicorn/no-array-reverse -- Dexie's Collection.reverse() sets the query order; it isn't Array#reverse
-    () => db.positions.orderBy('updatedAt').reverse().limit(6).toArray(),
+    () => db.positions.orderBy('updatedAt').reverse().limit(12).toArray(),
     [],
   )
+  const shelf = useLiveQuery(() => db.shelf.toArray(), [])
+  const library = useLibrary()
+  useLibraryVersion()
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -29,11 +39,24 @@ export function DiscoverPage() {
   if (catalog.isLoading) return <Spinner label="Opening the library…" />
   if (catalog.error) return <ErrorNote error={catalog.error} />
   const data = catalog.data!
-  const byId = new Map(data.books.map((b) => [b.id, b]))
+  // The user's own files as well as the free books, by the titles they have in the library.
+  const pages = library.readable()
+  const byId = new Map<string, Pick<CatalogEntry, 'id' | 'title' | 'authors' | 'cover'>>([
+    ...data.books.map((b) => [b.id, b] as const),
+    ...(shelf ?? []).map(
+      (b) =>
+        [b.bookId, { ...b, id: b.bookId, title: pages.get(b.bookId)?.title ?? b.title }] as const,
+    ),
+  ])
   const continuing = (recent ?? []).flatMap((p) => {
     const book = byId.get(p.bookId)
-    return book ? [{ book, percent: p.percent }] : []
+    return book && p.percent < 0.99 ? [{ book, percent: p.percent }] : []
   })
+  const yours = query.trim()
+    ? library.query({ text: query, type: 'book' })
+    : library
+        .query({ readable: true, type: 'book' })
+        .filter((i) => i.percent === undefined && i.status !== 'done')
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8">
@@ -53,12 +76,17 @@ export function DiscoverPage() {
       </div>
 
       {results ? (
-        <section className="mt-8">
-          <h2 className="mb-4 text-sm font-medium text-muted">
-            {results.length} {results.length === 1 ? 'book' : 'books'} matching “{query.trim()}”
-          </h2>
-          <BookGrid books={results} />
-        </section>
+        <>
+          <Yours
+            title={`In your library (${yours.length})`}
+            books={yours.slice(0, SOME)}
+            all={`/library?${new URLSearchParams({ q: query.trim() })}`}
+          />
+          <section className="mt-10">
+            <h2 className="mb-4 font-serif text-2xl">Free to read ({results.length})</h2>
+            <BookGrid books={results} />
+          </section>
+        </>
       ) : (
         <>
           {continuing.length > 0 && (
@@ -80,6 +108,12 @@ export function DiscoverPage() {
             </section>
           )}
 
+          <Yours
+            title="Yours, ready to read"
+            books={yours.slice(0, SOME)}
+            all={yours.length > SOME ? '/library?here=1' : undefined}
+          />
+
           {data.collections.map((c) => {
             const books = data.books.filter((b) => b.collections.includes(c.id))
             if (books.length === 0) return null
@@ -97,7 +131,26 @@ export function DiscoverPage() {
   )
 }
 
+/** Books from the user's library, as they look there. */
+function Yours({ title, books, all }: { title: string; books: ItemRow[]; all?: string }) {
+  if (!books.length) return null
+  return (
+    <section className="mt-10">
+      <div className="flex items-baseline justify-between gap-4">
+        <h2 className="font-serif text-2xl">{title}</h2>
+        {all && (
+          <Link to={all} className="text-sm text-muted underline hover:text-fg">
+            See all
+          </Link>
+        )}
+      </div>
+      <ItemRows items={books} layout="covers" />
+    </section>
+  )
+}
+
 function BookGrid({ books }: { books: CatalogEntry[] }) {
+  const { pageOf, othersOf } = useEditions()
   return (
     <ul className="grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
       {books.map((book) => (
@@ -114,6 +167,11 @@ function BookGrid({ books }: { books: CatalogEntry[] }) {
               {book.authors.map(authorName).join(', ') || 'Anonymous'} ·{' '}
               {readingTime(book.totalWords)}
             </p>
+            {(pageOf.has(book.id) || othersOf.has(book.id)) && (
+              <p className="mt-0.5 text-xs text-accent">
+                {pageOf.has(book.id) ? 'In your library' : 'You have another edition'}
+              </p>
+            )}
           </Link>
         </li>
       ))}

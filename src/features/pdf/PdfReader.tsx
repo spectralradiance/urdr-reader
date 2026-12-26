@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { AlignLeft, ArrowLeft, List, Minus, Plus } from 'lucide-react'
+import { AlignLeft, ArrowLeft, List, Minus, NotebookPen, Plus } from 'lucide-react'
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
@@ -10,6 +10,9 @@ import type { BookManifest, PdfInfo } from '../../books/types.ts'
 import { db } from '../../db/db.ts'
 import { shortTitle } from '../../lib/format.ts'
 import { ErrorNote, Spinner } from '../../ui/AppShell.tsx'
+import { TABS_HEIGHT } from '../../ui/tabs.ts'
+import { NotesPanel } from '../notes/NotesPanel.tsx'
+import { notesPanel, useNotesPanel, useNotesWidth } from '../notes/panel.ts'
 import { Sheet } from '../reader/Sheet.tsx'
 import { GAP, pageAt, pageLayout } from './layout.ts'
 import { TocList } from '../reader/TocList.tsx'
@@ -22,6 +25,8 @@ const MARGIN = '1500px 0px'
 /** A PDF shown page by page, as printed. `page` is 0-based, from the URL. */
 export function PdfReader({ book, page }: { book: BookManifest & { pdf: PdfInfo }; page: number }) {
   const navigate = useNavigate()
+  const notes = useNotesPanel()
+  const notesWidth = useNotesWidth()
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [error, setError] = useState<unknown>(null)
   const scroller = useRef<HTMLDivElement>(null)
@@ -172,7 +177,10 @@ export function PdfReader({ book, page }: { book: BookManifest & { pdf: PdfInfo 
   }
 
   return (
-    <div className="fixed inset-0 flex flex-col bg-surface-2 text-fg">
+    <div
+      className="fixed bottom-0 left-0 flex flex-col bg-surface-2 text-fg"
+      style={{ top: TABS_HEIGHT, right: notesWidth }}
+    >
       <header className="flex h-14 shrink-0 items-center gap-1 border-b border-border bg-bg px-2">
         <Link
           to={`/book/${book.id}`}
@@ -225,6 +233,16 @@ export function PdfReader({ book, page }: { book: BookManifest & { pdf: PdfInfo 
           title={book.reflow ? 'Show as text' : 'Show as text (lays out the text once)'}
         >
           <AlignLeft className="size-5" aria-hidden />
+        </button>
+        <button
+          type="button"
+          onClick={notesPanel.toggle}
+          className={`grid size-10 place-items-center rounded-full hover:bg-surface-2 ${notes.open ? 'text-accent' : ''}`}
+          aria-label="Notes beside the page"
+          aria-pressed={notes.open}
+          title="Notes beside the page"
+        >
+          <NotebookPen className="size-5" aria-hidden />
         </button>
         {book.toc.length > 0 && (
           <button
@@ -310,6 +328,8 @@ export function PdfReader({ book, page }: { book: BookManifest & { pdf: PdfInfo 
           </button>
         </div>
       )}
+
+      {notes.open && <NotesPanel book={book} place={`p. ${current + 1}`} />}
 
       {panel && (
         <Sheet side="left" title="Contents" onClose={() => setPanel(false)}>

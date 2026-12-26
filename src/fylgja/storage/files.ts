@@ -79,7 +79,15 @@ function externalIds(v: unknown): ExternalIds {
   if (v === undefined) return {}
   if (!isObject(v)) fail('"externalIds" must be an object')
   const out: ExternalIds = {}
-  for (const key of ['openLibrary', 'musicBrainz', 'tmdb', 'isbn', 'goodreads', 'urdr'] as const) {
+  for (const key of [
+    'openLibrary',
+    'musicBrainz',
+    'tmdb',
+    'isbn',
+    'goodreads',
+    'bandcamp',
+    'urdr',
+  ] as const) {
     const id = optStr(v, key)
     if (id) out[key] = id
   }

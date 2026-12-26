@@ -6,6 +6,7 @@ import {
   FileText,
   Headphones,
   List,
+  NotebookPen,
   Type,
   Undo2,
   X,
@@ -27,6 +28,9 @@ import type { BookManifest } from '../../books/types.ts'
 import { db, type Quote, type ReadingPosition } from '../../db/db.ts'
 import { displayHeading, knownLanguage, readingTime, shortTitle } from '../../lib/format.ts'
 import { ErrorNote, Spinner } from '../../ui/AppShell.tsx'
+import { TABS_HEIGHT, useTabTitle } from '../../ui/tabs.ts'
+import { NotesPanel } from '../notes/NotesPanel.tsx'
+import { notesPanel, passageNote, useNotesPanel, useNotesWidth } from '../notes/panel.ts'
 import { offsetsToRange } from '../quotes/quotes.ts'
 import type { Segment } from '../tts/segments.ts'
 import { SpeechPlayer } from '../tts/SpeechPlayer.tsx'
@@ -51,7 +55,8 @@ import { Sheet } from './Sheet.tsx'
 import { TocList } from './TocList.tsx'
 import { useQuoteHighlights } from './useQuoteHighlights.ts'
 
-const HEADER = 56
+/** The reader's own bar, under the tabs where there are any. */
+const HEADER = TABS_HEIGHT + 56
 const FOOTER = 56
 const GAP = 48
 const SIDE_PAD = 20
@@ -63,6 +68,7 @@ export function ReaderPage() {
   const { id, chapter } = useParams()
   const navigate = useNavigate()
   const manifest = useManifest(id)
+  useTabTitle(manifest.data && shortTitle(manifest.data.title))
   // Saved position as of opening the book (null = never read). Loaded once, not live.
   const [saved, setSaved] = useState<{ id: string; position: ReadingPosition | null } | null>(null)
 
@@ -129,7 +135,12 @@ function Reader({
   const [pages, setPages] = useState(1)
   const [chapterFraction, setChapterFraction] = useState(0)
   const [back, setBack] = useState<{ chapter: number; anchor: Anchor } | null>(null)
-  const [viewport, setViewport] = useState({ w: window.innerWidth, h: window.innerHeight })
+  const [screen, setScreen] = useState({ w: window.innerWidth, h: window.innerHeight })
+  const notes = useNotesPanel()
+  const notesWidth = useNotesWidth()
+  /** What the page has once the notes have taken their side. */
+  const viewport = { w: screen.w - notesWidth, h: screen.h }
+  const place = displayHeading(chapter.title) || `Part ${index + 1}`
 
   const paged = settings.mode === 'paged'
   const layout = pagedLayout(settings, viewport.w, viewport.h)
@@ -149,7 +160,7 @@ function Reader({
   }, [book])
 
   useEffect(() => {
-    const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight })
+    const onResize = () => setScreen({ w: window.innerWidth, h: window.innerHeight })
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
@@ -384,6 +395,7 @@ function Reader({
       if (e.target instanceof Element && e.target.closest('input, select, textarea')) return
       if (e.key === 'Escape') setPanel(null)
       else if (e.key === 't') setPanel((p) => (p === 'toc' ? null : 'toc'))
+      else if (e.key === 'n' && !e.ctrlKey && !e.altKey && !e.metaKey) notesPanel.toggle()
       else if (e.key === ']') goChapter(index + 1)
       else if (e.key === '[') goChapter(index - 1)
       else if (paged && ['ArrowRight', 'PageDown'].includes(e.key)) turn(1)
@@ -433,7 +445,7 @@ function Reader({
   const onPagedClick = (e: MouseEvent) => {
     if (suppressClick.current) return void (suppressClick.current = false)
     if ((e.target as Element).closest('a') || window.getSelection()?.toString()) return
-    const x = e.clientX / window.innerWidth
+    const x = e.clientX / viewport.w
     if (x < 0.3) turn(-1)
     else if (x > 0.7) turn(1)
     else setChrome((c) => !c)
@@ -543,10 +555,11 @@ function Reader({
   const showChrome = chrome || panel !== null
 
   return (
-    <div className="min-h-dvh bg-bg text-fg">
+    <div className="min-h-dvh bg-bg text-fg" style={{ paddingRight: notesWidth }}>
       {/* Top bar */}
       <header
-        className={`fixed inset-x-0 top-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-bg/95 px-2 backdrop-blur transition-transform duration-200 motion-reduce:transition-none ${showChrome ? '' : '-translate-y-full'}`}
+        className={`fixed left-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-bg/95 px-2 backdrop-blur transition-transform duration-200 motion-reduce:transition-none ${showChrome ? '' : '-translate-y-full'}`}
+        style={{ top: TABS_HEIGHT, right: notesWidth }}
       >
         <Link
           to={`/book/${book.id}`}
@@ -581,6 +594,16 @@ function Reader({
           title="Read aloud"
         >
           <Headphones className="size-5" aria-hidden />
+        </button>
+        <button
+          type="button"
+          onClick={notesPanel.toggle}
+          className={`grid size-10 place-items-center rounded-full hover:bg-surface-2 ${notes.open ? 'text-accent' : ''}`}
+          aria-label="Notes beside the page (n)"
+          aria-pressed={notes.open}
+          title="Notes beside the page (n)"
+        >
+          <NotebookPen className="size-5" aria-hidden />
         </button>
         <button
           type="button"
@@ -683,8 +706,8 @@ function Reader({
 
       {/* Bottom bar */}
       <footer
-        className={`fixed inset-x-0 bottom-0 z-30 border-t border-border bg-bg/95 backdrop-blur transition-transform duration-200 motion-reduce:transition-none ${showChrome || paged ? '' : 'translate-y-full'}`}
-        style={{ height: FOOTER }}
+        className={`fixed bottom-0 left-0 z-30 border-t border-border bg-bg/95 backdrop-blur transition-transform duration-200 motion-reduce:transition-none ${showChrome || paged ? '' : 'translate-y-full'}`}
+        style={{ height: FOOTER, right: notesWidth }}
       >
         <div className="mx-auto flex h-full max-w-3xl items-center gap-3 px-3 text-xs text-muted">
           <button
@@ -721,12 +744,19 @@ function Reader({
       </footer>
 
       {speaking && (
-        <SpeechPlayer speech={speech} onClose={toggleSpeech} style={{ bottom: FOOTER + 12 }} />
+        <SpeechPlayer
+          speech={speech}
+          onClose={toggleSpeech}
+          style={{ bottom: FOOTER + 12, left: viewport.w / 2 }}
+        />
       )}
 
       {back && !speaking && (
         // Two sibling buttons: a control nested inside a <button> can't be reached by keyboard.
-        <div className="fixed bottom-20 left-1/2 z-30 flex -translate-x-1/2 items-center rounded-full border border-border bg-surface text-sm shadow-lg">
+        <div
+          className="fixed bottom-20 z-30 flex -translate-x-1/2 items-center rounded-full border border-border bg-surface text-sm shadow-lg"
+          style={{ left: viewport.w / 2 }}
+        >
           <button
             type="button"
             onClick={goBack}
@@ -751,8 +781,11 @@ function Reader({
           book={book}
           chapterIndex={index}
           onReadAloud={speech.supported ? readPassage : undefined}
+          onNote={(text) => notesPanel.send(passageNote(text, place))}
         />
       )}
+
+      {notes.open && <NotesPanel key={book.id} book={book} place={place} />}
 
       {panel === 'toc' && (
         <Sheet side="left" title="Contents" onClose={() => setPanel(null)}>

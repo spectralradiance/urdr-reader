@@ -1,8 +1,9 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { app, BrowserWindow, Menu, protocol, screen, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, Menu, protocol, screen, session, shell } from 'electron'
 import { serveFile } from './files.ts'
 import { serveLibrary } from './library.ts'
+import { Music } from './music.ts'
 import { localRelay } from './relay.ts'
 
 /**
@@ -50,6 +51,20 @@ protocol.registerSchemesAsPrivileged([
 
 let window: BrowserWindow | undefined
 
+const music = new Music({
+  indexFile: join(app.getPath('userData'), 'music-index.json'),
+  defaultFolder: process.env.URDR_MUSIC ?? app.getPath('music'),
+  libraryFolder,
+  chooseFolder: async () => {
+    if (!window) return
+    const chosen = await dialog.showOpenDialog(window, {
+      title: 'Choose your music folder',
+      properties: ['openDirectory'],
+    })
+    return chosen.filePaths[0]
+  },
+})
+
 // Two copies can't share one library.
 if (app.requestSingleInstanceLock()) {
   app.on('second-instance', () => {
@@ -74,6 +89,7 @@ if (app.requestSingleInstanceLock()) {
       }
       return (
         (await serveLibrary(libraryFolder, request)) ??
+        (await music.serve(request)) ??
         (await localRelay(request)) ??
         serveFile(root, pathname)
       )
@@ -143,10 +159,11 @@ function openOutside(url: string) {
 /** Alt shows it. Mostly there for its keys: zoom, reload, full screen. */
 const menu = () =>
   Menu.buildFromTemplate([
-    { role: 'fileMenu' },
+    // Ctrl+W closes a tab, which the page does, so nothing here may take it.
+    { label: 'File', submenu: [{ role: 'quit' }] },
     { role: 'editMenu' },
     { role: 'viewMenu' },
-    { role: 'windowMenu' },
+    { label: 'Window', submenu: [{ role: 'minimize' }] },
   ])
 
 /** Where the window was last time, if that's still on a screen. */

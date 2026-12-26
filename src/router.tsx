@@ -16,7 +16,12 @@ import { SettingsPage } from './fylgja/features/settings/SettingsPage.tsx'
 import { StatsPage } from './fylgja/features/stats/StatsPage.tsx'
 import { LibraryShell } from './fylgja/ui/LibraryShell.tsx'
 import { ReaderPage } from './features/reader/ReaderPage.tsx'
+import { MusicPage } from './features/music/MusicPage.tsx'
 import { AppShell, NotFound, RootLayout } from './ui/AppShell.tsx'
+import { restoreTab } from './ui/tabs.ts'
+
+// Before the router reads the address.
+restoreTab()
 
 export const router = createBrowserRouter([
   {
@@ -46,6 +51,7 @@ export const router = createBrowserRouter([
           { path: 'feeds', element: <FeedsPage /> },
           { path: 'feeds/manage', element: <ManagePage /> },
           { path: 'feeds/:articleId', element: <ArticlePage /> },
+          { path: 'music', element: <MusicPage /> },
           { path: 'room', element: <Navigate to="/feeds" replace /> },
           { path: '*', element: <NotFound /> },
         ],

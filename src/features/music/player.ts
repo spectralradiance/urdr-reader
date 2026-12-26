@@ -1,0 +1,240 @@
+import { useSyncExternalStore } from 'react'
+import { trackUrl } from './collection.ts'
+import type { BandcampRelease, Track } from './types.ts'
+
+/**
+ * What's playing. It lives outside the pages, so music carries on while the user reads, changes
+ * tabs or looks through the library.
+ */
+
+export interface PlayerState {
+  queue: Track[]
+  /** Which of the queue is on; -1 when nothing is. */
+  at: number
+  playing: boolean
+  shuffle: boolean
+  repeat: boolean
+  volume: number
+  /** The Bandcamp release whose player is open, instead of the queue. */
+  bandcamp: BandcampRelease | null
+  notice: string | null
+}
+
+const VOLUME = 'urdr.volume'
+
+export function shuffled<T>(list: readonly T[], random = Math.random): T[] {
+  const out = [...list]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
+}
+
+class Player {
+  private state: PlayerState = {
+    queue: [],
+    at: -1,
+    playing: false,
+    shuffle: false,
+    repeat: false,
+    volume: savedVolume(),
+    bandcamp: null,
+    notice: null,
+  }
+  private audio: HTMLAudioElement | undefined
+  private readonly listeners = new Set<() => void>()
+  private readonly timeListeners = new Set<() => void>()
+  /** The queue as it was given, to go back to when shuffle is turned off. */
+  private inOrder: Track[] = []
+  /** Songs in a row that wouldn't play, so a missing folder doesn't race through the queue. */
+  private failures = 0
+
+  readonly subscribe = (f: () => void) => {
+    this.listeners.add(f)
+    return () => void this.listeners.delete(f)
+  }
+  readonly get = () => this.state
+
+  /** Seconds change several times a second, so only what shows them listens for them. */
+  readonly subscribeTime = (f: () => void) => {
+    this.timeListeners.add(f)
+    return () => void this.timeListeners.delete(f)
+  }
+  readonly time = () => Math.floor(this.audio?.currentTime ?? 0)
+  readonly length = () => {
+    const known = this.audio?.duration
+    return known && Number.isFinite(known) ? known : (this.current()?.seconds ?? 0)
+  }
+
+  current(): Track | undefined {
+    return this.state.queue[this.state.at]
+  }
+
+  /** Plays these songs, beginning with one of them. */
+  play(tracks: Track[], at = 0) {
+    this.inOrder = tracks
+    const { shuffle } = this.state
+    const queue = shuffle ? [tracks[at], ...shuffled(tracks.filter((_, i) => i !== at))] : tracks
+    this.failures = 0
+    this.set({ queue, bandcamp: null })
+    this.start(shuffle ? 0 : at)
+  }
+
+  /** Plays these in a random order. */
+  playShuffled(tracks: Track[]) {
+    if (!tracks.length) return
+    this.set({ shuffle: true })
+    this.play(tracks, Math.floor(Math.random() * tracks.length))
+  }
+
+  /** Adds songs to the end of the queue, starting them if nothing was on. */
+  add(tracks: Track[]) {
+    if (!this.current()) return this.play(tracks)
+    this.inOrder = [...this.inOrder, ...tracks]
+    this.set({ queue: [...this.state.queue, ...tracks] })
+  }
+
+  toggle() {
+    if (!this.current()) return
+    if (this.state.playing) this.element().pause()
+    else {
+      this.set({ bandcamp: null })
+      this.resume()
+    }
+  }
+
+  /** Previous goes back to the start of the song first, as players do. */
+  skip(by: 1 | -1) {
+    const { at, queue, repeat } = this.state
+    if (by < 0 && (this.audio?.currentTime ?? 0) > 4) return this.seek(0)
+    let next = at + by
+    if (next < 0) return this.seek(0)
+    if (next >= queue.length) {
+      if (!repeat) return this.stop()
+      next = 0
+    }
+    this.start(next)
+  }
+
+  jump(at: number) {
+    this.failures = 0
+    this.start(at)
+  }
+
+  seek(seconds: number) {
+    if (this.audio) this.audio.currentTime = seconds
+    this.tick()
+  }
+
+  setVolume(volume: number) {
+    this.element().volume = volume
+    localStorage.setItem(VOLUME, String(volume))
+    this.set({ volume })
+  }
+
+  toggleShuffle() {
+    const current = this.current()
+    const shuffle = !this.state.shuffle
+    const rest = this.inOrder.filter((t) => t !== current)
+    const queue = shuffle ? [...(current ? [current] : []), ...shuffled(rest)] : this.inOrder
+    this.set({ shuffle, queue, at: current ? queue.indexOf(current) : -1 })
+  }
+
+  toggleRepeat() {
+    this.set({ repeat: !this.state.repeat })
+  }
+
+  /** Opens Bandcamp's own player, and quietens this one. */
+  openBandcamp(release: BandcampRelease | null) {
+    if (release) this.audio?.pause()
+    this.set({ bandcamp: release })
+  }
+
+  dismissNotice() {
+    this.set({ notice: null })
+  }
+
+  stop() {
+    this.audio?.pause()
+    this.audio?.removeAttribute('src')
+    this.audio?.load()
+    this.set({ queue: [], at: -1, playing: false })
+    if ('mediaSession' in navigator) navigator.mediaSession.metadata = null
+  }
+
+  private start(at: number) {
+    const track = this.state.queue[at]
+    if (!track) return
+    this.element().src = trackUrl(track)
+    this.set({ at, notice: null })
+    this.resume()
+  }
+
+  private resume() {
+    // A refusal to play comes as an 'error' event too, which moves on to the next song.
+    this.element()
+      .play()
+      .catch(() => {})
+  }
+
+  private element(): HTMLAudioElement {
+    if (this.audio) return this.audio
+    const audio = new Audio()
+    audio.preload = 'auto'
+    audio.volume = this.state.volume
+    audio.addEventListener('play', () => {
+      this.set({ playing: true })
+      this.tellSystem()
+    })
+    audio.addEventListener('playing', () => (this.failures = 0))
+    audio.addEventListener('pause', () => this.set({ playing: false }))
+    audio.addEventListener('ended', () => this.skip(1))
+    audio.addEventListener('timeupdate', () => this.tick())
+    audio.addEventListener('durationchange', () => this.tick())
+    audio.addEventListener('error', () => {
+      const track = this.current()
+      if (!track || !audio.getAttribute('src')) return
+      this.failures++
+      const next = this.state.at + 1
+      const goOn = this.failures < 3 && next < this.state.queue.length
+      if (goOn) this.start(next)
+      this.set({ notice: `“${track.title}” couldn’t be played.`, playing: goOn })
+    })
+    return (this.audio = audio)
+  }
+
+  /** The keyboard's media keys, and what Windows shows beside the volume. */
+  private tellSystem() {
+    const track = this.current()
+    if (!track || !('mediaSession' in navigator)) return
+    const ms = navigator.mediaSession
+    ms.metadata = new MediaMetadata({
+      title: track.title,
+      artist: track.artist,
+      album: track.album,
+    })
+    ms.setActionHandler('play', () => this.toggle())
+    ms.setActionHandler('pause', () => this.toggle())
+    ms.setActionHandler('previoustrack', () => this.skip(-1))
+    ms.setActionHandler('nexttrack', () => this.skip(1))
+  }
+
+  private tick() {
+    for (const f of this.timeListeners) f()
+  }
+
+  private set(patch: Partial<PlayerState>) {
+    this.state = { ...this.state, ...patch }
+    for (const f of this.listeners) f()
+  }
+}
+
+function savedVolume(): number {
+  const v = Number(localStorage.getItem(VOLUME) ?? 1)
+  return v >= 0 && v <= 1 ? v : 1
+}
+
+export const player = new Player()
+export const usePlayer = () => useSyncExternalStore(player.subscribe, player.get)
+export const usePlayerTime = () => useSyncExternalStore(player.subscribeTime, player.time)

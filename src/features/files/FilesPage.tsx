@@ -1,5 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { BookUp, Check, CircleAlert, FolderOpen, LoaderCircle, Search, X } from 'lucide-react'
+import {
+  BookUp,
+  Check,
+  CircleAlert,
+  FolderOpen,
+  Library,
+  LoaderCircle,
+  Search,
+  X,
+} from 'lucide-react'
 import { useRef, useState, type DragEvent } from 'react'
 import { Link } from 'react-router'
 import {
@@ -11,9 +20,11 @@ import {
   BOOK_FILE_ACCEPT,
   persistStorage,
 } from '../../books/local.ts'
+import { useCatalog } from '../../books/hosted.ts'
 import { db, type ShelfBook } from '../../db/db.ts'
 import { useLibrary, useLibraryVersion } from '../../fylgja/library/LibraryContext.tsx'
 import { authorName, shortTitle } from '../../lib/format.ts'
+import { BookFlag } from '../../fylgja/ui/BookFlag.tsx'
 import { Cover } from '../../ui/Cover.tsx'
 import {
   arrangeShelf,
@@ -74,7 +85,15 @@ export function FilesPage() {
   // A book goes by its title in the library, which may have been put right there.
   useLibraryVersion()
   const pages = useLibrary().readable()
-  const titled = (shelf ?? []).map((b) => ({ ...b, title: pages.get(b.bookId)?.title ?? b.title }))
+  // Every free book can be opened too, whether or not it's been saved.
+  const onShelf = new Set(shelf?.map((b) => b.bookId))
+  const free: ShelfBook[] = (useCatalog().data?.books ?? [])
+    .filter((b) => !onShelf.has(b.id))
+    .map((b) => ({ bookId: b.id, title: b.title, authors: b.authors, cover: b.cover, addedAt: 0 }))
+  const titled = [...(shelf ?? []), ...free].map((b) => ({
+    ...b,
+    title: pages.get(b.bookId)?.title ?? b.title,
+  }))
   const books = arrangeShelf(titled, progress, { ...view, query })
 
   // ---- Importing ----
@@ -248,7 +267,7 @@ export function FilesPage() {
         </>
       )}
 
-      {Boolean(shelf?.length) && (
+      {titled.length > 0 && (
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <label className="relative min-w-48 flex-1 sm:max-w-xs">
             <Search
@@ -292,7 +311,7 @@ export function FilesPage() {
         </div>
       )}
 
-      {shelf?.length === 0 && (
+      {shelf?.length === 0 && titled.length === 0 && (
         <p className="mt-6 text-muted">
           Nothing here yet.{' '}
           <Link to="/" className="text-accent underline">
@@ -301,7 +320,7 @@ export function FilesPage() {
           or add an EPUB, PDF, Markdown or text file.
         </p>
       )}
-      {Boolean(shelf?.length) && books.length === 0 && (
+      {titled.length > 0 && books.length === 0 && (
         <p className="mt-8 text-muted">No books match.</p>
       )}
 
@@ -310,6 +329,7 @@ export function FilesPage() {
           const p = progress.get(b.bookId)
           const percent = Math.round((p?.percent ?? 0) * 100)
           const local = isLocalBook(b.bookId)
+          const page = pages.get(b.bookId)
           return (
             <li key={b.bookId} className="group relative">
               <Link to={p ? `/read/${b.bookId}` : `/book/${b.bookId}`} className="block">
@@ -338,12 +358,32 @@ export function FilesPage() {
                   )}
                 </div>
               </Link>
+              {page && (
+                <>
+                  <BookFlag
+                    id={page.id}
+                    title={b.title}
+                    best={page.best}
+                    className="absolute top-1.5 left-1.5"
+                  />
+                  <Link
+                    to={`/item/${page.id}`}
+                    state={{ from: '/files' }}
+                    aria-label={`${b.title} in your library`}
+                    title="Rating, categories and notes"
+                    className="absolute top-10 right-1.5 grid size-7 place-items-center rounded-full bg-bg/85 text-muted opacity-0 shadow-sm ring-1 ring-border group-hover:opacity-100 hover:text-fg focus-visible:opacity-100"
+                  >
+                    <Library className="size-3.5" aria-hidden />
+                  </Link>
+                </>
+              )}
               <button
                 type="button"
+                hidden={!onShelf.has(b.bookId)}
                 onClick={() => void removeBook(b)}
                 aria-label={local ? `Delete ${b.title}` : `Remove ${b.title} from library`}
                 title={local ? 'Delete from this device' : 'Remove from library'}
-                className="absolute top-1.5 right-1.5 grid size-7 place-items-center rounded-full bg-bg/85 text-muted opacity-0 shadow-sm ring-1 ring-border group-hover:opacity-100 hover:text-fg focus-visible:opacity-100"
+                className="absolute top-1.5 right-1.5 grid size-7 place-items-center rounded-full bg-bg/85 text-muted opacity-0 shadow-sm ring-1 ring-border group-hover:opacity-100 hover:text-fg focus-visible:opacity-100 [&[hidden]]:hidden"
               >
                 <X className="size-4" aria-hidden />
               </button>

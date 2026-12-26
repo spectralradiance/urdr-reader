@@ -1,10 +1,14 @@
-import { BookOpen, Library, Quote, Rss, Search, Settings } from 'lucide-react'
+import { BookOpen, Library, Music, Quote, Rss, Search, Settings } from 'lucide-react'
 import { useEffect } from 'react'
 import { Link, NavLink, Outlet, ScrollRestoration } from 'react-router'
 import { SyncIndicator } from '../fylgja/ui/SyncIndicator.tsx'
+import { BandcampDock } from '../features/music/BandcampDock.tsx'
+import { inDesktopApp } from '../fylgja/storage/folderFileStore.ts'
 import { useSettings } from '../features/reader/settings.ts'
+import { TabStrip } from './TabStrip.tsx'
+import { hasTabs, TABS_HEIGHT, useTabKeeping } from './tabs.ts'
 
-/** Applies the reading theme to the whole document. */
+/** Around every page: the theme, the tabs, and what stays while pages change. */
 export function RootLayout() {
   const [settings] = useSettings()
   useEffect(() => {
@@ -12,9 +16,12 @@ export function RootLayout() {
     if (settings.theme === 'system') delete root.dataset.theme
     else root.dataset.theme = settings.theme
   }, [settings.theme])
+  useTabKeeping()
   return (
     <>
+      {hasTabs && <TabStrip />}
       <Outlet />
+      <BandcampDock />
       <ScrollRestoration />
     </>
   )
@@ -25,12 +32,17 @@ const NAV = [
   { to: '/library', label: 'Library', icon: Library, end: false },
   { to: '/quotes', label: 'Quotes', icon: Quote, end: false },
   { to: '/feeds', label: 'Feeds', icon: Rss, end: false },
+  // The songs are on the user's computer, which a browser page can't reach.
+  ...(inDesktopApp() ? [{ to: '/music', label: 'Music', icon: Music, end: false }] : []),
 ]
 
 export function AppShell() {
   return (
     <div className="min-h-dvh pb-16 sm:pb-0">
-      <header className="sticky top-0 z-20 border-b border-border bg-bg/85 backdrop-blur-md">
+      <header
+        className="sticky z-20 border-b border-border bg-bg/85 backdrop-blur-md"
+        style={{ top: TABS_HEIGHT }}
+      >
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4">
           <Link to="/" className="flex items-center gap-2 text-fg">
             <BookOpen className="size-6 text-accent" aria-hidden />

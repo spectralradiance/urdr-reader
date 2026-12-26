@@ -1,25 +1,29 @@
-import { Check, Copy, Headphones, Quote as QuoteIcon } from 'lucide-react'
+import { Check, Copy, Headphones, NotebookPen, Quote as QuoteIcon } from 'lucide-react'
 import { useEffect, useState, type RefObject } from 'react'
 import type { BookManifest } from '../../books/types.ts'
 import { db, type Quote } from '../../db/db.ts'
+import { TABS_HEIGHT } from '../../ui/tabs.ts'
 import { cleanQuoteText, quoteWithCitation, rangeToOffsets } from '../quotes/quotes.ts'
 
 type Pending = { quote: Quote; rect: DOMRect }
 
 const MAX_QUOTE_CHARS = 4000
 
-/** Floating actions for a text selection in the reader: save as quote, hear it, or copy it. */
+/** Floating actions for a text selection in the reader: save as quote, note it, hear it, or copy it. */
 export function SelectionToolbar({
   contentRef,
   book,
   chapterIndex,
   onReadAloud,
+  onNote,
 }: {
   contentRef: RefObject<HTMLElement | null>
   book: BookManifest
   chapterIndex: number
   /** Reads the selection aloud; left out where nothing can speak. */
   onReadAloud?: (passage: Pick<Quote, 'start' | 'end'>) => void
+  /** Copies the selection into the notes beside the page. */
+  onNote: (text: string) => void
 }) {
   const [pending, setPending] = useState<Pending | null>(null)
   const [done, setDone] = useState<'saved' | 'copied' | null>(null)
@@ -80,13 +84,16 @@ export function SelectionToolbar({
   if (!pending) return null
 
   const { quote, rect } = pending
-  const width = 300
+  const width = 336
   const left = Math.min(
     Math.max(8, rect.left + rect.width / 2 - width / 2),
     window.innerWidth - width - 8,
   )
   // Above the selection when there's room (clear of the top bar), otherwise below it.
-  const top = rect.top > 120 ? rect.top - 52 : Math.min(rect.bottom + 12, window.innerHeight - 120)
+  const top =
+    rect.top > TABS_HEIGHT + 120
+      ? rect.top - 52
+      : Math.min(rect.bottom + 12, window.innerHeight - 120)
 
   const save = async () => {
     await db.quotes.put(quote)
@@ -128,6 +135,19 @@ export function SelectionToolbar({
             className="flex flex-1 items-center justify-center gap-1.5 rounded-full bg-accent py-1.5 font-medium text-accent-fg"
           >
             <QuoteIcon className="size-4" aria-hidden /> Save quote
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              window.getSelection()?.removeAllRanges()
+              setPending(null)
+              onNote(quote.text)
+            }}
+            className="grid size-8 place-items-center rounded-full hover:bg-surface-2"
+            aria-label="Add to notes"
+            title="Add to notes"
+          >
+            <NotebookPen className="size-4" aria-hidden />
           </button>
           {onReadAloud && (
             <button

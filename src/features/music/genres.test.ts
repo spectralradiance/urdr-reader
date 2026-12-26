@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { albumGenres, byGenre, shelfOf } from './genres.ts'
+import { albumGenres, artistGenres, byGenre, shelfOf } from './genres.ts'
 import type { Entry } from './merge.ts'
 import type { Track } from './types.ts'
 
@@ -49,6 +49,32 @@ it('goes by the songs, then the artist, then the folder', () => {
     folder: 'Metal',
     'own name': 'Other',
   })
+})
+
+it('takes a bare “Blues” for a genre nobody set, unless nothing else tells', () => {
+  const genres = albumGenres([
+    album('band', 'A Band', 'metal/black metal/A Band/a/1.mp3', 'Blues'),
+    album('real', 'A Singer', 'various/a/1.mp3', 'Blues'),
+    album('sure', 'A Player', 'metal/a/1.mp3', 'Delta Blues'),
+  ])
+  expect([...genres.values()]).toEqual(['Black Metal', 'Jazz & Blues', 'Jazz & Blues'])
+})
+
+it('goes by the genres given to an artist before anything in the files', () => {
+  const albums = [
+    album('early', 'The Band', 'metal/a/1.mp3', 'Black Metal'),
+    album('late', 'the band', 'metal/b/1.mp3', 'Trip-Hop'),
+    album('plain', 'Band', 'metal/c/1.mp3', 'Metal'),
+    album('else', 'Another', 'metal/d/1.mp3', 'Metal'),
+  ]
+  const genres = albumGenres(albums, new Map([['band', ['Ambient', 'Black Metal']]]))
+  expect(Object.fromEntries(genres)).toEqual({
+    early: 'Black Metal',
+    late: 'Ambient',
+    plain: 'Ambient',
+    else: 'Metal',
+  })
+  expect(artistGenres(albums, genres).get('band')).toBe('Ambient')
 })
 
 it('trusts the folder over one odd album among many that say nothing', () => {

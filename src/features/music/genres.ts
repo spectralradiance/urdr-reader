@@ -42,6 +42,11 @@ const SHELVES: [name: string, fits: RegExp, also?: RegExp][] = [
   ['Pop', /pop\b/],
 ]
 
+/** Every shelf there is without the user's own. */
+export const SHELF_NAMES = SHELVES.map(([name]) => name)
+
+export const isMetalGenre = (genre: string) => METAL.test(genre.toLowerCase())
+
 /** The shelf a genre goes on, or null when it says nothing. */
 export function shelfOf(genre: string): string | null {
   const text = genre.trim().toLowerCase()
@@ -51,8 +56,16 @@ export function shelfOf(genre: string): string | null {
   )
 }
 
+/**
+ * The first genre in the list MP3 tags once chose from, so it's what many songs say whose genre
+ * nobody chose. Alone it counts only when nothing else tells.
+ */
+const isUnset = (genre: string) => /^\s*(\(0\)\s*)?blues\s*$/i.test(genre)
+
+const artistOf = (a: Album) => (isNobody(a.artist) ? '' : nameKey(a.artist))
+
 /** The most frequent of some values. */
-function most(values: Iterable<string | null | undefined>): string | null {
+function most(values: Iterable<string | null | undefined | false>): string | null {
   const counts = new Map<string, number>()
   for (const v of values) if (v) counts.set(v, (counts.get(v) ?? 0) + 1)
   return [...counts].toSorted((a, b) => b[1] - a[1])[0]?.[0] ?? null
@@ -64,21 +77,29 @@ const above = (path: string) => {
   return folders.filter((_, i) => i === 0 || i < folders.length - 1).toReversed()
 }
 
+/** Names that stand for many artists or none, who have no genre in common. */
+export const isNobody = (artist: string) =>
+  /^(various( artists?)?|unknown( artist)?|va|soundtrack|ost)$/i.test(artist.trim())
+
 /** How many albums that say nothing one that does can speak for, when a folder says otherwise. */
 const SPEAKS_FOR = 4
 
 /**
  * The shelf of every album, by its key. What its songs say comes first; then what the artist's
  * other albums are, if enough of them say; then a folder named after a genre.
+ *
+ * `chosen` has the genres the user gave artists, by `nameKey`. Their albums go nowhere else: on the
+ * one their songs name if it's among them, and otherwise on the first.
  */
-export function albumGenres(albums: readonly Entry[]): Map<string, string> {
+export function albumGenres(
+  albums: readonly Entry[],
+  chosen: ReadonlyMap<string, readonly string[]> = new Map(),
+): Map<string, string> {
   const said = new Map<string, string>()
   const byArtist = new Map<string, { said: string[]; silent: number }>()
-  const artistOf = (a: Album) =>
-    /^(various artists?|unknown artist|va)$/i.test(a.artist) ? '' : nameKey(a.artist)
   for (const a of albums) {
     const shelf = most([
-      ...a.tracks.map((t) => t.genre && shelfOf(t.genre)),
+      ...a.tracks.map((t) => t.genre && !isUnset(t.genre) && shelfOf(t.genre)),
       ...(a.tracks.length ? [] : (a.kept?.tags ?? []).map(shelfOf)),
     ])
     if (shelf) said.set(a.key, shelf)
@@ -98,9 +119,31 @@ export function albumGenres(albums: readonly Entry[]): Map<string, string> {
           .find((s) => s)
       : undefined
     const enough = artist && artist.said.length * SPEAKS_FOR >= artist.silent
-    return (enough ? (theirs ?? folder) : (folder ?? theirs)) ?? OTHER
+    const found = enough ? (theirs ?? folder) : (folder ?? theirs)
+    return found ?? most(a.tracks.map((t) => t.genre && shelfOf(t.genre))) ?? OTHER
   }
-  return new Map(albums.map((a) => [a.key, said.get(a.key) ?? guess(a)]))
+  return new Map(
+    albums.map((a) => {
+      const own = said.get(a.key)
+      const theirs = chosen.get(artistOf(a))
+      if (theirs?.length) return [a.key, theirs.find((g) => g === own) ?? theirs[0]]
+      return [a.key, own ?? guess(a)]
+    }),
+  )
+}
+
+/** What an artist plays most, by the shelves their albums are on. */
+export function artistGenres(
+  albums: readonly Entry[],
+  genres: ReadonlyMap<string, string>,
+): Map<string, string> {
+  const shelves = new Map<string, (string | undefined)[]>()
+  for (const a of albums) {
+    const all = shelves.get(nameKey(a.artist)) ?? []
+    shelves.set(nameKey(a.artist), all)
+    all.push(genres.get(a.key))
+  }
+  return new Map([...shelves].map(([name, all]) => [name, most(all) ?? OTHER]))
 }
 
 /** Albums on their shelves, the fullest first and the unsorted last. */

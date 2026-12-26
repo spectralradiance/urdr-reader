@@ -1,15 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import {
-  ArrowLeft,
-  FolderOpen,
-  Heart,
-  Image,
-  ListPlus,
-  Play,
-  RefreshCw,
-  Shuffle,
-  X,
-} from 'lucide-react'
+import { ArrowLeft, FolderOpen, Image, ListPlus, Play, RefreshCw, Shuffle, X } from 'lucide-react'
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { inDesktopApp } from '../../fylgja/storage/folderFileStore.ts'
@@ -18,12 +8,12 @@ import { fieldClass } from '../../fylgja/ui/controls.tsx'
 import { musicView } from '../../ui/sections.ts'
 import { ErrorNote, Spinner } from '../../ui/AppShell.tsx'
 import { AlbumLinks } from './AlbumLinks.tsx'
+import { ArtistGenres, Artists } from './Artists.tsx'
 import { BandcampView } from './BandcampView.tsx'
 import {
   allListens,
   allTracks,
   chooseFolder,
-  compareNames,
   findCovers,
   clock,
   fold,
@@ -36,7 +26,7 @@ import {
   type TrackSort,
 } from './collection.ts'
 import { coversFound } from './coverVersion.ts'
-import { albumGenres, byGenre } from './genres.ts'
+import { albumGenres, artistGenres, byGenre, isMetalGenre, isNobody } from './genres.ts'
 import { listeningTotals } from './listening.ts'
 import { isMetal } from './links.ts'
 import { has, LikeAlbum, LikeArtist, useKept } from './marks.tsx'
@@ -169,7 +159,16 @@ function Collection({
   const show = params.get('show') ?? ''
   /** Everything in the folder and the library, before any narrowing. */
   const merged = useMemo(() => mergeAlbums(toAlbums(every), kept.albums), [every, kept.albums])
-  const genres = useMemo(() => albumGenres(merged), [merged])
+  const chosenGenres = useMemo(
+    () => new Map([...kept.artists].map(([key, a]) => [key, a.genres])),
+    [kept.artists],
+  )
+  const genres = useMemo(() => albumGenres(merged, chosenGenres), [merged, chosenGenres])
+  const byArtist = useMemo(() => artistGenres(merged, genres), [merged, genres])
+  const metal = (name: string) => {
+    const theirs = chosenGenres.get(nameKey(name))
+    return theirs?.length ? theirs.some(isMetalGenre) : playsMetal(merged, name)
+  }
   const albums = useMemo(() => {
     const found = new Set(tracks)
     const words = fold(query).split(/\s+/).filter(Boolean)
@@ -303,7 +302,8 @@ function Collection({
           <AlbumPage
             key={album.key}
             album={album}
-            metal={playsMetal(merged, album.artist)}
+            metal={metal(album.artist)}
+            genre={genres.get(album.key)}
             onBack={() => go({ album: null })}
           />
         ) : view === 'songs' ? (
@@ -312,7 +312,10 @@ function Collection({
           <Artists
             albums={albums}
             alone={alone}
-            liked={(name) => kept.artists.get(nameKey(name))?.liked ?? false}
+            kept={kept}
+            genres={byArtist}
+            genre={params.get('genre')}
+            onGenre={(genre) => go({ genre }, true)}
             onChoose={(name) => go({ artist: name })}
           />
         ) : (
@@ -326,8 +329,18 @@ function Collection({
                     name={artist!}
                     liked={kept.artists.get(nameKey(artist!))?.liked}
                   />
-                  <AlbumLinks artist={artist!} metal={playsMetal(merged, artist!)} />
+                  <AlbumLinks artist={artist!} metal={metal(artist!)} />
                 </div>
+                {!isNobody(artist!) && (
+                  <div className="mt-4">
+                    <ArtistGenres
+                      key={artist}
+                      name={artist!}
+                      kept={kept}
+                      from={byArtist.get(nameKey(artist!))}
+                    />
+                  </div>
+                )}
               </div>
             )}
             {view === 'artists' ? (
@@ -342,6 +355,7 @@ function Collection({
                 chosen={params.get('genre')}
                 onChoose={(genre) => go({ genre })}
                 onOpen={(key) => go({ album: key })}
+                onArtists={(genre) => go({ view: 'artists', genre })}
               />
             )}
           </>
@@ -524,18 +538,28 @@ function Genres({
   chosen,
   onChoose,
   onOpen,
+  onArtists,
 }: {
   albums: Entry[]
   genres: ReadonlyMap<string, string>
   chosen: string | null
   onChoose: (genre: string | null) => void
   onOpen: (key: string) => void
+  /** Shows who plays a genre. */
+  onArtists: (genre: string) => void
 }) {
   const shelves = useMemo(() => byGenre(albums, genres), [albums, genres])
   if (chosen)
     return (
       <>
         <Back label="All genres" title={chosen} onBack={() => onChoose(null)} />
+        <button
+          type="button"
+          onClick={() => onArtists(chosen)}
+          className="-mt-3 mb-5 block text-sm text-muted underline hover:text-fg"
+        >
+          Artists in this genre
+        </button>
         <AlbumGrid albums={shelves.find((s) => s.name === chosen)?.albums ?? []} onOpen={onOpen} />
       </>
     )
@@ -617,10 +641,12 @@ function AlbumGrid({ albums, onOpen }: { albums: Entry[]; onOpen: (key: string) 
 function AlbumPage({
   album,
   metal,
+  genre,
   onBack,
 }: {
   album: Entry
   metal?: boolean
+  genre?: string
   onBack: () => void
 }) {
   const { bandcamp } = album.kept ?? {}
@@ -643,6 +669,7 @@ function AlbumPage({
           <p className="mt-1 text-xs text-muted">
             {[
               album.year,
+              genre,
               album.tracks.length
                 ? `${album.tracks.length} ${album.tracks.length === 1 ? 'song' : 'songs'}`
                 : 'Not in your music folder',
@@ -710,47 +737,6 @@ function Actions({ tracks }: { tracks: Track[] }) {
       </button>
       {adding && <AddDialog tracks={tracks} onClose={() => setAdding(false)} />}
     </div>
-  )
-}
-
-function Artists({
-  albums,
-  alone,
-  liked,
-  onChoose,
-}: {
-  albums: Entry[]
-  /** Artists without an album. */
-  alone: string[]
-  liked: (name: string) => boolean
-  onChoose: (name: string) => void
-}) {
-  const counts = new Map(alone.map((name) => [name, 0]))
-  for (const a of albums) counts.set(a.artist, (counts.get(a.artist) ?? 0) + 1)
-  if (!counts.size) return <Empty />
-  return (
-    <ul className="gap-x-8 sm:columns-2 lg:columns-3">
-      {[...counts]
-        .toSorted(([a], [b]) => compareNames(a, b))
-        .map(([name, n]) => (
-          <li key={name}>
-            <button
-              type="button"
-              onClick={() => onChoose(name)}
-              className="flex w-full items-baseline gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-surface"
-            >
-              <span className="truncate">{name}</span>
-              <span className="text-xs text-muted">{n || 'no albums'}</span>
-              {liked(name) && (
-                <Heart
-                  className="size-3.5 shrink-0 self-center fill-current text-accent"
-                  aria-label="Liked"
-                />
-              )}
-            </button>
-          </li>
-        ))}
-    </ul>
   )
 }
 

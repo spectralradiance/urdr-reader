@@ -93,6 +93,8 @@ export class Music {
       !/^\/music\/(tracks|scan|covers|folder|saved|listens|file\/|cover\/)/.test(pathname)
     )
       return null
+    // The Music page has this address too, and is what's wanted when the window is loaded again.
+    if (pathname === '/music' && request.headers.get('x-urdr') !== '1') return null
     await (this.loading ??= this.load())
     const { method } = request
     try {

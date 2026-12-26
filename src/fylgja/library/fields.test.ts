@@ -471,3 +471,38 @@ describe('flagging a person', () => {
     expect(merged(null, {}, on).best).toBe(true)
   })
 })
+
+describe('what musicians play', () => {
+  it('is kept with them, also when no album credits them, and comes off again', async () => {
+    const { fs, library, dune } = await setup()
+    const id = library.getItem(dune)!.credits[0].personId
+    await library.setGenres(
+      [{ id, name: 'x' }, { name: 'New  Band' }],
+      ['Black Metal', 'black metal'],
+    )
+    const again = await Library.open(fs, SQL)
+    const band = again.people().find((p) => p.person.name === 'New Band')!.person
+    expect([again.getPerson(id)!.genres, band.genres]).toEqual([['Black Metal'], ['Black Metal']])
+    await again.setGenres([{ name: 'new band' }], [])
+    const last = await Library.open(fs, SQL)
+    expect(last.getPerson(band.id)!.genres).toBeUndefined()
+    expect(last.people().filter((p) => p.person.name === 'New Band')).toHaveLength(1)
+  })
+
+  it('stays when their last album goes, and merges as tags do', async () => {
+    const { library, dune } = await setup()
+    const id = library.getItem(dune)!.credits[0].personId
+    await library.setGenres([{ id, name: 'x' }], ['Ambient'])
+    await library.remove(dune)
+    expect(library.getPerson(id)?.genres).toEqual(['Ambient'])
+    const file = (genres?: string[]) =>
+      toFileText({ v: 1, id: 'p', name: 'A Band', genres, externalIds: {} })
+    const out = mergeLibraryFile({
+      path: 'people/p.json',
+      base: file(['Metal']),
+      ours: file(['Black Metal']),
+      theirs: file(['Metal', 'Ambient']),
+    })
+    expect(JSON.parse(out.content!).genres).toEqual(['Black Metal', 'Ambient'])
+  })
+})

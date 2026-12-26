@@ -34,19 +34,24 @@ export function useKept() {
       ]
     })
     const authors = new Set(library.authors().map((a) => a.person.id))
-    const artists = new Map(
-      library
-        .people()
-        .filter(({ person }) => (person.best || person.categories) && !authors.has(person.id))
-        .map(({ person }) => [
-          nameKey(person.name),
-          {
-            name: person.name,
-            liked: person.best ?? false,
-            marks: person.categories ?? [],
-          },
-        ]),
-    )
+    const artists = new Map<
+      string,
+      { id: string; name: string; liked: boolean; marks: string[]; genres: string[] }
+    >()
+    for (const { person } of library.people()) {
+      const { best, categories, genres } = person
+      // A writer's marks belong to their books; only someone with music has genres.
+      const plays = !authors.has(person.id)
+      if (!genres && !(plays && (best || categories))) continue
+      const known = artists.get(nameKey(person.name))
+      artists.set(nameKey(person.name), {
+        id: genres || !known ? person.id : known.id,
+        name: person.name,
+        liked: (plays && best) || known?.liked || false,
+        marks: [...(known?.marks ?? []), ...((plays && categories) || [])],
+        genres: genres ?? known?.genres ?? [],
+      })
+    }
     const marks = new Map<string, string>()
     for (const m of [
       ...albums.flatMap((a) => a.tags),

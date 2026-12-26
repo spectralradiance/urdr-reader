@@ -275,11 +275,13 @@ export function parsePerson(text: string): Person {
   const o = object(text)
   const all = strings(o, 'categories')
   const categories = all.filter((c) => !isOldLike(c))
+  const genres = strings(o, 'genres')
   return {
     v: 1,
     id: str(o, 'id'),
     name: str(o, 'name'),
     categories: categories.length ? categories : undefined,
+    genres: genres.length ? genres : undefined,
     best: o.best === true || categories.length < all.length || undefined,
     quotes: quotes(o),
     externalIds: externalIds(o.externalIds),

@@ -183,6 +183,8 @@ export interface Person {
   name: string
   /** The user's own groupings, such as "Poet" or "Stoic"; left out when empty. */
   categories?: string[]
+  /** What a musician plays, the main genre first; left out where the files' own tags decide. */
+  genres?: string[]
   /** Flagged as one of the best. Left out when not. */
   best?: true
   /** Quotes kept with the person rather than with any one book. Left out when empty. */

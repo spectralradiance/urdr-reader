@@ -136,6 +136,8 @@ describe('the music folder', () => {
       (await ask(`/music/file/${url(SONG).replace('02%20-%20A%20Song.wav', 'cover.jpg')}`)).status,
     ).toBe(404)
     expect((await ask('/music/tracks', { headers: { 'x-urdr': '0' } })).status).toBe(403)
+    // Loading the page itself, which has the same address.
+    expect(await ask('/music', { headers: { 'x-urdr': '' } })).toBeNull()
   })
 
   it('keeps playlists in the library folder, and refuses anything else', async () => {

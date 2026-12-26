@@ -548,6 +548,31 @@ export class Library {
     })
   }
 
+  /**
+   * Sets what musicians play; none leaves it to their files. One known only by name, with no album
+   * here, gets a record of their own.
+   */
+  setGenres(
+    musicians: Iterable<{ id?: string; name: string }>,
+    genres: readonly string[],
+  ): Promise<void> {
+    return this.serial(async () => {
+      const next = normalizeTags([...genres])
+      for (const { id, name } of musicians) {
+        const found = id ?? this.index.findPersonByName(cleanName(name))
+        const old: Person = (found && this.personFiles.get(found)) || {
+          v: 1,
+          id: this.newId(),
+          name: cleanName(name),
+          externalIds: {},
+        }
+        if (JSON.stringify(old.genres ?? []) === JSON.stringify(next)) continue
+        await this.writePerson({ ...old, genres: next.length ? next : undefined })
+      }
+      this.changed()
+    })
+  }
+
   /** Likes someone known only by name, such as a musician with no album here, or takes it back. */
   async likeByName(name: string, liked: boolean): Promise<void> {
     let id = this.index.findPersonByName(cleanName(name))
@@ -1021,8 +1046,8 @@ export class Library {
     }
     await this.writePerson({ ...this.personFiles.get(id)!, quotes })
     // Someone who was only here for that quote goes with it.
-    const { best, categories } = this.personFiles.get(id)!
-    if (!quotes && !best && !categories)
+    const { best, categories, genres } = this.personFiles.get(id)!
+    if (!quotes && !best && !categories && !genres)
       await this.dropUncredited([{ personId: id, role: 'author' }])
   }
 
@@ -1580,7 +1605,7 @@ export class Library {
     })
   }
 
-  /** Deletes the files of any of these people whom no item credits now, unless they're quoted. */
+  /** Deletes the files of any of these people whom no item credits now, unless they have quotes or genres. */
   private async dropUncredited(credits: Item['credits']) {
     const stillCredited = new Set(
       [...this.itemFiles.values()].flatMap((i) => i.credits.map((c) => c.personId)),
@@ -1589,7 +1614,8 @@ export class Library {
       if (
         !stillCredited.has(personId) &&
         this.personFiles.has(personId) &&
-        !this.personFiles.get(personId)!.quotes
+        !this.personFiles.get(personId)!.quotes &&
+        !this.personFiles.get(personId)!.genres
       ) {
         await this.fs.remove(personPath(personId))
         this.personFiles.delete(personId)

@@ -11,8 +11,9 @@ import {
   Volume2,
   X,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { clock, coverUrl } from './collection.ts'
+import { useCoverVersion } from './coverVersion.ts'
 import { player, usePlayer, usePlayerTime } from './player.ts'
 import { changesSound, useSound } from './sound.ts'
 import { SoundPanel } from './SoundPanel.tsx'
@@ -181,14 +182,27 @@ function Seek() {
 }
 
 /** An album's picture, or a record where it has none. */
-export function Art({ track, className }: { track: Track; className: string }) {
-  const [failed, setFailed] = useState(false)
+export function Art({
+  track,
+  className,
+  otherwise,
+}: {
+  track: Track
+  className: string
+  /** Shown when there's no picture, instead of the record. */
+  otherwise?: ReactNode
+}) {
+  const version = useCoverVersion()
+  /** Tried again once more covers have been found. */
+  const [failedAt, setFailedAt] = useState<number>()
   const box = `${className} shrink-0 border border-border bg-surface-2`
-  if (failed)
+  if (failedAt === version)
     return (
-      <div className={`${box} grid place-items-center text-muted`} aria-hidden>
-        <Disc3 className="size-1/3" />
-      </div>
+      otherwise ?? (
+        <div className={`${box} grid place-items-center text-muted`} aria-hidden>
+          <Disc3 className="size-1/3" />
+        </div>
+      )
     )
   return (
     <img
@@ -196,7 +210,7 @@ export function Art({ track, className }: { track: Track; className: string }) {
       alt=""
       loading="lazy"
       decoding="async"
-      onError={() => setFailed(true)}
+      onError={() => setFailedAt(version)}
       className={`${box} object-cover`}
     />
   )

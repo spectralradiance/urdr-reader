@@ -3,8 +3,10 @@ import { appendFile, mkdir, readdir, readFile, stat } from 'node:fs/promises'
 import { basename, dirname, extname, join, relative } from 'node:path'
 import { Readable } from 'node:stream'
 import { parseFile } from 'music-metadata'
+import { toAlbums, type Album } from '../src/features/music/collection.ts'
 import type { Listen, MusicStatus, SavedMusic, Track } from '../src/features/music/types.ts'
 import { replace } from './library.ts'
+import { CoverFinder, IMAGES, pictureIn, pictureNear } from './pictures.ts'
 
 /** What Chromium can play. */
 const TYPES: Record<string, string> = {
@@ -18,17 +20,13 @@ const TYPES: Record<string, string> = {
   '.wav': 'audio/wav',
 }
 const UNPLAYABLE = new Set(['.aif', '.aiff', '.ape', '.dsf', '.mpc', '.wma', '.wv'])
-const IMAGES: Record<string, string> = {
-  '.jpeg': 'image/jpeg',
-  '.jpg': 'image/jpeg',
-  '.png': 'image/png',
-  '.webp': 'image/webp',
-}
 const LISTENS = 'listening.jsonl'
 /** Files whose tags are read at once. */
 const READERS = 6
 
 interface Options {
+  /** For tests, which don't really go online. */
+  covers?: { fetch: typeof fetch; pauseMs: number }
   /** Where the list of songs is kept between runs: app data, since it can be made again. */
   indexFile: string
   /** The folder to offer before the user has chosen one. */
@@ -52,6 +50,7 @@ type Found = Pick<Track, 'path' | 'size' | 'mtime'>
  * The user's music folder. It's only ever read: nothing here renames, tags or removes a song.
  *
  * - GET /music says where the folder is and how a scan is going; POST /music/scan starts one.
+ * - POST /music/covers looks online for the pictures of albums that have none.
  * - POST /music/folder lets the user choose another folder.
  * - GET /music/tracks gives every song; /music/file/<path> plays one; /music/cover/<path> is its
  *   album's picture. Only songs a scan found can be reached.
@@ -68,11 +67,19 @@ export class Music {
   private error: string | undefined
   /** The folder to use until the user has chosen one. */
   private offered: string
-  private folderPictures = new Map<string, Promise<string | undefined>>()
+  private albums: Map<Track, Album> | undefined
+  /** By album; found out once, the first time each is shown. */
+  private pictures = new Map<string, ReturnType<Music['ownPicture']>>()
+  private readonly finder: CoverFinder
+  private checking: Promise<unknown> | undefined
 
   constructor(options: Options) {
     this.options = options
     this.offered = options.defaultFolder
+    this.finder = new CoverFinder({
+      folder: join(dirname(options.indexFile), 'music-covers'),
+      ...options.covers,
+    })
   }
 
   private get folder() {
@@ -83,7 +90,7 @@ export class Music {
     const { pathname } = new URL(request.url)
     if (
       pathname !== '/music' &&
-      !/^\/music\/(tracks|scan|folder|saved|listens|file\/|cover\/)/.test(pathname)
+      !/^\/music\/(tracks|scan|covers|folder|saved|listens|file\/|cover\/)/.test(pathname)
     )
       return null
     await (this.loading ??= this.load())
@@ -104,6 +111,9 @@ export class Music {
           return Response.json(this.index?.tracks ?? [])
         case 'POST /music/scan':
           void this.scan()
+          return Response.json(await this.status())
+        case 'POST /music/covers':
+          void this.findCovers()
           return Response.json(await this.status())
         case 'POST /music/folder': {
           const folder = this.progress.scanning ? undefined : await this.options.chooseFolder()
@@ -156,13 +166,15 @@ export class Music {
       tracks: this.index?.tracks.length ?? 0,
       unplayable: this.index?.unplayable ?? 0,
       error: this.error,
+      covers: { ...this.finder.search, looking: this.finder.search.looking || !!this.checking },
     }
   }
 
   private use(index: Index) {
     this.index = index
     this.byPath = new Map(index.tracks.map((t) => [t.path, t]))
-    this.folderPictures.clear()
+    this.albums = undefined
+    this.pictures.clear()
   }
 
   private async load() {
@@ -265,25 +277,81 @@ export class Music {
     return new Response(body, { status: part ? 206 : 200, headers })
   }
 
-  /** The picture beside the songs, or else the one inside the song. */
   private async cover(track: Track): Promise<Response> {
-    const path = join(this.folder, track.path)
-    const dir = dirname(path)
-    let beside = this.folderPictures.get(dir)
-    if (!beside) this.folderPictures.set(dir, (beside = pictureIn(dir)))
-    const name = await beside
+    const album = this.albumOf(track)
+    let picture = this.pictures.get(album.key)
+    if (!picture) this.pictures.set(album.key, (picture = this.ownPicture(album)))
+    const own = await picture
     const headers = { 'Cache-Control': 'max-age=86400' }
-    if (name)
-      return new Response(new Uint8Array(await readFile(join(dir, name))), {
-        headers: { ...headers, 'Content-Type': IMAGES[extname(name).toLowerCase()] },
+    const file = typeof own === 'string' ? own : own ? undefined : await this.finder.fileFor(album)
+    if (file)
+      return new Response(new Uint8Array(await readFile(file)), {
+        headers: { ...headers, 'Content-Type': IMAGES[extname(file).toLowerCase()] },
       })
-    const { common } = await parseFile(path, { duration: false })
-    const picture = common.picture?.[0]
+    const inside =
+      typeof own === 'object' ? await insidePicture(join(this.folder, own.inside)) : undefined
     // Many songs have none, so it's no error; an empty answer has the page draw its own.
-    if (!picture) return new Response(null, { status: 204 })
-    return new Response(new Uint8Array(picture.data), {
-      headers: { ...headers, 'Content-Type': picture.format },
+    if (!inside)
+      return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } })
+    return new Response(new Uint8Array(inside.data), {
+      headers: { ...headers, 'Content-Type': inside.format },
     })
+  }
+
+  private albumOf(track: Track): Album {
+    if (!this.albums) {
+      this.albums = new Map()
+      for (const album of toAlbums(this.index?.tracks ?? []))
+        for (const t of album.tracks) this.albums.set(t, album)
+    }
+    return this.albums.get(track)!
+  }
+
+  /**
+   * An album's picture among the user's files: beside its songs, inside one of them, or in a folder
+   * nearby. A path, or the song that holds it.
+   */
+  private async ownPicture({ tracks }: Album): Promise<string | { inside: string } | undefined> {
+    const dir = dirname(join(this.folder, tracks[0].path))
+    try {
+      const beside = await pictureIn(dir)
+      if (beside) return beside
+      // A few are enough to tell: an album's songs nearly always have it in all or none.
+      const some = tracks.slice(0, 4)
+      if (await insidePicture(join(this.folder, some[0].path))) return { inside: some[0].path }
+      const near = await pictureNear(dir)
+      if (near) return near
+      for (const { path } of some.slice(1))
+        if (await insidePicture(join(this.folder, path))) return { inside: path }
+    } catch {
+      // The folder is gone, or can't be read.
+    }
+    return undefined
+  }
+
+  /** Looks online for pictures of the albums that have none among the user's files. */
+  async findCovers(): Promise<void> {
+    if (this.finder.search.looking || this.progress.scanning) return
+    const all = new Set((this.index?.tracks ?? []).map((t) => this.albumOf(t)))
+    const without: Album[] = []
+    const queue = [...all]
+    const reader = async () => {
+      for (let album = queue.pop(); album; album = queue.pop())
+        if (!(await this.ownPicture(album))) without.push(album)
+    }
+    this.checking ??= Promise.all(Array.from({ length: READERS }, reader)).finally(
+      () => (this.checking = undefined),
+    )
+    await this.checking
+    await this.finder.find(without)
+  }
+}
+
+async function insidePicture(path: string) {
+  try {
+    return (await parseFile(path, { duration: false })).common.picture?.[0]
+  } catch {
+    return undefined
   }
 }
 
@@ -397,15 +465,4 @@ async function readTrack(folder: string, song: Found): Promise<Track> {
     // Damaged or unusual tags: the file itself may well still play.
   }
   return track
-}
-
-const NAMES = [/^cover\b/i, /^folder\b/i, /^front\b/i, /front|cover/i, /album/i]
-
-async function pictureIn(dir: string): Promise<string | undefined> {
-  const names = (await readdir(dir)).filter((n) => extname(n).toLowerCase() in IMAGES)
-  for (const wanted of NAMES) {
-    const found = names.find((n) => wanted.test(n) && !/small/i.test(n))
-    if (found) return found
-  }
-  return names[0]
 }

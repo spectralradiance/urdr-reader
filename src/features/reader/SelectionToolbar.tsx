@@ -2,7 +2,7 @@ import { Check, Copy, Headphones, NotebookPen, Quote as QuoteIcon } from 'lucide
 import { useEffect, useState, type RefObject } from 'react'
 import type { BookManifest } from '../../books/types.ts'
 import { db, type Quote } from '../../db/db.ts'
-import { TABS_HEIGHT } from '../../ui/tabs.ts'
+import { tabsHeight } from '../../ui/tabs.ts'
 import { cleanQuoteText, quoteWithCitation, rangeToOffsets } from '../quotes/quotes.ts'
 
 type Pending = { quote: Quote; rect: DOMRect }
@@ -91,7 +91,7 @@ export function SelectionToolbar({
   )
   // Above the selection when there's room (clear of the top bar), otherwise below it.
   const top =
-    rect.top > TABS_HEIGHT + 120
+    rect.top > tabsHeight() + 120
       ? rect.top - 52
       : Math.min(rect.bottom + 12, window.innerHeight - 120)
 

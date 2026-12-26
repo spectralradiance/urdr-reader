@@ -1,7 +1,7 @@
-import { Flag } from 'lucide-react'
+import { Heart } from 'lucide-react'
 import { useState } from 'react'
 
-/** Flags something as one of the best, or takes the flag off, in one click. */
+/** A heart: makes something a favorite, or takes it out again, in one click. */
 export function BestButton({
   name,
   best = false,
@@ -18,10 +18,8 @@ export function BestButton({
     <button
       type="button"
       aria-pressed={best}
-      aria-label={`${name} is one of the best`}
-      title={
-        failed ? 'That couldn’t be saved' : best ? 'One of the best' : 'Flag as one of the best'
-      }
+      aria-label={`${name} is a favorite`}
+      title={failed ? 'That couldn’t be saved' : best ? 'A favorite' : 'Add to favorites'}
       onClick={() =>
         onSet(!best).then(
           () => setFailed(false),
@@ -34,7 +32,7 @@ export function BestButton({
           : 'border-[var(--border)] text-[var(--muted)] hover:text-[var(--fg)]'
       } ${className}`}
     >
-      <Flag aria-hidden size={16} fill={best ? 'currentColor' : 'none'} />
+      <Heart aria-hidden size={16} fill={best ? 'currentColor' : 'none'} />
     </button>
   )
 }

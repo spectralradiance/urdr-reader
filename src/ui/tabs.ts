@@ -19,12 +19,12 @@ interface Tabs {
 
 const KEY = 'urdr.tabs'
 export const hasTabs = inDesktopApp()
-/** Height of the strip of tabs, which every page is below. */
-export const TABS_HEIGHT = hasTabs ? 36 : 0
+/** Height of the strip of tabs, below the bar at the top of a page; none while there's one tab. */
+export const STRIP = 36
 
 const NAMES: Record<string, string> = {
   '': 'Discover',
-  library: 'Books',
+  library: 'Your books',
   files: 'Read here',
   people: 'Authors',
   stats: 'Year in books',
@@ -167,6 +167,10 @@ function load(): Tabs {
 export const tabs = new TabStore()
 export const useTabs = () => useSyncExternalStore(tabs.subscribe, tabs.get)
 
+/** How much the tabs add below the bar at the top just now. */
+export const tabsHeight = () => (hasTabs && tabs.get().tabs.length > 1 ? STRIP : 0)
+export const useTabsHeight = () => useSyncExternalStore(tabs.subscribe, tabsHeight)
+
 /** Starts on the tab that was in front last time. Runs before the router reads the address. */
 export function restoreTab() {
   if (hasTabs && location.pathname === '/') history.replaceState(null, '', tabs.active().url)
@@ -185,6 +189,12 @@ export function useTabKeeping() {
   const type = useNavigationType()
   const navigate = useNavigate()
   const url = location.pathname + location.search + location.hash
+  const height = useTabsHeight()
+
+  // For what stays in place under the bars while its page scrolls.
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty('--tabs', `${height}px`)
+  }, [height])
 
   // A layout effect, so the page's own effects, which name the tab, come after it.
   useLayoutEffect(() => {

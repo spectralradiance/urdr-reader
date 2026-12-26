@@ -22,7 +22,6 @@ import { FolderFileStore, inDesktopApp } from './fylgja/storage/folderFileStore.
 import { SyncProvider } from './fylgja/sync/SyncContext.tsx'
 import { SyncController } from './fylgja/sync/syncController.ts'
 import { router } from './router.tsx'
-import { TABS_HEIGHT } from './ui/tabs.ts'
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 5 * 60_000, retry: 1, refetchOnWindowFocus: false } },
@@ -44,7 +43,6 @@ async function openFiles(): Promise<{ fs: FileStore; persistent: boolean }> {
 }
 
 async function start() {
-  document.documentElement.style.setProperty('--tabs', `${TABS_HEIGHT}px`)
   const root = createRoot(document.getElementById('root')!)
   try {
     const [{ fs, persistent }, SQL] = await Promise.all([

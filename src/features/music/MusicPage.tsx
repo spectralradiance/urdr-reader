@@ -5,10 +5,12 @@ import { Link, useSearchParams } from 'react-router'
 import { inDesktopApp } from '../../fylgja/storage/folderFileStore.ts'
 import { Cover } from '../../fylgja/ui/Cover.tsx'
 import { fieldClass } from '../../fylgja/ui/controls.tsx'
+import { musicView } from '../../ui/sections.ts'
 import { ErrorNote, Spinner } from '../../ui/AppShell.tsx'
 import { AlbumLinks } from './AlbumLinks.tsx'
 import { BandcampView } from './BandcampView.tsx'
 import {
+  allListens,
   allTracks,
   chooseFolder,
   compareNames,
@@ -22,6 +24,7 @@ import {
   topFolders,
   type TrackSort,
 } from './collection.ts'
+import { listeningTotals } from './listening.ts'
 import { isMetal } from './links.ts'
 import { has, INSPIRATION, MarkAlbum, MarkArtist, useKept } from './marks.tsx'
 import { mergeAlbums, nameKey, type Entry } from './merge.ts'
@@ -30,15 +33,6 @@ import { player, usePlayer } from './player.ts'
 import { deletePlaylist, removeFromPlaylist, renamePlaylist, useSaved } from './saved.ts'
 import { AddDialog, TrackList } from './TrackList.tsx'
 import type { MusicStatus, Track } from './types.ts'
-
-const VIEWS = {
-  albums: 'Albums',
-  artists: 'Artists',
-  songs: 'Songs',
-  playlists: 'Playlists',
-  bandcamp: 'Bandcamp',
-}
-type View = keyof typeof VIEWS
 
 /** The parts of the collection that can be shown alone, besides those with a mark. */
 const HERE = 'here'
@@ -80,7 +74,8 @@ function Music() {
   }
 
   useEffect(() => {
-    if (!data?.known || !data.exists || lookedThisTime) return
+    // The first time too: it only reads, and another folder can be chosen at any point.
+    if (!data?.exists || lookedThisTime) return
     lookedThisTime = true
     void startScan().then((s) => queryClient.setQueryData(['music-status'], s))
   }, [data, queryClient])
@@ -122,8 +117,7 @@ function Collection({
   onChoose: () => void
 }) {
   const [params, setParams] = useSearchParams()
-  const asked = params.get('view') ?? 'albums'
-  const view = (asked in VIEWS ? asked : 'albums') as View
+  const view = musicView(params)
   const folder = params.get('in') ?? ''
   const query = useDeferredValue(params.get('q') ?? '')
   const albumKey = params.get('album')
@@ -198,19 +192,6 @@ function Collection({
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <nav aria-label="Music" className="flex flex-wrap gap-1 text-sm">
-          {(Object.keys(VIEWS) as View[]).map((v) => (
-            <button
-              key={v}
-              type="button"
-              aria-current={v === view ? 'page' : undefined}
-              onClick={() => go({ view: v, album: null, artist: null, playlist: null })}
-              className={`rounded-full px-3 py-1.5 ${v === view ? 'bg-surface-2 font-medium' : 'text-muted hover:text-fg'}`}
-            >
-              {VIEWS[v]}
-            </button>
-          ))}
-        </nav>
         <div className="ml-auto flex flex-1 items-center justify-end gap-2">
           <input
             type="search"
@@ -343,6 +324,7 @@ function Collection({
             {status.unplayable > 0 &&
               `, and ${status.unplayable.toLocaleString()} files (such as WMA) that can’t be played here`}
           </span>
+          <Listened />
           <button
             type="button"
             onClick={onScan}
@@ -369,6 +351,29 @@ function Collection({
 function playsMetal(albums: Entry[], artist: string): boolean | undefined {
   const songs = albums.filter((a) => nameKey(a.artist) === nameKey(artist)).flatMap((a) => a.tracks)
   return songs.length ? isMetal(songs) : undefined
+}
+
+/** How much has been heard so far, to show that it's being kept. */
+function Listened() {
+  // Counted again after each song.
+  const { at, playing } = usePlayer()
+  const { data } = useQuery({
+    queryKey: ['music-listens', at, playing],
+    queryFn: allListens,
+    staleTime: 0,
+    placeholderData: (old) => old,
+  })
+  if (!data?.length) return null
+  const { seconds, plays, since } = listeningTotals(data)
+  const minutes = Math.round(seconds / 60)
+  return (
+    <span>
+      Listened for{' '}
+      {minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`} (
+      {plays.toLocaleString()} {plays === 1 ? 'song' : 'songs'}) since{' '}
+      {new Date(since!).toLocaleDateString(undefined, { dateStyle: 'medium' })}
+    </span>
+  )
 }
 
 function Welcome({
@@ -670,7 +675,7 @@ function Playlists({
   const { saved } = useSaved()
   const byPath = useMemo(() => new Map(tracks.map((t) => [t.path, t])), [tracks])
   if (!saved) return <Spinner />
-  const lists = [{ id: FAVORITES, name: 'Favourites', tracks: saved.favorites }, ...saved.playlists]
+  const lists = [{ id: FAVORITES, name: 'Favorites', tracks: saved.favorites }, ...saved.playlists]
   const list = lists.find((l) => l.id === chosen)
   if (!list)
     return (

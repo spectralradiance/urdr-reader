@@ -441,7 +441,7 @@ Your note, if any.
 | Later | Import a Bandcamp collection | Purchases and wishlist. Albums are added one at a time now; robots.txt rules out `/api/`, so find an allowed way first |
 | Later | Import books from StoryGraph | From its CSV export, with its columns filled in by themselves; any CSV already comes in with columns matched by hand |
 | Later | Goodreads import: go over it again | Its export file already comes in; see what's missing |
-| Later | Listening stats | The music player records plays and time listened, on the device: totals by day, month and year, preferred genres, top artists, albums and songs |
+| Later | Listening stats page | Plays and time listened are recorded since Dec 25, 2026 (`listening.jsonl`); still to show: totals by day, month and year, preferred genres, top artists, albums and songs |
 
 ## Platforms
 

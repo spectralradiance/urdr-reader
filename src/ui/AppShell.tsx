@@ -1,14 +1,17 @@
-import { BookOpen, Library, Music, Quote, Rss, Search, Settings } from 'lucide-react'
+import { BookOpen, Disc3, Quote, Rss, Settings, type LucideIcon } from 'lucide-react'
 import { useEffect } from 'react'
-import { Link, NavLink, Outlet, ScrollRestoration } from 'react-router'
+import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router'
+import { useLibrary, useLibraryVersion } from '../fylgja/library/LibraryContext.tsx'
 import { SyncIndicator } from '../fylgja/ui/SyncIndicator.tsx'
 import { BandcampDock } from '../features/music/BandcampDock.tsx'
-import { inDesktopApp } from '../fylgja/storage/folderFileStore.ts'
+import { MiniPlayer } from '../features/music/MiniPlayer.tsx'
 import { useSettings } from '../features/reader/settings.ts'
-import { TabStrip } from './TabStrip.tsx'
-import { hasTabs, TABS_HEIGHT, useTabKeeping } from './tabs.ts'
+import { SectionNav } from './SectionNav.tsx'
+import { hasMusic, sectionOf, type Section } from './sections.ts'
+import { NewTabButton, TabStrip } from './TabStrip.tsx'
+import { useTabKeeping } from './tabs.ts'
 
-/** Around every page: the theme, the tabs, and what stays while pages change. */
+/** Around every page: the theme, the tabs' upkeep, and what stays while pages change. */
 export function RootLayout() {
   const [settings] = useSettings()
   useEffect(() => {
@@ -19,7 +22,6 @@ export function RootLayout() {
   useTabKeeping()
   return (
     <>
-      {hasTabs && <TabStrip />}
       <Outlet />
       <BandcampDock />
       <ScrollRestoration />
@@ -27,43 +29,56 @@ export function RootLayout() {
   )
 }
 
-const NAV = [
-  { to: '/', label: 'Discover', icon: Search, end: true },
-  { to: '/library', label: 'Library', icon: Library, end: false },
-  { to: '/quotes', label: 'Quotes', icon: Quote, end: false },
-  { to: '/feeds', label: 'Feeds', icon: Rss, end: false },
-  // The songs are on the user's computer, which a browser page can't reach.
-  ...(inDesktopApp() ? [{ to: '/music', label: 'Music', icon: Music, end: false }] : []),
+const NAV: { section: Section; to: string; label: string; icon: LucideIcon }[] = [
+  { section: 'books', to: '/library', label: 'Books', icon: BookOpen },
+  ...(hasMusic ? [{ section: 'music' as const, to: '/music', label: 'Music', icon: Disc3 }] : []),
+  { section: 'quotes', to: '/quotes', label: 'Quotes', icon: Quote },
+  { section: 'feeds', to: '/feeds', label: 'Feeds', icon: Rss },
 ]
 
+/** Which part of the app is open, looking up whether an item or a person belongs to music. */
+function useSection() {
+  const { pathname } = useLocation()
+  const library = useLibrary()
+  useLibraryVersion()
+  const [, top, id = ''] = pathname.split('/')
+  const ofMusic =
+    top === 'item'
+      ? library.getItem(id)?.type === 'album'
+      : top === 'person' &&
+        library.getPerson(id) !== undefined &&
+        !library.authors().some((a) => a.person.id === id)
+  return sectionOf(pathname, ofMusic)
+}
+
 export function AppShell() {
+  const section = useSection()
+  const { pathname } = useLocation()
   return (
     <div className="min-h-dvh pb-16 sm:pb-0">
-      <header
-        className="sticky z-20 border-b border-border bg-bg/85 backdrop-blur-md"
-        style={{ top: TABS_HEIGHT }}
-      >
+      <header className="sticky top-0 z-20 border-b border-border bg-bg/85 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4">
           <Link to="/" className="flex items-center gap-2 text-fg">
             <BookOpen className="size-6 text-accent" aria-hidden />
             <span className="font-serif text-xl font-semibold tracking-tight">Urdr</span>
           </Link>
-          <nav className="ml-auto hidden gap-1 sm:flex" aria-label="Main">
-            {NAV.map(({ to, label, end }) => (
-              <NavLink
-                key={to}
-                to={to}
-                end={end}
-                className={({ isActive }) =>
-                  `rounded-full px-3 py-1.5 text-sm transition-colors ${isActive ? 'bg-surface-2 text-fg' : 'text-muted hover:text-fg'}`
-                }
+          <nav className="hidden gap-1 sm:flex" aria-label="Main">
+            {NAV.map((n) => (
+              <Link
+                key={n.to}
+                to={n.to}
+                aria-current={n.section === section ? 'true' : undefined}
+                className={`rounded-full px-3 py-1.5 text-sm transition-colors ${n.section === section ? 'bg-surface-2 text-fg' : 'text-muted hover:text-fg'}`}
               >
-                {label}
-              </NavLink>
+                {n.label}
+              </Link>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-1 sm:ml-0">
+          <div className="ml-auto flex min-w-0 items-center gap-1">
+            {/* The Music page has the full controls. */}
+            {pathname !== '/music' && <MiniPlayer />}
             <SyncIndicator />
+            <NewTabButton className="rounded-md p-1.5 text-muted hover:text-fg" />
             <NavLink
               to="/settings"
               aria-label="Settings"
@@ -76,8 +91,10 @@ export function AppShell() {
             </NavLink>
           </div>
         </div>
+        <TabStrip />
       </header>
 
+      <SectionNav section={section} />
       <main>
         <Outlet />
       </main>
@@ -95,18 +112,16 @@ export function AppShell() {
         className="fixed inset-x-0 bottom-0 z-20 flex border-t border-border bg-bg/95 backdrop-blur-md sm:hidden"
         aria-label="Main"
       >
-        {NAV.map(({ to, label, icon: Icon, end }) => (
-          <NavLink
+        {NAV.map(({ section: s, to, label, icon: Icon }) => (
+          <Link
             key={to}
             to={to}
-            end={end}
-            className={({ isActive }) =>
-              `flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ${isActive ? 'text-accent' : 'text-muted'}`
-            }
+            aria-current={s === section ? 'true' : undefined}
+            className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ${s === section ? 'text-accent' : 'text-muted'}`}
           >
             <Icon className="size-5" aria-hidden />
             {label}
-          </NavLink>
+          </Link>
         ))}
       </nav>
     </div>

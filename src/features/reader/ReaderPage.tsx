@@ -28,7 +28,9 @@ import type { BookManifest } from '../../books/types.ts'
 import { db, type Quote, type ReadingPosition } from '../../db/db.ts'
 import { displayHeading, knownLanguage, readingTime, shortTitle } from '../../lib/format.ts'
 import { ErrorNote, Spinner } from '../../ui/AppShell.tsx'
-import { TABS_HEIGHT, useTabTitle } from '../../ui/tabs.ts'
+import { MiniPlayer } from '../music/MiniPlayer.tsx'
+import { NewTabButton, TabStrip } from '../../ui/TabStrip.tsx'
+import { tabsHeight, useTabsHeight, useTabTitle } from '../../ui/tabs.ts'
 import { NotesPanel } from '../notes/NotesPanel.tsx'
 import { notesPanel, passageNote, useNotesPanel, useNotesWidth } from '../notes/panel.ts'
 import { offsetsToRange } from '../quotes/quotes.ts'
@@ -56,7 +58,8 @@ import { TocList } from './TocList.tsx'
 import { useQuoteHighlights } from './useQuoteHighlights.ts'
 
 /** The reader's own bar, under the tabs where there are any. */
-const HEADER = TABS_HEIGHT + 56
+/** The bar at the top, and the tabs under it when there are any. */
+const headerHeight = () => tabsHeight() + 56
 const FOOTER = 56
 const GAP = 48
 const SIDE_PAD = 20
@@ -143,6 +146,8 @@ function Reader({
   const place = displayHeading(chapter.title) || `Part ${index + 1}`
 
   const paged = settings.mode === 'paged'
+  // Drawn again when the tabs come or go, which moves the page.
+  useTabsHeight()
   const layout = pagedLayout(settings, viewport.w, viewport.h)
 
   // Keep the book on the shelf once opened.
@@ -188,7 +193,7 @@ function Reader({
         anchorRef.current = readPagedAnchor(content, currentPage, layout.step, layout.width)
         fraction = totalPages > 1 ? currentPage / (totalPages - 1) : 1
       } else {
-        anchorRef.current = readScrollAnchor(content, HEADER)
+        anchorRef.current = readScrollAnchor(content, headerHeight())
         const max = document.documentElement.scrollHeight - window.innerHeight
         fraction = max > 0 ? Math.min(1, window.scrollY / max) : 1
       }
@@ -271,8 +276,8 @@ function Reader({
     } else {
       if (target === 'end')
         window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })
-      else if (target instanceof Element) scrollToElement(target, HEADER + 16)
-      else scrollToAnchor(content, target, HEADER)
+      else if (target instanceof Element) scrollToElement(target, headerHeight() + 16)
+      else scrollToAnchor(content, target, headerHeight())
       capture()
     }
     // capture/location intentionally excluded: this runs on content or layout changes only.
@@ -354,7 +359,7 @@ function Reader({
           const p = pageOfElement(content, el, layout.step)
           setPage(p)
           capture(p, pages)
-        } else scrollToElement(el, HEADER + 16)
+        } else scrollToElement(el, headerHeight() + 16)
       } else if (ch !== undefined) navigate(`/read/${book.id}/${ch}#${targetId}`)
     },
     [book, index, paged, layout.step, pages, capture, navigate],
@@ -375,7 +380,7 @@ function Reader({
       const content = contentRef.current
       if (!content) return
       if (paged) setPage(pageOfAnchor(content, back.anchor, layout.step))
-      else scrollToAnchor(content, back.anchor, HEADER)
+      else scrollToAnchor(content, back.anchor, headerHeight())
     } else navigate(`/read/${book.id}/${back.chapter}`, { state: { restore } satisfies NavState })
   }
 
@@ -473,7 +478,7 @@ function Reader({
       return
     }
     const r = range.getBoundingClientRect()
-    if (r.top < HEADER + 8 || r.bottom > window.innerHeight - FOOTER - 96)
+    if (r.top < headerHeight() + 8 || r.bottom > window.innerHeight - FOOTER - 96)
       window.scrollTo({
         top: Math.max(0, window.scrollY + r.top - window.innerHeight / 3),
         behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -558,69 +563,75 @@ function Reader({
     <div className="min-h-dvh bg-bg text-fg" style={{ paddingRight: notesWidth }}>
       {/* Top bar */}
       <header
-        className={`fixed left-0 z-30 flex h-14 items-center gap-2 border-b border-border bg-bg/95 px-2 backdrop-blur transition-transform duration-200 motion-reduce:transition-none ${showChrome ? '' : '-translate-y-full'}`}
-        style={{ top: TABS_HEIGHT, right: notesWidth }}
+        className={`fixed top-0 left-0 z-30 border-b border-border bg-bg/95 backdrop-blur transition-transform duration-200 motion-reduce:transition-none ${showChrome ? '' : '-translate-y-full'}`}
+        style={{ right: notesWidth }}
       >
-        <Link
-          to={`/book/${book.id}`}
-          className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
-          aria-label="Back to book"
-        >
-          <ArrowLeft className="size-5" aria-hidden />
-        </Link>
-        <div className="min-w-0 flex-1 text-center">
-          {displayHeading(chapter.title).toLowerCase() !== shortTitle(book.title).toLowerCase() && (
-            <p className="truncate text-xs text-muted">{shortTitle(book.title)}</p>
+        <div className="flex h-14 items-center gap-2 px-2">
+          <Link
+            to={`/book/${book.id}`}
+            className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
+            aria-label="Back to book"
+          >
+            <ArrowLeft className="size-5" aria-hidden />
+          </Link>
+          <div className="min-w-0 flex-1 text-center">
+            {displayHeading(chapter.title).toLowerCase() !==
+              shortTitle(book.title).toLowerCase() && (
+              <p className="truncate text-xs text-muted">{shortTitle(book.title)}</p>
+            )}
+            <p className="truncate text-sm font-medium">{displayHeading(chapter.title)}</p>
+          </div>
+          <MiniPlayer small />
+          {book.source.name === 'PDF' && (
+            <button
+              type="button"
+              onClick={() => void toPageView()}
+              className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
+              aria-label="Show as pages"
+              title="Show as pages"
+            >
+              <FileText className="size-5" aria-hidden />
+            </button>
           )}
-          <p className="truncate text-sm font-medium">{displayHeading(chapter.title)}</p>
-        </div>
-        {book.source.name === 'PDF' && (
           <button
             type="button"
-            onClick={() => void toPageView()}
-            className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
-            aria-label="Show as pages"
-            title="Show as pages"
+            onClick={toggleSpeech}
+            className={`grid size-10 place-items-center rounded-full hover:bg-surface-2 ${speaking ? 'text-accent' : ''}`}
+            aria-label={speaking ? 'Stop reading aloud' : 'Read aloud'}
+            aria-pressed={speaking}
+            title="Read aloud"
           >
-            <FileText className="size-5" aria-hidden />
+            <Headphones className="size-5" aria-hidden />
           </button>
-        )}
-        <button
-          type="button"
-          onClick={toggleSpeech}
-          className={`grid size-10 place-items-center rounded-full hover:bg-surface-2 ${speaking ? 'text-accent' : ''}`}
-          aria-label={speaking ? 'Stop reading aloud' : 'Read aloud'}
-          aria-pressed={speaking}
-          title="Read aloud"
-        >
-          <Headphones className="size-5" aria-hidden />
-        </button>
-        <button
-          type="button"
-          onClick={notesPanel.toggle}
-          className={`grid size-10 place-items-center rounded-full hover:bg-surface-2 ${notes.open ? 'text-accent' : ''}`}
-          aria-label="Notes beside the page (n)"
-          aria-pressed={notes.open}
-          title="Notes beside the page (n)"
-        >
-          <NotebookPen className="size-5" aria-hidden />
-        </button>
-        <button
-          type="button"
-          onClick={() => setPanel(panel === 'toc' ? null : 'toc')}
-          className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
-          aria-label="Table of contents (t)"
-        >
-          <List className="size-5" aria-hidden />
-        </button>
-        <button
-          type="button"
-          onClick={() => setPanel(panel === 'settings' ? null : 'settings')}
-          className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
-          aria-label="Reading settings"
-        >
-          <Type className="size-5" aria-hidden />
-        </button>
+          <button
+            type="button"
+            onClick={notesPanel.toggle}
+            className={`grid size-10 place-items-center rounded-full hover:bg-surface-2 ${notes.open ? 'text-accent' : ''}`}
+            aria-label="Notes beside the page (n)"
+            aria-pressed={notes.open}
+            title="Notes beside the page (n)"
+          >
+            <NotebookPen className="size-5" aria-hidden />
+          </button>
+          <button
+            type="button"
+            onClick={() => setPanel(panel === 'toc' ? null : 'toc')}
+            className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
+            aria-label="Table of contents (t)"
+          >
+            <List className="size-5" aria-hidden />
+          </button>
+          <button
+            type="button"
+            onClick={() => setPanel(panel === 'settings' ? null : 'settings')}
+            className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
+            aria-label="Reading settings"
+          >
+            <Type className="size-5" aria-hidden />
+          </button>
+          <NewTabButton className="grid size-10 place-items-center rounded-full hover:bg-surface-2" />
+        </div>
+        <TabStrip />
       </header>
 
       {raw.isLoading ? (
@@ -632,7 +643,7 @@ function Reader({
         <div
           className="reader-paged fixed select-text"
           style={{
-            top: HEADER,
+            top: headerHeight(),
             height: layout.height,
             left: (viewport.w - layout.width) / 2,
             width: layout.width,
@@ -659,7 +670,7 @@ function Reader({
         </div>
       ) : (
         <article
-          className="mx-auto px-5 pt-20 pb-36"
+          className="mx-auto px-5 pt-[calc(5rem+var(--tabs))] pb-36"
           style={{ maxWidth: `calc(${settings.width} * ${settings.size}px + 40px)` }}
         >
           {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- delegates clicks on in-book links, which are focusable and fire click on Enter */}
@@ -821,7 +832,7 @@ function pagedLayout(s: ReaderSettings, vw: number, vh: number) {
   const columnWidth = (width - (columns - 1) * GAP) / columns
   return {
     width,
-    height: vh - HEADER - FOOTER - 24,
+    height: vh - headerHeight() - FOOTER - 24,
     columns,
     columnStep: columnWidth + GAP,
     step: width + GAP,

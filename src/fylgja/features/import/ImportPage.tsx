@@ -22,7 +22,7 @@ const TARGET_LABEL: Record<Target, string> = {
   year: 'Year',
   status: 'Read status',
   ownership: 'Ownership',
-  best: 'Best books flag',
+  best: 'Favorite',
   link: 'Link',
   cover: 'Cover image address',
   tags: 'Categories',

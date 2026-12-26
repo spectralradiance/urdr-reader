@@ -12,7 +12,7 @@ searched, sorted, filtered and renamed; PDFs open page by page, as printed, or r
 text for those that read better that way. Next come full-text extraction for excerpt-only feeds, Wikipedia and
 offline reading. It has no social features and keeps your data on your device.
 
-In the desktop app, pages open in tabs (Ctrl+T, Ctrl+W, Ctrl+Tab, or Ctrl+click a link), and notes
+In the desktop app, pages open in tabs (the button beside Settings, Ctrl+T, Ctrl+W, Ctrl+Tab, or Ctrl+click a link), and notes
 can sit beside the book while you read (`n`); they are the book's own notes in the library.
 
 The desktop app also plays music: the songs in your music folder, which it reads and never
@@ -23,7 +23,7 @@ DarkLyrics.
 
 It also keeps your library, which used to be a separate app, Fylgja: every book you own, want
 or have read, with categories, ratings, reviews, dates, series, quotes, a yearly goal and a year
-in books. Books you open in the reader join it by themselves. It imports a Goodreads export or
+in books. Books can be laid out under the categories of any group, with every filter still working. Books you open in the reader join it by themselves. It imports a Goodreads export or
 any CSV, and can sync through a Git repository of your own.
 
 Urdr is one of three Norn apps: **Verdandi Writer** is for writing and **Skuldr Social** for
@@ -65,7 +65,8 @@ The library is a folder of JSON files in the browser's private storage: `items/`
 on opening the app, shortly after a change, every five minutes, on returning, on leaving and when
 the network is back. Edits to different things merge; two edits to the same thing are listed so
 you can choose. Reading progress and quotes sync. Your own EPUB and PDF files, and feeds, don't. Nor do music playlists and favourites, which the
-desktop app keeps in `music.json` in the library folder; Bandcamp albums are library items, and do.
+desktop app keeps in `music.json` in the library folder, or what you've listened to, which it adds to
+`listening.jsonl` there; Bandcamp albums are library items, and do.
 
 `src/fylgja/readerBridge.ts` keeps the reader's database and the library's files level.
 

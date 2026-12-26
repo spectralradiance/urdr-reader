@@ -1,9 +1,9 @@
 import { createReadStream } from 'node:fs'
-import { mkdir, readdir, readFile, stat } from 'node:fs/promises'
+import { appendFile, mkdir, readdir, readFile, stat } from 'node:fs/promises'
 import { basename, dirname, extname, join, relative } from 'node:path'
 import { Readable } from 'node:stream'
 import { parseFile } from 'music-metadata'
-import type { MusicStatus, SavedMusic, Track } from '../src/features/music/types.ts'
+import type { Listen, MusicStatus, SavedMusic, Track } from '../src/features/music/types.ts'
 import { replace } from './library.ts'
 
 /** What Chromium can play. */
@@ -24,6 +24,7 @@ const IMAGES: Record<string, string> = {
   '.png': 'image/png',
   '.webp': 'image/webp',
 }
+const LISTENS = 'listening.jsonl'
 /** Files whose tags are read at once. */
 const READERS = 6
 
@@ -55,6 +56,8 @@ type Found = Pick<Track, 'path' | 'size' | 'mtime'>
  * - GET /music/tracks gives every song; /music/file/<path> plays one; /music/cover/<path> is its
  *   album's picture. Only songs a scan found can be reached.
  * - GET and PUT /music/saved are the user's playlists and favourites.
+ * - GET /music/listens is everything heard here; POST adds to it. Each is a line of
+ *   `listening.jsonl` in the library folder, which is only ever added to.
  */
 export class Music {
   private readonly options: Options
@@ -63,21 +66,24 @@ export class Music {
   private loading: Promise<void> | undefined
   private progress = { scanning: false, done: 0, total: 0 }
   private error: string | undefined
+  /** The folder to use until the user has chosen one. */
+  private offered: string
   private folderPictures = new Map<string, Promise<string | undefined>>()
 
   constructor(options: Options) {
     this.options = options
+    this.offered = options.defaultFolder
   }
 
   private get folder() {
-    return this.index?.folder ?? this.options.defaultFolder
+    return this.index?.folder ?? this.offered
   }
 
   async serve(request: Request): Promise<Response | null> {
     const { pathname } = new URL(request.url)
     if (
       pathname !== '/music' &&
-      !/^\/music\/(tracks|scan|folder|saved|file\/|cover\/)/.test(pathname)
+      !/^\/music\/(tracks|scan|folder|saved|listens|file\/|cover\/)/.test(pathname)
     )
       return null
     await (this.loading ??= this.load())
@@ -115,6 +121,19 @@ export class Music {
             JSON.stringify(checkSaved(await request.json()), null, 2) + '\n',
           )
           return new Response(null, { status: 204 })
+        case 'GET /music/listens':
+          return Response.json(await this.listens())
+        case 'POST /music/listens': {
+          const listens = (await request.json()) as unknown
+          if (!Array.isArray(listens) || !listens.every(isListen))
+            return new Response('Not a list of songs heard', { status: 400 })
+          await mkdir(this.options.libraryFolder, { recursive: true })
+          await appendFile(
+            join(this.options.libraryFolder, LISTENS),
+            listens.map((l) => JSON.stringify(l) + '\n').join(''),
+          )
+          return new Response(null, { status: 204 })
+        }
       }
       return new Response('Method not allowed', { status: 405 })
     } catch (e) {
@@ -147,6 +166,7 @@ export class Music {
   }
 
   private async load() {
+    this.offered = await innerFolder(this.options.defaultFolder)
     try {
       const index = JSON.parse(await readFile(this.options.indexFile, 'utf8')) as Index
       if (index.v === 1 && Array.isArray(index.tracks)) this.use(index)
@@ -207,6 +227,27 @@ export class Music {
     }
   }
 
+  private async listens(): Promise<Listen[]> {
+    const text = await readFile(join(this.options.libraryFolder, LISTENS), 'utf8').catch(
+      (e: NodeJS.ErrnoException) => {
+        if (e.code === 'ENOENT') return ''
+        throw e
+      },
+    )
+    const found = new Map<string, Listen>()
+    for (const line of text.split('\n')) {
+      if (!line.trim()) continue
+      try {
+        const listen: unknown = JSON.parse(line)
+        // One sent twice, because the app closed before hearing it was saved, counts once.
+        if (isListen(listen)) found.set(listen.id, listen)
+      } catch {
+        console.warn('Skipped a damaged line in', LISTENS)
+      }
+    }
+    return [...found.values()].toSorted((a, b) => (a.at < b.at ? -1 : 1))
+  }
+
   private async play(track: Track, request: Request): Promise<Response> {
     const path = join(this.folder, track.path)
     const { size } = await stat(path)
@@ -258,6 +299,17 @@ export function byteRange(
   return start > end || start >= size ? 'invalid' : { start, end }
 }
 
+function isListen(value: unknown): value is Listen {
+  const l = value as Listen | null
+  return (
+    typeof l?.id === 'string' &&
+    !Number.isNaN(Date.parse(l.at)) &&
+    Number.isFinite(l.seconds) &&
+    l.seconds > 0 &&
+    [l.path, l.title, l.artist, l.album].every((s) => typeof s === 'string')
+  )
+}
+
 /** Refuses anything that isn't the user's playlists and favourites. */
 function checkSaved(value: unknown): SavedMusic {
   const v = value as SavedMusic
@@ -273,6 +325,13 @@ function checkSaved(value: unknown): SavedMusic {
   )
     throw new Error('not a list of playlists')
   return v
+}
+
+/** Music kept in a single folder inside the usual one, such as Music\\Collection, is that folder. */
+async function innerFolder(folder: string): Promise<string> {
+  const entries = await readdir(folder, { withFileTypes: true }).catch(() => [])
+  const seen = entries.filter((e) => !e.name.startsWith('.') && e.name !== 'desktop.ini')
+  return seen.length === 1 && seen[0].isDirectory() ? join(folder, seen[0].name) : folder
 }
 
 async function findSongs(folder: string): Promise<{ songs: Found[]; unplayable: number }> {

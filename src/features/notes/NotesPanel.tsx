@@ -6,7 +6,6 @@ import type { BookManifest } from '../../books/types.ts'
 import { db } from '../../db/db.ts'
 import { useLibrary, useLibraryVersion } from '../../fylgja/library/LibraryContext.tsx'
 import { authorName, displayHeading, shortTitle } from '../../lib/format.ts'
-import { TABS_HEIGHT } from '../../ui/tabs.ts'
 import { joinNotes, notesPanel, useNotesPanel } from './panel.ts'
 
 const SAVE_AFTER_MS = 800
@@ -58,8 +57,8 @@ export function NotesPanel({ book, place }: { book: BookManifest; place: string 
   return (
     <aside
       aria-label="Notes on this book"
-      className="fixed right-0 bottom-0 z-30 flex flex-col border-l border-border bg-surface"
-      style={{ top: TABS_HEIGHT, width, maxWidth: '100vw' }}
+      className="fixed top-0 right-0 bottom-0 z-30 flex flex-col border-l border-border bg-surface"
+      style={{ width, maxWidth: '100vw' }}
     >
       <div
         role="separator"

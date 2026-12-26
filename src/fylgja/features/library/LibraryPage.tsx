@@ -25,7 +25,7 @@ import {
 } from '../../model/types.ts'
 import { MEDIA_LABELS } from '../../sources/index.ts'
 import { fieldFilter } from '../../ui/FieldFilters.tsx'
-import { ItemRows, type ItemLayout } from '../../ui/ItemRows.tsx'
+import { ItemRows, type ItemLayout, type Selection } from '../../ui/ItemRows.tsx'
 import { fieldClass } from '../../ui/controls.tsx'
 import { OWNERSHIP_LABEL, STATUS_LABEL_ANY } from '../../ui/labels.ts'
 import { BookPicker } from '../categories/BookPicker.tsx'
@@ -33,6 +33,7 @@ import { CategoryPicker } from '../categories/CategoryPicker.tsx'
 import { EditCategory } from '../categories/EditCategory.tsx'
 import { NewCategory } from '../categories/NewCategory.tsx'
 import { categoryUrl } from '../categories/categoryUrl.ts'
+import { BY_TAG, categoriesIn, groupItems, type Shelf } from './grouping.ts'
 import { ReadingNow } from './ReadingNow.tsx'
 import { Sidebar } from './Sidebar.tsx'
 
@@ -98,6 +99,25 @@ export function LibraryPage() {
   const items = library.query(filter).filter(shownHere)
   const total = everything.filter(shownHere).length
 
+  /** The group whose categories the books are laid out under; undefined for one plain list. */
+  const grouping = [
+    { id: BY_TAG, options: tags.map((t) => t.name) },
+    ...fields.map((f) => ({ id: f.id, options: f.options })),
+  ].find((g) => g.id === params.get('group'))
+  /** What's chosen within that same group, which leaves just the one heading. */
+  const within = grouping?.id === BY_TAG ? filter.tag : filter.fields?.[grouping?.id ?? '']
+  const narrowed = items.length < total
+  const shelves =
+    grouping &&
+    groupItems(
+      items,
+      within && within !== ANY_OPTION
+        ? grouping.options.filter((o) => o.toLowerCase() === within.toLowerCase())
+        : grouping.options,
+      categoriesIn(library, grouping.id),
+      // Empty headings show where books are wanting, but only get in the way of a search.
+    ).filter((s) => s.items.length > 0 || (s.name !== null && !narrowed))
+
   const set = (name: string, value: string | undefined) => {
     const next = new URLSearchParams(params)
     if (value) next.set(name, value)
@@ -150,7 +170,7 @@ export function LibraryPage() {
     ...(filter.type ? [{ param: 'type', label: MEDIA_LABELS[filter.type].plural }] : []),
     ...(filter.status ? [{ param: 'status', label: STATUS_LABEL_ANY[filter.status] }] : []),
     ...(filter.ownership ? [{ param: 'own', label: OWNERSHIP_LABEL[filter.ownership] }] : []),
-    ...(filter.best ? [{ param: 'best', label: 'Flagged' }] : []),
+    ...(filter.best ? [{ param: 'best', label: 'Favorites' }] : []),
     ...(filter.readable ? [{ param: 'here', label: 'Can be read here' }] : []),
     ...(filter.personCategory ? [{ param: 'cat', label: `Author: ${filter.personCategory}` }] : []),
   ]
@@ -180,7 +200,7 @@ export function LibraryPage() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             {category?.group && <p className="text-xs text-[var(--muted)]">{category.group}</p>}
-            <h1 className="text-2xl font-semibold">{category?.name ?? 'Library'}</h1>
+            <h1 className="text-2xl font-semibold">{category?.name ?? 'Your books'}</h1>
             <p className="text-sm text-[var(--muted)]" aria-live="polite">
               {items.length === total
                 ? `${total} ${total === 1 ? 'item' : 'items'}`
@@ -243,6 +263,22 @@ export function LibraryPage() {
               </option>
             ))}
           </select>
+          <select
+            aria-label="Group by"
+            value={grouping?.id ?? ''}
+            onChange={(e) => set('group', e.target.value)}
+            className={`${fieldClass} max-w-56`}
+          >
+            <option value="">Not grouped</option>
+            <option value={BY_TAG}>By category</option>
+            {fields
+              .filter((f) => f.options.length > 0)
+              .map((f) => (
+                <option key={f.id} value={f.id}>
+                  By {f.name}
+                </option>
+              ))}
+          </select>
           <button
             type="button"
             className={quiet}
@@ -303,9 +339,17 @@ export function LibraryPage() {
             {category && !filter.text && chips.length === 0
               ? 'No books here yet. Choose “Add books” to put some in.'
               : filter.best && chips.length === 1 && !filter.text
-                ? 'No flags yet. Click the flag beside a book to put it here.'
+                ? 'No favorites yet. Click the heart beside a book to put it here.'
                 : 'Nothing matches.'}
           </p>
+        ) : shelves ? (
+          <Shelves
+            key={grouping.id}
+            shelves={shelves}
+            searching={Boolean(filter.text)}
+            layout={layout}
+            selection={chosen ? { ids: chosen, toggle } : undefined}
+          />
         ) : (
           <ItemRows
             items={items}
@@ -407,18 +451,18 @@ function SelectionBar({
           ))}
         </select>
         <select
-          aria-label="Flag, or take the flag off"
+          aria-label="Add to favorites, or take out"
           disabled={none}
           value=""
           onChange={(e) => {
             const best = e.target.value === 'yes'
-            void apply({ best }, best ? 'flagged' : 'not flagged')
+            void apply({ best }, best ? 'added to favorites' : 'taken out of favorites')
           }}
           className={fieldClass}
         >
-          <option value="">Set flag…</option>
-          <option value="yes">Flagged</option>
-          <option value="no">Not flagged</option>
+          <option value="">Set favorite…</option>
+          <option value="yes">Favorite</option>
+          <option value="no">Not a favorite</option>
         </select>
       </div>
       <p className="mt-2 flex flex-wrap gap-3 text-xs text-[var(--muted)]">
@@ -434,4 +478,35 @@ function SelectionBar({
       {filing && <CategoryPicker ids={[...chosen]} onClose={() => setFiling(false)} />}
     </div>
   )
+}
+
+/** Books under each category's heading. The ones in no category start folded away, except in a search. */
+function Shelves({
+  shelves,
+  searching,
+  layout,
+  selection,
+}: {
+  shelves: Shelf[]
+  searching: boolean
+  layout: ItemLayout
+  selection?: Selection
+}) {
+  return shelves.map(({ name, items }) => (
+    <details
+      key={name ?? ''}
+      open={name !== null || searching || shelves.length === 1}
+      className="mt-6"
+    >
+      <summary className="cursor-pointer border-b border-[var(--border)] pb-1.5 text-lg font-semibold">
+        {name ?? 'In none of these'}{' '}
+        <span className="text-sm font-normal text-[var(--muted)]">{items.length}</span>
+      </summary>
+      {items.length > 0 ? (
+        <ItemRows items={items} layout={layout} selection={selection} />
+      ) : (
+        <p className="py-2 text-sm text-[var(--muted)]">No books here yet.</p>
+      )}
+    </details>
+  ))
 }

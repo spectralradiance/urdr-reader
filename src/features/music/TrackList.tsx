@@ -92,8 +92,8 @@ export function TrackList({
                 onClick={() => toggleFavorite(t)}
                 disabled={!saved}
                 aria-pressed={liked}
-                aria-label={`Favourite ${t.title}`}
-                title="Favourite"
+                aria-label={`Favorite ${t.title}`}
+                title="Favorite"
                 className={icon}
               >
                 <Heart

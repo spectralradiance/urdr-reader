@@ -86,11 +86,11 @@ export function Sidebar({ onNewCategory }: { onNewCategory: () => void }) {
         New category
       </button>
       <Group
-        title={flagged?.name ?? 'Flagged'}
+        title={flagged?.name ?? 'Favorites'}
         param="best"
         open
         entries={[
-          { value: '1', label: 'All flagged', count: items.filter((i) => i.best).length },
+          { value: '1', label: 'All favorites', count: items.filter((i) => i.best).length },
           ...(flagged ? options(flagged).map((e) => ({ ...e, param: `f.${flagged.id}` })) : []),
         ]}
       />

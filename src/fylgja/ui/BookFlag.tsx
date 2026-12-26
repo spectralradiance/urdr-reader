@@ -4,7 +4,7 @@ import { useFields, useLibrary } from '../library/LibraryContext.tsx'
 import { FLAGGED_GROUP } from '../model/types.ts'
 import { BestButton } from './BestButton.tsx'
 
-/** Flags a book and, when flagged books have categories of their own, asks which it goes in. */
+/** A book's heart. When favorites have categories of their own, it also asks which it goes in. */
 export function BookFlag({
   id,
   title,
@@ -25,7 +25,7 @@ export function BookFlag({
         name={title}
         best={best}
         onSet={async (on) => {
-          // With categories, taking the flag off is a button in the dialog: it loses them.
+          // With categories, taking it out is a button in the dialog: it loses them.
           if (on || !grouped) await library.update(id, { best: on })
           if (grouped) setFiling(true)
         }}

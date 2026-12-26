@@ -1,4 +1,5 @@
 import {
+  FLAGGED_GROUP,
   MEDIA_TYPES,
   OWNERSHIPS,
   ROLES,
@@ -241,7 +242,8 @@ export function parseField(text: string): FieldDef {
   return {
     v: 1,
     id: str(o, 'id'),
-    name: str(o, 'name'),
+    // What favorites were called when the mark was a flag; a name of the user's own stays.
+    name: o.id === FLAGGED_GROUP && str(o, 'name') === 'Flagged' ? 'Favorites' : str(o, 'name'),
     options: strings(o, 'options'),
     showInList: o.showInList !== false,
     createdAt: str(o, 'createdAt'),

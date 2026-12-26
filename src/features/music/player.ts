@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import { trackUrl } from './collection.ts'
+import { addListens, trackUrl } from './collection.ts'
+import { ListeningRecorder } from './listening.ts'
 import type { BandcampRelease, Track } from './types.ts'
 
 /**
@@ -49,6 +50,7 @@ class Player {
   private inOrder: Track[] = []
   /** Songs in a row that wouldn't play, so a missing folder doesn't race through the queue. */
   private failures = 0
+  private readonly recorder = new ListeningRecorder({ send: addListens, store: localStorage })
 
   readonly subscribe = (f: () => void) => {
     this.listeners.add(f)
@@ -157,6 +159,7 @@ class Player {
 
   stop() {
     this.audio?.pause()
+    this.recorder.end()
     this.audio?.removeAttribute('src')
     this.audio?.load()
     this.set({ queue: [], at: -1, playing: false })
@@ -166,6 +169,7 @@ class Player {
   private start(at: number) {
     const track = this.state.queue[at]
     if (!track) return
+    this.recorder.begin(track)
     this.element().src = trackUrl(track)
     this.set({ at, notice: null })
     this.resume()
@@ -187,10 +191,20 @@ class Player {
       this.set({ playing: true })
       this.tellSystem()
     })
-    audio.addEventListener('playing', () => (this.failures = 0))
-    audio.addEventListener('pause', () => this.set({ playing: false }))
+    audio.addEventListener('playing', () => {
+      this.failures = 0
+      this.recorder.heard()
+    })
+    audio.addEventListener('waiting', () => this.recorder.silent())
+    audio.addEventListener('pause', () => {
+      this.recorder.silent()
+      this.set({ playing: false })
+    })
     audio.addEventListener('ended', () => this.skip(1))
-    audio.addEventListener('timeupdate', () => this.tick())
+    audio.addEventListener('timeupdate', () => {
+      if (!audio.paused) this.recorder.heard()
+      this.tick()
+    })
     audio.addEventListener('durationchange', () => this.tick())
     audio.addEventListener('error', () => {
       const track = this.current()

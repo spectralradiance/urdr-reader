@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, Menu, protocol, screen, session, shell } from 'electron'
 import { serveFile } from './files.ts'
+import { serveGoogleSignIn } from './googleSignIn.ts'
 import { serveLibrary } from './library.ts'
 import { Music } from './music.ts'
 import { localRelay } from './relay.ts'
@@ -89,6 +90,7 @@ if (app.requestSingleInstanceLock()) {
       }
       return (
         (await serveLibrary(libraryFolder, request)) ??
+        (await serveGoogleSignIn(request, (url) => shell.openExternal(url))) ??
         (await music.serve(request)) ??
         (await localRelay(request)) ??
         serveFile(root, pathname)

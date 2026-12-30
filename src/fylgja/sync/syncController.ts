@@ -3,8 +3,12 @@ import {
   EMPTY_BASE,
   NotFoundError,
   connect as connectRemote,
+  connectDrive,
   remoteFor,
   sync,
+  type Connection,
+  type DriveKind,
+  type OAuthClient,
   type Remote,
   type RemoteConfig,
   type RepoInfo,
@@ -14,7 +18,7 @@ import type { Library } from '../library/library.ts'
 import { isLibraryFile, mergeLibraryFile, type SyncConflict } from './mergeRecords.ts'
 
 /**
- * Keeps the library in step with the user's Git repository (docs/PLAN.md, phase 4): a sync
+ * Keeps the library in step with the user's Git repository, Dropbox or Google Drive (docs/PLAN.md, phase 4): a sync
  * on launch, a few seconds after each change, when the tab comes back or is left, every five
  * minutes, and when the network returns. Settings live in this browser; the token is stored apart from them and never in
  * the library files.
@@ -23,7 +27,8 @@ import { isLibraryFile, mergeLibraryFile, type SyncConflict } from './mergeRecor
 interface Saved {
   config: RemoteConfig
   branch: string
-  repo: Pick<RepoInfo, 'name' | 'webUrl' | 'isPrivate'>
+  /** `host` is missing from connections saved before there were cloud drives. */
+  repo: Pick<RepoInfo, 'name' | 'webUrl' | 'isPrivate'> & Partial<Pick<RepoInfo, 'host'>>
   base: SyncBase
   lastSynced?: string
 }
@@ -159,13 +164,26 @@ export class SyncController {
 
   /** Checks the address and token, saves them, and runs the first sync. */
   async connect(url: string, token: string): Promise<RepoInfo> {
-    const { config, info } = await connectRemote(url, token)
-    this.token = token.trim()
+    return this.use(await connectRemote(url, token), token.trim())
+  }
+
+  /** The same for a cloud drive, with the token its sign-in ended with. */
+  async connectDrive(kind: DriveKind, client: OAuthClient, token: string): Promise<RepoInfo> {
+    return this.use(await connectDrive(kind, client, token, 'Urdr'), token)
+  }
+
+  private async use({ config, info }: Connection, token: string): Promise<RepoInfo> {
+    this.token = token
     this.remote = null
     this.saved = {
       config,
       branch: info.defaultBranch,
-      repo: { name: info.name, webUrl: info.webUrl, isPrivate: info.isPrivate },
+      repo: {
+        host: info.host,
+        name: info.name,
+        webUrl: info.webUrl,
+        isPrivate: info.isPrivate,
+      },
       // A new connection starts from nothing: the first sync merges this device's library
       // with whatever is already in the repository.
       base: EMPTY_BASE,

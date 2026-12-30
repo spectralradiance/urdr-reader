@@ -25,7 +25,7 @@ DarkLyrics.
 It also keeps your library, which used to be a separate app, Fylgja: every book you own, want
 or have read, with categories, ratings, reviews, dates, series, quotes, a yearly goal and a year
 in books. Books can be laid out under the categories of any group, with every filter still working. Books you open in the reader join it by themselves. It imports a Goodreads export or
-any CSV, and can sync through a Git repository of your own.
+any CSV, and can sync through a Git repository of your own, Dropbox or Google Drive.
 
 Urdr is one of three Norn apps: **Verdandi Writer** is for writing and **Skuldr Social** for
 publishing and people. See [docs/PLAN.md](docs/PLAN.md) for the plan.
@@ -58,7 +58,7 @@ Add entries to a file in `scripts/build-library/collections/`, or add a new coll
 then run `npm run library`. Only add titles that Gutenberg marks as not copyrighted (Gutendex
 shows this as `copyright: false`).
 
-## Your library and Git sync
+## Your library and sync
 
 The library is a folder of JSON files in the browser's private storage: `items/`, `people/`,
 `fields/` (your category groups) and `goals/`. With a private repository and an access token
@@ -68,6 +68,22 @@ the network is back. Edits to different things merge; two edits to the same thin
 you can choose. Reading progress and quotes sync. Your own EPUB and PDF files, and feeds, don't. Nor do music playlists and favourites, which the
 desktop app keeps in `music.json` in the library folder, or what you've listened to, which it adds to
 `listening.jsonl` there; Bandcamp albums are library items, and do.
+
+### Cloud drives
+
+Settings can also use Dropbox or Google Drive in place of a repository, with the same merging. The
+files go in an `Urdr` folder there, and Urdr can't see the rest of the drive. Google Drive works in
+the desktop app only, as Google gives a browser no lasting sign-in.
+
+Dropbox and Google each want the app registered with them once, by whoever builds it. It's free,
+and one registration can serve Verdandi too: its README says how to make them. Put them in
+`.env.local`, which Git ignores, and build again:
+
+```
+VITE_DROPBOX_KEY=…
+VITE_GOOGLE_CLIENT_ID=…
+VITE_GOOGLE_CLIENT_SECRET=…
+```
 
 `src/fylgja/readerBridge.ts` keeps the reader's database and the library's files level.
 

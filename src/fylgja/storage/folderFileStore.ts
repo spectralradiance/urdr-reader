@@ -86,3 +86,7 @@ export const libraryFolder = async () => (await place()).folder
 export async function showLibraryFolder() {
   await ask('/show-library', { method: 'POST' })
 }
+
+export async function showBooksFolder() {
+  await ask('/show-books', { method: 'POST' })
+}

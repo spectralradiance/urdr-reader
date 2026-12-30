@@ -39,8 +39,8 @@ function ConnectForm() {
     <div className="mt-1 text-sm">
       <p className="text-[var(--muted)]">
         Keep your library in a place you own, so it’s backed up and is the same on each device where
-        you connect it. Books, quotes, reading progress and goals sync. The files of your own EPUBs
-        and PDFs stay on the device they’re on, and so do your feeds.
+        you connect it. Books, quotes, reading progress and goals sync, and with GitHub your own
+        EPUBs and PDFs too. Your feeds stay on the device they’re on.
       </p>
       <label className="mt-4 grid gap-1">
         <span className="font-medium">Sync with</span>

@@ -1,5 +1,5 @@
-// Your own EPUBs, PDFs, Markdown and text files: read once on import and kept in IndexedDB,
-// never uploaded. EPUBs, Markdown and text become chapters in the same shape as hosted books;
+// Your own EPUBs, PDFs, Markdown and text files: read once on import and kept in IndexedDB. With
+// sync on, the originals also go to the user's own repository (fylgja/sync/bookSync.ts). EPUBs, Markdown and text become chapters in the same shape as hosted books;
 // PDFs keep their pages (see pdf.ts).
 
 import JSZip from 'jszip'
@@ -70,9 +70,25 @@ async function readFile(file: NamedFile, prefix: string) {
   return { data, id, existing }
 }
 
+const REMOVED_KEY = 'books.removed'
+
+/** Books deleted from this device by hand, so sync doesn't bring them back. */
+export async function removedBooks(): Promise<Set<string>> {
+  return new Set((await db.settings.get(REMOVED_KEY))?.value as string[] | undefined)
+}
+
+async function markRemoved(id: string, removed: boolean) {
+  const ids = await removedBooks()
+  if (ids.has(id) === removed) return
+  if (removed) ids.add(id)
+  else ids.delete(id)
+  await db.settings.put({ key: REMOVED_KEY, value: [...ids] })
+}
+
 async function storeBook(manifest: BookManifest, files: BookFile[]) {
   const now = Date.now()
-  await db.transaction('rw', [db.localBooks, db.bookFiles, db.shelf], async () => {
+  await db.transaction('rw', [db.localBooks, db.bookFiles, db.shelf, db.settings], async () => {
+    await markRemoved(manifest.id, false)
     await db.bookFiles.bulkPut(files)
     await db.localBooks.put({ id: manifest.id, manifest, addedAt: now })
     await db.shelf.put({
@@ -403,7 +419,9 @@ export async function originalFile(id: string): Promise<Blob | undefined> {
  * reader's own words and keep their citation.
  */
 export async function deleteLocalBook(id: string) {
-  await db.transaction('rw', [db.localBooks, db.bookFiles, db.shelf, db.positions], async () => {
+  const tables = [db.localBooks, db.bookFiles, db.shelf, db.positions, db.settings]
+  await db.transaction('rw', tables, async () => {
+    await markRemoved(id, true)
     await db.bookFiles.where('bookId').equals(id).delete()
     await db.localBooks.delete(id)
     await db.shelf.delete(id)

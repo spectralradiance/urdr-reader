@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, Menu, protocol, screen, session, shell } from 'electron'
+import { serveBooks } from './books.ts'
 import { serveFile } from './files.ts'
 import { serveGoogleSignIn } from './googleSignIn.ts'
 import { serveLibrary } from './library.ts'
@@ -34,6 +35,8 @@ app.setPath(
 const libraryFolder = process.env.URDR_USER_DATA
   ? join(process.env.URDR_USER_DATA, 'Library')
   : join(app.getPath('documents'), 'Urdr')
+/** Every ebook, copied here whatever folder it was added from. */
+const booksFolder = join(libraryFolder, 'books')
 const boundsFile = join(app.getPath('userData'), 'window.json')
 
 protocol.registerSchemesAsPrivileged([
@@ -83,13 +86,15 @@ if (app.requestSingleInstanceLock()) {
     protocol.handle('urdr', async (request) => {
       const { host, pathname } = new URL(request.url)
       if (host !== 'app') return new Response('Not found', { status: 404 })
-      if (pathname === '/show-library' && request.method === 'POST') {
+      if (/^\/show-(library|books)$/.test(pathname) && request.method === 'POST') {
         if (request.headers.get('x-urdr') !== '1') return new Response('Forbidden', { status: 403 })
-        const problem = await shell.openPath(libraryFolder)
+        const folder = pathname === '/show-books' ? booksFolder : libraryFolder
+        const problem = await shell.openPath(folder)
         return new Response(problem || null, { status: problem ? 500 : 204 })
       }
       return (
         (await serveLibrary(libraryFolder, request)) ??
+        (await serveBooks(booksFolder, request, (path) => shell.trashItem(path))) ??
         (await serveGoogleSignIn(request, (url) => shell.openExternal(url))) ??
         (await music.serve(request)) ??
         (await localRelay(request)) ??

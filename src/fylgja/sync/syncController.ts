@@ -166,6 +166,12 @@ export class SyncController {
     return this.remote
   }
 
+  /** Where the library is synced, for the books' files, which go beside it. */
+  target(): { remote: Remote; branch: string } | null {
+    const remote = this.getRemote()
+    return remote && this.saved ? { remote, branch: this.saved.branch } : null
+  }
+
   /** Checks the address and token, saves them, and runs the first sync. */
   async connect(url: string, token: string): Promise<RepoInfo> {
     return this.use(await connectRemote(url, token), token.trim())

@@ -253,7 +253,12 @@ function LocalSource({ book, source }: { book: BookManifest; source: FileSource 
   const navigate = useNavigate()
   const [editing, setEditing] = useState(false)
   const remove = async () => {
-    if (!window.confirm(`Delete “${book.title}” from this device? Saved quotes are kept.`)) return
+    if (
+      !window.confirm(
+        `Delete “${book.title}” from this device? Saved quotes are kept, and so are copies on your other devices.`,
+      )
+    )
+      return
     await deleteLocalBook(book.id)
     navigate('/files')
   }
@@ -262,7 +267,7 @@ function LocalSource({ book, source }: { book: BookManifest; source: FileSource 
       <h2 className="font-medium">Your {source.name}</h2>
       <p className="mt-2 break-all text-muted">{source.fileName}</p>
       <p className="mt-1 text-muted">
-        {formatBytes(source.size)} · imported {source.imported}. Stored on this device only.
+        {formatBytes(source.size)} · imported {source.imported}.
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button

@@ -65,9 +65,21 @@ The library is a folder of JSON files in the browser's private storage: `items/`
 (Settings), those files sync through [git-sync](../norns-kit/packages/git-sync), as Verdandi's do:
 on opening the app, shortly after a change, every five minutes, on returning, on leaving and when
 the network is back. Edits to different things merge; two edits to the same thing are listed so
-you can choose. Reading progress and quotes sync. Your own EPUB and PDF files, and feeds, don't. Nor do music playlists and favourites, which the
+you can choose. Reading progress and quotes sync. Feeds don't. Nor do music playlists and favourites, which the
 desktop app keeps in `music.json` in the library folder, or what you've listened to, which it adds to
 `listening.jsonl` there; Bandcamp albums are library items, and do.
+
+### Ebooks
+
+Your own EPUB, PDF, Markdown and text files sync too, through GitHub (`src/fylgja/sync/bookSync.ts`).
+They're in `books/` in the same repository, named `Title - Author (id).epub`, where the ID comes from
+the file's contents. Each is sent once and fetched by the devices that lack it; Settings can leave
+that to when you ask for a book. GitHub takes no file over 100 MB, so one over 20 MB is stored as
+`….part1of3` and so on; joined in order, the parts are the file. Deleting a book from one device
+leaves it in the repository. GitHub advises keeping a repository under 5 GB.
+
+The desktop app also keeps every ebook as an ordinary file in `books/` in the library folder,
+wherever it was added from, and adds what you put there.
 
 ### Cloud drives
 

@@ -2,6 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta name="color-scheme" content="light dark" />
     <script>
       // Before anything else, and in plain old JavaScript, so it works when the rest doesn't.
       ;(function () {
@@ -53,7 +54,9 @@
     <title>Urdr</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <p style="padding: 24px; font: 18px sans-serif; opacity: 0.7">Opening your library…</p>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

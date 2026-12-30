@@ -354,17 +354,36 @@ export class Library {
     parse: (text: string) => T,
     put: (record: T) => void,
   ) {
-    const names = (await this.fs.list(dir)).filter((n) => n.endsWith('.json'))
-    for (const name of names.toSorted()) {
+    const names = (await this.fs.list(dir)).filter((n) => n.endsWith('.json')).toSorted()
+    const texts = await this.readAll(names.map((n) => `${dir}/${n}`))
+    for (const [i, name] of names.entries()) {
       const path = `${dir}/${name}`
       try {
-        const record = parse((await this.fs.read(path)) ?? '')
+        const text = texts[i]
+        if (text instanceof Error) throw text
+        const record = parse(text ?? '')
         if (`${record.id}.json` !== name) throw new Error(`its id is "${record.id}"`)
         put(record)
       } catch (e) {
         this.problems.push({ path, message: e instanceof Error ? e.message : String(e) })
       }
     }
+  }
+
+  /** Many at a time: a browser takes a moment over each file, and a library has thousands. */
+  private async readAll(paths: string[]): Promise<(string | null | Error)[]> {
+    const out: (string | null | Error)[] = []
+    let next = 0
+    const reader = async () => {
+      while (next < paths.length) {
+        const i = next++
+        out[i] = await this.fs
+          .read(paths[i])
+          .catch((e: unknown) => (e instanceof Error ? e : new Error(String(e))))
+      }
+    }
+    await Promise.all(Array.from({ length: 32 }, reader))
+    return out
   }
 
   private putPerson(p: Person) {
@@ -414,12 +433,15 @@ export class Library {
   /** Every library file and its text, as stored. Use inside `exclusive`. */
   async readFiles(): Promise<Map<string, string>> {
     const out = new Map<string, string>()
-    for (const dir of [FIELDS_DIR, GOALS_DIR, PEOPLE_DIR, ITEMS_DIR])
-      for (const name of await this.fs.list(dir))
-        if (name.endsWith('.json')) {
-          const text = await this.fs.read(`${dir}/${name}`)
-          if (text !== null) out.set(`${dir}/${name}`, text)
-        }
+    for (const dir of [FIELDS_DIR, GOALS_DIR, PEOPLE_DIR, ITEMS_DIR]) {
+      const names = (await this.fs.list(dir)).filter((n) => n.endsWith('.json'))
+      const paths = names.map((n) => `${dir}/${n}`)
+      for (const [i, text] of (await this.readAll(paths)).entries()) {
+        // A sync that took an unreadable file for a deleted one would delete it everywhere.
+        if (text instanceof Error) throw text
+        if (text !== null) out.set(paths[i], text)
+      }
+    }
     return out
   }
 

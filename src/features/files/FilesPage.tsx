@@ -48,7 +48,12 @@ type ImportRow = {
 /** Imported books are deleted from the device; hosted ones just leave the shelf. */
 const removeBook = async (b: ShelfBook) => {
   if (isLocalBook(b.bookId)) {
-    if (!window.confirm(`Delete “${b.title}” from this device? Saved quotes are kept.`)) return
+    if (
+      !window.confirm(
+        `Delete “${b.title}” from this device? Saved quotes are kept, and so are copies on your other devices.`,
+      )
+    )
+      return
     await deleteLocalBook(b.bookId)
   } else {
     await db.shelf.delete(b.bookId)
@@ -214,8 +219,8 @@ export function FilesPage() {
       </div>
       <p className="mt-1 text-sm text-muted">
         Books you can open in Urdr. Add DRM-free EPUBs, PDFs, Markdown or text files from your
-        device, or drop them here. The files stay on this device; each also gets a page in your
-        library.
+        device, or drop them here. Each gets a page in your library, and syncs to your other devices
+        if you’ve connected a GitHub repository.
       </p>
 
       {imports.length > 0 && (

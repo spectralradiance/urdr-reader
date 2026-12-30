@@ -12,6 +12,8 @@ import { LibraryProvider } from './fylgja/library/LibraryContext.tsx'
 import { ReaderBridge } from './fylgja/readerBridge.ts'
 import { MemoryFileStore, OpfsFileStore, type FileStore } from './fylgja/storage/fileStore.ts'
 import { FolderFileStore, inDesktopApp } from './fylgja/storage/folderFileStore.ts'
+import { desktopBooks } from './books/bookFolder.ts'
+import { BookSync } from './fylgja/sync/bookSync.ts'
 import { SyncProvider } from './fylgja/sync/SyncContext.tsx'
 import { SyncController } from './fylgja/sync/syncController.ts'
 import { router } from './router.tsx'
@@ -52,11 +54,12 @@ async function start() {
     ])
     const library = await Library.open(fs, SQL)
     const sync = new SyncController(library)
+    const books = new BookSync(library, sync, inDesktopApp() ? desktopBooks : null)
     root.render(
       <StrictMode>
         <QueryClientProvider client={queryClient}>
           <LibraryProvider library={library} persistent={persistent}>
-            <SyncProvider controller={sync}>
+            <SyncProvider controller={sync} books={books}>
               <RouterProvider router={router} />
             </SyncProvider>
           </LibraryProvider>
@@ -67,6 +70,7 @@ async function start() {
     // repository instead of making its own copies of them.
     await Promise.race([sync.start(), new Promise((done) => setTimeout(done, 20_000))])
     new ReaderBridge(library).start()
+    books.start()
   } catch (e) {
     console.error(e)
     root.render(

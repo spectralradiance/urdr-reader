@@ -10,9 +10,9 @@ import {
 import { offsetsToRange } from '../quotes/quotes.ts'
 import { useSettings } from '../reader/settings.ts'
 import { blockOffset, buildSegments, segmentsFrom, type Segment } from './segments.ts'
-import { loadVoices, speechSupported, voicesFor } from '@norn-apps/speech'
+import { loadVoices, speechSupported } from '@norn-apps/speech'
 import { kokoro, kokoroStatusStore, speaker } from './speaker.ts'
-import { chooseVoice, isKokoro, kokoroVoicesFor } from './voices.ts'
+import { chooseVoice, isKokoro, kokoroVoicesFor, offerVoices } from './voices.ts'
 
 const HIGHLIGHT = 'urdr-speech'
 const WORD = 'urdr-speech-word'
@@ -64,8 +64,12 @@ export function useSpeech(
 
   const voices = useQuery({ queryKey: ['tts-voices'], queryFn: loadVoices, staleTime: Infinity })
   const all = voices.data ?? []
-  const kokoroVoices = kokoroVoicesFor(lang)
-  const voice = chooseVoice(all, { lang, preferred: settings.ttsVoice })
+  const offered = offerVoices(all, {
+    lang,
+    favorites: settings.ttsFavorites,
+    favoritesOnly: settings.ttsFavoritesOnly,
+  })
+  const voice = chooseVoice(all, offered, { lang, preferred: settings.ttsVoice })
   const kokoroStatus = useSyncExternalStore(
     kokoroStatusStore.subscribe,
     kokoroStatusStore.getSnapshot,
@@ -110,13 +114,13 @@ export function useSpeech(
   }, [state.playing, title, artist])
 
   return {
-    supported: speechSupported() || kokoroVoices.length > 0,
+    supported: speechSupported() || kokoroVoicesFor(lang).length > 0,
     playing: state.playing,
     error: state.error,
-    /** The browser's own voices for the text's language. */
-    voices: voicesFor(all, lang),
+    /** The browser's own voices for the text's language (or the favorites among them). */
+    voices: offered.browser,
     /** Kokoro's neural voices, made on this device; English only. */
-    kokoroVoices,
+    kokoroVoices: offered.kokoro,
     voice,
     /** Kokoro's model: downloading, ready (on the GPU or CPU), failed. */
     kokoroStatus,
@@ -150,7 +154,7 @@ export function useSpeech(
     },
     setVoice: (uri: string) => {
       const next =
-        kokoroVoices.find((v) => v.voiceURI === uri) ?? all.find((v) => v.voiceURI === uri)
+        offered.kokoro.find((v) => v.voiceURI === uri) ?? all.find((v) => v.voiceURI === uri)
       speaker.configure({ voice: next ?? null }, { restart: true })
       void updateSettings({ ttsVoice: uri })
     },

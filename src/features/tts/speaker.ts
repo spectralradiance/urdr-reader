@@ -36,7 +36,7 @@ export const kokoro = kokoroEngine({
 })
 
 /** Passes each sentence to Kokoro or to Web Speech, by its voice. */
-const engine: SpeechEngine<Voice> = {
+export const engine: SpeechEngine<Voice> = {
   speak(utterance, on) {
     if (isKokoro(utterance.voice)) kokoro.speak(utterance as Utterance<KokoroVoice>, on)
     else webSpeechEngine()?.speak(utterance as Utterance<SpeechSynthesisVoice>, on)

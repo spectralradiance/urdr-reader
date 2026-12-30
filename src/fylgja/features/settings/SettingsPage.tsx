@@ -9,6 +9,7 @@ import { TMDB_NOTICE, tmdb } from '../../sources/tmdb.ts'
 import { FieldSettings } from './FieldSettings.tsx'
 import { LibraryFolder } from './LibraryFolder.tsx'
 import { SyncSettings } from './SyncSettings.tsx'
+import { VoiceSettings } from './VoiceSettings.tsx'
 
 type Check = { state: 'idle' | 'checking' | 'saved' } | { state: 'error'; message: string }
 
@@ -57,6 +58,8 @@ export function SettingsPage() {
         <h2 className="mb-3 font-medium">Appearance</h2>
         <ThemePicker settings={settings} update={updateSettings} />
       </section>
+
+      <VoiceSettings />
 
       <LibraryFolder />
       <SyncSettings />

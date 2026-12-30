@@ -13,9 +13,15 @@ import { useLibrary } from '../../library/LibraryContext.tsx'
 import { inDesktopApp } from '../../storage/folderFileStore.ts'
 import { googleReady, googleSignIn } from '../../sync/googleSignIn.ts'
 import type { SyncConflict } from '../../sync/mergeRecords.ts'
-import { useSyncController, useSyncState } from '../../sync/SyncContext.tsx'
+import { bookProgress } from '../../sync/bookSync.ts'
+import {
+  useBookSync,
+  useBookSyncState,
+  useSyncController,
+  useSyncState,
+} from '../../sync/SyncContext.tsx'
+import { Status, SyncActivity } from './SyncStatus.tsx'
 import { fieldClass } from '../../ui/controls.tsx'
-import { timeAgo } from '../../ui/time.ts'
 
 const buttonClass =
   'rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-fg)] disabled:opacity-60'
@@ -26,6 +32,7 @@ export function SyncSettings() {
     <section id="sync" className="mt-10">
       <h2 className="font-medium">Sync</h2>
       {status.state === 'off' || !repo ? <ConnectForm /> : <Connected />}
+      <SyncActivity />
       <Conflicts />
     </section>
   )
@@ -288,11 +295,13 @@ function GitForm() {
 
 function Connected() {
   const controller = useSyncController()
+  const books = useBookSync()
+  const bookState = useBookSyncState()
   const { status, repo } = useSyncState()
   const [confirming, setConfirming] = useState(false)
   if (!repo) return null
   const drive = repo.host === 'dropbox' || repo.host === 'googledrive'
-  const last = 'lastSynced' in status && status.lastSynced ? timeAgo(status.lastSynced) : null
+  const busy = status.state === 'syncing' || bookProgress(bookState) !== null
 
   return (
     <div className="mt-2 grid gap-3 text-sm">
@@ -309,32 +318,15 @@ function Connected() {
           its settings on your Git host if that isn’t what you want.
         </p>
       )}
-      <p aria-live="polite" className="text-[var(--muted)]">
-        {status.state === 'syncing' &&
-          (!status.files
-            ? 'Syncing…'
-            : status.files.done < status.files.total
-              ? `Getting your library: ${status.files.done.toLocaleString()} of ${status.files.total.toLocaleString()} files…`
-              : `Saving ${status.files.total.toLocaleString()} files on this device…`)}
-        {status.state === 'idle' && (last ? `Last synced ${last}.` : 'Not synced yet.')}
-        {status.state === 'offline' &&
-          `Offline. Changes are kept here and sync when you’re back online.${last ? ` Last synced ${last}.` : ''}`}
-        {status.state === 'error' && (
-          <span className="text-[var(--fg)]">
-            Sync failed: {status.message}
-            {status.needsReconnect &&
-              ` Disconnect and ${drive ? 'sign in again' : 'connect again with a new token'}.`}
-          </span>
-        )}
-      </p>
+      <Status />
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
-          onClick={() => void controller.syncNow()}
-          disabled={status.state === 'syncing'}
+          onClick={() => void controller.syncNow().then(() => books.retry())}
+          disabled={busy}
           className={buttonClass}
         >
-          Sync now
+          {busy ? 'Syncing…' : 'Sync now'}
         </button>
         {confirming ? (
           <>

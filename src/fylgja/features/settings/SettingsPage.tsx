@@ -7,7 +7,6 @@ import { useLibrary } from '../../library/LibraryContext.tsx'
 import { setTmdbKey, useTmdbKey } from '../../settings/tmdbKey.ts'
 import { TMDB_NOTICE, tmdb } from '../../sources/tmdb.ts'
 import { FieldSettings } from './FieldSettings.tsx'
-import { BookFiles } from './BookFiles.tsx'
 import { LibraryFolder } from './LibraryFolder.tsx'
 import { SyncSettings } from './SyncSettings.tsx'
 import { VoiceSettings } from './VoiceSettings.tsx'
@@ -64,7 +63,6 @@ export function SettingsPage() {
 
       <LibraryFolder />
       <SyncSettings />
-      <BookFiles />
 
       <section className="mt-10">
         <h2 className="font-medium">TMDB key for film search</h2>

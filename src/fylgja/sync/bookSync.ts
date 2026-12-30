@@ -12,6 +12,7 @@ import {
 import { db } from '../../db/db.ts'
 import type { Library } from '../library/library.ts'
 import type { SyncController } from './syncController.ts'
+import { logSync } from './syncLog.ts'
 
 /**
  * Carries the user's ebook files between devices, in `books/` in the library's own repository. The
@@ -24,7 +25,7 @@ import type { SyncController } from './syncController.ts'
  */
 
 export interface BookSyncSnapshot {
-  state: 'idle' | 'filing' | 'sending' | 'getting' | 'waiting' | 'error'
+  state: 'idle' | 'checking' | 'filing' | 'sending' | 'getting' | 'waiting' | 'error'
   /** Books dealt with in this run, and all it has to do. */
   done: number
   total: number
@@ -73,7 +74,29 @@ function wantsAll() {
 
 type Target = { remote: Remote; binary: BinaryFiles; branch: string }
 
+const size = (bytes: number) =>
+  bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${(bytes / 1e6).toFixed(1)} MB`
+
 const sleep = (seconds: number) => new Promise((done) => setTimeout(done, seconds * 1000))
+
+/** What is being done with the ebooks, in a few words; null when nothing is. */
+export function bookProgress({ state, done, total }: BookSyncSnapshot): string | null {
+  const count = `${(done + 1).toLocaleString()} of ${total.toLocaleString()}`
+  switch (state) {
+    case 'checking':
+      return 'Checking for ebooks…'
+    case 'filing':
+      return `Copying ebooks into your folder: ${count}`
+    case 'sending':
+      return `Uploading ebooks: ${count}`
+    case 'getting':
+      return `Downloading ebooks: ${count}`
+    case 'waiting':
+      return 'Waiting a few minutes, as GitHub asked'
+    default:
+      return null
+  }
+}
 
 export class BookSync {
   private readonly library: Library
@@ -114,7 +137,7 @@ export class BookSync {
       const { status } = this.sync.getSnapshot()
       if (status.state !== 'idle' || status.lastSynced === last) return
       last = status.lastSynced
-      this.schedule()
+      void this.run()
     })
     liveQuery(() => db.localBooks.toCollection().primaryKeys()).subscribe({
       next: () => this.schedule(),
@@ -202,6 +225,8 @@ export class BookSync {
   }
 
   private async level() {
+    if (this.folder || this.target())
+      this.set({ state: 'checking', done: 0, total: 0, title: undefined })
     try {
       if (this.folder) await this.file(this.folder)
       const target = this.target()
@@ -218,11 +243,14 @@ export class BookSync {
     } catch (e) {
       // Off the network: the next sync, or the network's return, starts it again.
       if (e instanceof TypeError && /fetch|network|load failed/i.test(e.message)) {
+        logSync('Lost the connection while moving ebooks; it will try again', true)
         this.set({ state: 'idle', title: undefined })
         return
       }
       console.error('Syncing the books failed', e)
-      this.set({ state: 'error', message: e instanceof Error ? e.message : String(e) })
+      const message = e instanceof Error ? e.message : String(e)
+      logSync(`Ebooks stopped: ${message}`, true)
+      this.set({ state: 'error', message })
     }
   }
 
@@ -245,6 +273,8 @@ export class BookSync {
         if (!(e instanceof HostError) || e.retryAfter === undefined || attempt === 5) throw e
         const { state } = this.snapshot
         this.set({ state: 'waiting' })
+        const minutes = Math.ceil(e.retryAfter / 60)
+        logSync(`GitHub asked Urdr to slow down; carrying on in ${minutes} min`)
         await sleep(Math.min(e.retryAfter, 3600))
         this.set({ state })
       }
@@ -255,6 +285,8 @@ export class BookSync {
     const failed = new Map(this.snapshot.failed)
     failed.set(id, e instanceof Error ? e.message : String(e))
     this.set({ failed })
+    const title = this.library.readable().get(id)?.title ?? id
+    logSync(`Couldn’t get ${title}: ${failed.get(id)}`, true)
   }
 
   private nameOf(id: string, fallback: { title: string; authors: string[] }): string {
@@ -296,10 +328,12 @@ export class BookSync {
           const book = (await db.localBooks.get(id))!
           const to = this.nameOf(id, book.manifest)
           if (to !== name) await folder.rename(name, to)
+          logSync(`Added ${book.manifest.title} from the ebooks folder`)
           filed.add(id)
         }
       } catch (e) {
         console.warn(`${name} in the books folder can’t be opened`, e)
+        logSync(`Couldn’t open ${name}: ${e instanceof Error ? e.message : String(e)}`, true)
         this.passed.add(`${name} ${files.find((f) => f.name === name)!.size}`)
       }
     }
@@ -308,6 +342,7 @@ export class BookSync {
       if (!book || !data) continue
       this.set({ state: 'filing', done: done++, total, title: book.manifest.title })
       await folder.write(this.nameOf(id, book.manifest), data)
+      logSync(`Copied ${book.manifest.title} into the ebooks folder`)
     }
   }
 
@@ -378,6 +413,7 @@ export class BookSync {
           parts.push(await this.patiently(() => target.binary.read(blob)))
         const result = await importFile(new File(parts, book.name))
         if (result.id !== id) throw new Error('The file isn’t the one this book had')
+        logSync(`Downloaded ${title} (${size(book.size)})`)
       } catch (e) {
         if (e instanceof DOMException && e.name === 'QuotaExceededError')
           throw new Error('This device is out of room for more books.', { cause: e })
@@ -407,6 +443,7 @@ export class BookSync {
       await this.add(target, batch, `Add ${n === 1 ? 'a book' : `${n} books`} from Urdr`)
       for (const [id, stored] of sent) this.books.set(id, stored)
       this.setStored()
+      logSync(`${n === 1 ? 'That ebook is' : `Those ${n} ebooks are`} now in the repository`)
       batch = []
       sent = []
       bytes = 0
@@ -428,6 +465,7 @@ export class BookSync {
         }
         for (const { blob, part } of parts)
           batch.push({ path: DIR + name + (of > 1 ? `.part${part}of${of}` : ''), blob })
+        logSync(`Uploaded ${book.manifest.title} (${size(data.size)})`)
         sent.push([book.id, { parts, of, size: data.size, name: withoutId(name) }])
         bytes += data.size
         if (sent.length >= BATCH_FILES || bytes >= BATCH_BYTES) await commit()

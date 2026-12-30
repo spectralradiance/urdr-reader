@@ -15,6 +15,7 @@ import {
   type SyncBase,
 } from '@norn-apps/git-sync'
 import type { Library } from '../library/library.ts'
+import { logSync } from './syncLog.ts'
 import { isLibraryFile, mergeLibraryFile, type SyncConflict } from './mergeRecords.ts'
 
 /**
@@ -292,6 +293,12 @@ export class SyncController {
       saved.base = result.base
       saved.lastSynced = new Date().toISOString()
       store(SETTINGS_KEY, saved)
+      const count = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'change' : 'changes'}`
+      const parts = [
+        result.pulled.length && `${count(result.pulled.length)} received`,
+        result.pushed.length && `${count(result.pushed.length)} sent`,
+      ].filter(Boolean)
+      logSync(parts.length ? `Library synced: ${parts.join(', ')}` : 'Library checked: up to date')
       const found = result.merged.flatMap((m) => m.conflicts)
       if (found.length) {
         this.conflicts = [...found, ...this.conflicts].slice(0, MAX_CONFLICTS)
@@ -300,10 +307,12 @@ export class SyncController {
       this.setStatus({ state: 'idle', lastSynced: saved.lastSynced })
     } catch (e) {
       if (isNetworkError(e)) {
+        logSync('Couldn’t reach the repository; it will try again', true)
         this.setStatus({ state: 'offline', lastSynced: saved.lastSynced })
         return
       }
       console.error('Sync failed', e)
+      logSync(`Library sync failed: ${e instanceof Error ? e.message : String(e)}`, true)
       this.setStatus({
         state: 'error',
         message: e instanceof Error ? e.message : String(e),

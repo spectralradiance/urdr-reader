@@ -310,7 +310,12 @@ function Connected() {
         </p>
       )}
       <p aria-live="polite" className="text-[var(--muted)]">
-        {status.state === 'syncing' && 'Syncing…'}
+        {status.state === 'syncing' &&
+          (!status.files
+            ? 'Syncing…'
+            : status.files.done < status.files.total
+              ? `Getting your library: ${status.files.done.toLocaleString()} of ${status.files.total.toLocaleString()} files…`
+              : `Saving ${status.files.total.toLocaleString()} files on this device…`)}
         {status.state === 'idle' && (last ? `Last synced ${last}.` : 'Not synced yet.')}
         {status.state === 'offline' &&
           `Offline. Changes are kept here and sync when you’re back online.${last ? ` Last synced ${last}.` : ''}`}

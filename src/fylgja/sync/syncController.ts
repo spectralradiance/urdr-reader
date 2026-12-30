@@ -35,7 +35,9 @@ interface Saved {
 
 export type SyncStatus =
   | { state: 'off' }
-  | { state: 'idle' | 'syncing'; lastSynced?: string }
+  | { state: 'idle'; lastSynced?: string }
+  /** `files` while a download long enough to wait for is under way. */
+  | { state: 'syncing'; files?: { done: number; total: number }; lastSynced?: string }
   | { state: 'offline'; lastSynced?: string }
   | { state: 'error'; message: string; needsReconnect: boolean; lastSynced?: string }
 
@@ -53,6 +55,8 @@ const CHANGE_DELAY_MS = 3000
 const STALE_MS = 60_000
 /** While the app is open, so another device's edits turn up without a reload. */
 const EVERY_MS = 5 * 60_000
+/** Fewer files than this arrive before a count could be read. */
+const SHOWN_FROM = 50
 
 function load<T>(key: string): T | null {
   try {
@@ -256,6 +260,14 @@ export class SyncController {
           include: isLibraryFile,
           merge: mergeLibraryFile,
           message: 'Update library from Urdr',
+          onProgress: (done, total) => {
+            if (total < SHOWN_FROM || this.saved !== saved) return
+            this.setStatus({
+              state: 'syncing',
+              files: { done, total },
+              lastSynced: saved.lastSynced,
+            })
+          },
           local: {
             read: () => this.library.readFiles(),
             apply: async (changes) => {

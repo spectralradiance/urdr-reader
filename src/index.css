@@ -2,6 +2,56 @@
 @plugin '@tailwindcss/typography';
 
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+/* Tablets and phones: fingers instead of a mouse. */
+@custom-variant touch (@media (pointer: coarse));
+
+@layer base {
+  @media (pointer: coarse) {
+    /* Tablets are held further away than phones, and have the room. See `scaled` in touch.ts. */
+    @media (min-width: 40rem) {
+      html {
+        font-size: 112.5%;
+      }
+    }
+    /* Nothing smaller than a fingertip; a class can still say otherwise. */
+    button,
+    summary,
+    select,
+    a[aria-label]:has(> svg:only-child) {
+      min-height: 2.5rem;
+    }
+    summary {
+      padding-block: 0.6rem;
+    }
+    button[aria-label]:has(> svg:only-child),
+    a[aria-label]:has(> svg:only-child) {
+      display: inline-grid;
+      min-width: 2.5rem;
+      place-items: center;
+      justify-content: center;
+    }
+    /* Among words: easier to hit, without pushing the lines apart. */
+    button.underline {
+      min-height: 0;
+      margin-block: -0.6rem;
+      padding-block: 0.6rem;
+    }
+    input[type='checkbox'],
+    input[type='radio'] {
+      width: 1.25rem;
+      height: 1.25rem;
+    }
+  }
+}
+
+/* Outside the layers, to win over the fields' own size: iPads zoom in on anything smaller. */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
 
 /* Theme tokens. The reading theme drives the whole app, so chrome and page always match. */
 :root,

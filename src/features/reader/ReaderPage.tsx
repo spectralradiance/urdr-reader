@@ -31,6 +31,7 @@ import { ErrorNote, Spinner } from '../../ui/AppShell.tsx'
 import { MiniPlayer } from '../music/MiniPlayer.tsx'
 import { NewTabButton, TabStrip } from '../../ui/TabStrip.tsx'
 import { tabsHeight, useTabsHeight, useTabTitle } from '../../ui/tabs.ts'
+import { scaled } from '../../ui/touch.ts'
 import { NotesPanel } from '../notes/NotesPanel.tsx'
 import { notesPanel, passageNote, useNotesPanel, useNotesWidth } from '../notes/panel.ts'
 import { offsetsToRange } from '../quotes/quotes.ts'
@@ -59,8 +60,8 @@ import { useQuoteHighlights } from './useQuoteHighlights.ts'
 
 /** The reader's own bar, under the tabs where there are any. */
 /** The bar at the top, and the tabs under it when there are any. */
-const headerHeight = () => tabsHeight() + 56
-const FOOTER = 56
+const headerHeight = () => tabsHeight() + scaled(56)
+const footerHeight = () => scaled(56)
 const GAP = 48
 const SIDE_PAD = 20
 
@@ -480,7 +481,7 @@ function Reader({
       return
     }
     const r = range.getBoundingClientRect()
-    if (r.top < headerHeight() + 8 || r.bottom > window.innerHeight - FOOTER - 96)
+    if (r.top < headerHeight() + 8 || r.bottom > window.innerHeight - footerHeight() - 96)
       window.scrollTo({
         top: Math.max(0, window.scrollY + r.top - window.innerHeight / 3),
         behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -630,7 +631,7 @@ function Reader({
           >
             <Type className="size-5" aria-hidden />
           </button>
-          <NewTabButton className="grid size-10 place-items-center rounded-full hover:bg-surface-2" />
+          <NewTabButton className="grid size-10 place-items-center rounded-full hover:bg-surface-2 touch:max-lg:hidden" />
         </div>
         <TabStrip />
       </header>
@@ -719,7 +720,7 @@ function Reader({
       {/* Bottom bar */}
       <footer
         className={`fixed bottom-0 left-0 z-30 border-t border-border bg-bg/95 backdrop-blur transition-transform duration-200 motion-reduce:transition-none ${showChrome || paged ? '' : 'translate-y-full'}`}
-        style={{ height: FOOTER, right: notesWidth }}
+        style={{ height: footerHeight(), right: notesWidth }}
       >
         <div className="mx-auto flex h-full max-w-3xl items-center gap-3 px-3 text-xs text-muted">
           <button
@@ -759,7 +760,7 @@ function Reader({
         <SpeechPlayer
           speech={speech}
           onClose={toggleSpeech}
-          style={{ bottom: FOOTER + 12, left: viewport.w / 2 }}
+          style={{ bottom: footerHeight() + 12, left: viewport.w / 2, maxWidth: viewport.w - 16 }}
         />
       )}
 
@@ -767,7 +768,7 @@ function Reader({
         // Two sibling buttons: a control nested inside a <button> can't be reached by keyboard.
         <div
           className="fixed bottom-20 z-30 flex -translate-x-1/2 items-center rounded-full border border-border bg-surface text-sm shadow-lg"
-          style={{ left: viewport.w / 2 }}
+          style={{ left: viewport.w / 2, maxWidth: viewport.w - 16 }}
         >
           <button
             type="button"
@@ -833,7 +834,7 @@ function pagedLayout(s: ReaderSettings, vw: number, vh: number) {
   const columnWidth = (width - (columns - 1) * GAP) / columns
   return {
     width,
-    height: vh - headerHeight() - FOOTER - 24,
+    height: vh - headerHeight() - footerHeight() - 24,
     columns,
     columnStep: columnWidth + GAP,
     step: width + GAP,
@@ -875,7 +876,7 @@ function ChapterScrubber({
             setValue(null)
           }
         }}
-        className="block h-1 w-full cursor-pointer accent-[var(--accent)]"
+        className="block h-1 w-full cursor-pointer touch:h-6 accent-[var(--accent)]"
       />
     </div>
   )

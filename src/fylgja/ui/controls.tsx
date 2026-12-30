@@ -133,7 +133,7 @@ export function TagEditor({
             type="button"
             aria-label={`Remove ${noun} ${t}`}
             onClick={() => onChange(tags.filter((x) => x !== t))}
-            className="rounded-full p-0.5 text-[var(--muted)] hover:text-[var(--fg)]"
+            className="min-h-0 min-w-0 rounded-full p-0.5 text-[var(--muted)] touch:p-2 hover:text-[var(--fg)]"
           >
             <X aria-hidden size={14} />
           </button>

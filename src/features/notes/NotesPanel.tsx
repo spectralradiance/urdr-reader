@@ -75,7 +75,7 @@ export function NotesPanel({ book, place }: { book: BookManifest; place: string 
           e.preventDefault()
           e.stopPropagation()
         }}
-        className="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize touch-none hover:bg-accent/30 focus-visible:bg-accent/30"
+        className="absolute inset-y-0 -left-1 z-10 w-2 touch:-left-3 touch:w-6 cursor-col-resize touch-none hover:bg-accent/30 focus-visible:bg-accent/30"
       />
       <div className="flex h-14 shrink-0 items-center gap-1 border-b border-border px-2">
         <div role="tablist" aria-label="Notes and quotes" className="flex flex-1 gap-1">

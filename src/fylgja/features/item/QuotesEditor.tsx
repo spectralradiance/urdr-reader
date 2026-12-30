@@ -67,7 +67,7 @@ export function QuoteBody({ quote }: { quote: Quote }) {
         <Link
           {...page}
           aria-label={`Details: ${quote.text.slice(0, 60)}`}
-          className="inline-flex items-center hover:text-[var(--fg)]"
+          className="inline-flex items-center hover:text-[var(--fg)] touch:py-2.5 touch:pr-4"
         >
           Details
           <ChevronRight aria-hidden size={12} />

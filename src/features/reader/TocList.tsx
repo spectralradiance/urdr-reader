@@ -84,13 +84,13 @@ function TocNode({
             />
           </button>
         ) : (
-          <span className="size-7 shrink-0" />
+          <span className="size-7 shrink-0 touch:size-10" />
         )}
         <Link
           to={linkTo(node.entry)}
           onClick={onNavigate}
           aria-current={isCurrent ? 'location' : undefined}
-          className={`min-w-0 flex-1 rounded px-2 py-1.5 hover:bg-surface-2 ${isCurrent ? 'font-semibold text-accent' : 'text-fg'}`}
+          className={`min-w-0 flex-1 rounded px-2 py-1.5 touch:py-2.5 hover:bg-surface-2 ${isCurrent ? 'font-semibold text-accent' : 'text-fg'}`}
         >
           {displayHeading(node.entry.title)}
         </Link>

@@ -39,7 +39,7 @@ export function LibraryShell() {
         <Outlet />
       </div>
 
-      <div className="mt-12 space-y-1 text-xs text-[var(--muted)]">
+      <div className="mt-12 flex flex-wrap gap-x-5 gap-y-1 text-xs text-[var(--muted)]">
         {[...Object.values(PROVIDERS), WIKIQUOTE].map((p) => (
           <p key={p.homepage}>
             <a href={p.homepage} className="underline" target="_blank" rel="noreferrer">

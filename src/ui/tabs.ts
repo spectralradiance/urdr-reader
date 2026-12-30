@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
+import { scaled } from './touch.ts'
 import { useLocation, useNavigate, useNavigationType, type NavigateFunction } from 'react-router'
 import { inDesktopApp } from '../fylgja/storage/folderFileStore.ts'
 
@@ -168,7 +169,7 @@ export const tabs = new TabStore()
 export const useTabs = () => useSyncExternalStore(tabs.subscribe, tabs.get)
 
 /** How much the tabs add below the bar at the top just now. */
-export const tabsHeight = () => (hasTabs && tabs.get().tabs.length > 1 ? STRIP : 0)
+export const tabsHeight = () => (hasTabs && tabs.get().tabs.length > 1 ? scaled(STRIP) : 0)
 export const useTabsHeight = () => useSyncExternalStore(tabs.subscribe, tabsHeight)
 
 /** Starts on the tab that was in front last time. Runs before the router reads the address. */

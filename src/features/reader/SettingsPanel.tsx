@@ -87,7 +87,7 @@ export function SettingsPanel({
         />
       )}
 
-      <p className="text-xs text-muted">
+      <p className="text-xs text-muted touch:hidden">
         Keys: <kbd>←</kbd> <kbd>→</kbd> turn pages · <kbd>[</kbd> <kbd>]</kbd> chapters ·{' '}
         <kbd>t</kbd> contents
       </p>

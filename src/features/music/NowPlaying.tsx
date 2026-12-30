@@ -32,9 +32,9 @@ export function NowPlaying() {
   const button = 'grid size-9 shrink-0 place-items-center rounded-full hover:bg-surface-2'
   return (
     <div role="region" aria-label="Now playing" className="border-t border-border">
-      <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4">
+      <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 touch:max-lg:gap-2">
         <Art key={track.path} track={track} className="size-10 rounded" />
-        <div className="min-w-0 flex-1 sm:max-w-56">
+        <div className="min-w-0 flex-1 sm:max-w-56 touch:max-lg:max-w-40">
           <p className="truncate text-sm font-medium">{track.title}</p>
           <p className="truncate text-xs text-muted">
             {[track.artist, track.album].filter(Boolean).join(' · ')}
@@ -85,7 +85,7 @@ export function NowPlaying() {
             aria-pressed={repeat}
             aria-label="Repeat the queue"
             title="Repeat the queue"
-            className={`${button} max-sm:hidden ${repeat ? 'text-accent' : 'text-muted'}`}
+            className={`${button} max-sm:hidden touch:max-lg:hidden ${repeat ? 'text-accent' : 'text-muted'}`}
           >
             <Repeat className="size-4" aria-hidden />
           </button>
@@ -101,7 +101,7 @@ export function NowPlaying() {
             step={0.02}
             value={volume}
             onChange={(e) => player.setVolume(Number(e.target.value))}
-            className="h-1 w-20 accent-[var(--accent)]"
+            className="h-1 w-20 touch:h-8 accent-[var(--accent)]"
           />
         </label>
         <button
@@ -165,7 +165,7 @@ function Seek() {
         aria-label="Place in the song"
         aria-valuetext={`${clock(time)} of ${clock(length)}`}
         onChange={(e) => player.seek(Number(e.target.value))}
-        className="h-1 min-w-0 flex-1 accent-[var(--accent)]"
+        className="h-1 min-w-0 flex-1 touch:h-8 accent-[var(--accent)]"
       />
       <span>{clock(length)}</span>
     </div>

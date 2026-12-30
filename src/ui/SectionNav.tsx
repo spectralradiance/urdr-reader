@@ -32,7 +32,7 @@ export function SectionNav({ section }: { section: Section | null }) {
             key={label}
             to={to}
             aria-current={on ? 'page' : undefined}
-            className={`-mb-px shrink-0 border-b-2 px-3 py-2 ${on ? 'border-accent font-medium' : 'border-transparent text-muted hover:text-fg'}`}
+            className={`-mb-px shrink-0 touch:mb-0 border-b-2 px-3 py-2 touch:py-3 ${on ? 'border-accent font-medium' : 'border-transparent text-muted hover:text-fg'}`}
           >
             {label}
           </Link>

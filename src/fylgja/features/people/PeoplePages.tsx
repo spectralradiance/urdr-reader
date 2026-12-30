@@ -110,7 +110,7 @@ export function PeoplePage() {
         {shown.map(({ person, count }) => (
           <li key={person.id} className="break-inside-avoid">
             {chosen ? (
-              <label className="flex cursor-pointer items-start gap-2 py-1.5">
+              <label className="flex cursor-pointer items-start gap-2 py-1.5 touch:py-3">
                 <input
                   type="checkbox"
                   className="mt-1.5"
@@ -123,7 +123,7 @@ export function PeoplePage() {
               <div className="flex items-center gap-3 py-1">
                 <Link
                   to={`/person/${person.id}`}
-                  className="flex min-w-0 flex-1 py-1 hover:underline"
+                  className="flex min-w-0 flex-1 py-1 touch:py-2.5 hover:underline"
                 >
                   <PersonLine person={person} count={count} />
                 </Link>

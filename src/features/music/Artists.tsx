@@ -244,7 +244,7 @@ export function Artists({
                 type="button"
                 aria-pressed={choosing ? chosen.has(a.key) : undefined}
                 onClick={() => (choosing ? toggle(a.key) : onChoose(a.name))}
-                className={`flex w-full items-baseline gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-surface ${choosing && chosen.has(a.key) ? 'bg-surface-2 text-accent' : ''}`}
+                className={`flex w-full items-baseline gap-2 rounded px-2 py-1.5 touch:items-center text-left text-sm hover:bg-surface ${choosing && chosen.has(a.key) ? 'bg-surface-2 text-accent' : ''}`}
               >
                 {choosing && (
                   <span

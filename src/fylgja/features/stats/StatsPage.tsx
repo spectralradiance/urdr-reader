@@ -204,7 +204,7 @@ function MonthBars({ finishes, months }: { finishes: Finish[]; months: number[] 
       </div>
       <p className="mt-2 min-h-10 text-sm text-[var(--muted)]">
         {at === null
-          ? 'Point at a month to see its books.'
+          ? 'Point at a month, or tap it, to see its books.'
           : `${MONTHS[at]}: ${titles(at).join(', ') || 'none finished'}`}
       </p>
     </div>

@@ -175,23 +175,31 @@ export function LibraryPage() {
     ...(filter.personCategory ? [{ param: 'cat', label: `Author: ${filter.personCategory}` }] : []),
   ]
 
+  const filterKey = [...params].filter(([k]) => !['q', 'sort', 'group'].includes(k)).join()
+
   const toggle = (id: string) => {
     const next = new Set(chosen)
     if (!next.delete(id)) next.add(id)
     setChosen(next)
   }
 
-  const sidebar = <Sidebar onNewCategory={() => setDialog('new')} />
+  const newCategory = () => setDialog('new')
 
   return (
     <div className="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8">
       <aside>
-        <details className="mb-4 rounded-md border border-[var(--border)] p-3 lg:hidden">
+        {/* A new one for each choice, so it folds away and shows the books. */}
+        <details
+          key={filterKey}
+          className="mb-4 rounded-md border border-[var(--border)] p-3 touch:py-1 lg:hidden"
+        >
           <summary className="cursor-pointer text-sm font-medium">Browse categories</summary>
-          <div className="mt-3">{sidebar}</div>
+          <div className="mt-3">
+            <Sidebar onNewCategory={newCategory} folded />
+          </div>
         </details>
         <div className="hidden lg:sticky lg:top-[calc(4.5rem+var(--tabs)+var(--music,0px))] lg:block lg:max-h-[calc(100dvh-5.5rem-var(--tabs)-var(--music,0px))] lg:overflow-y-auto lg:pr-2">
-          {sidebar}
+          <Sidebar onNewCategory={newCategory} />
         </div>
       </aside>
 
@@ -249,7 +257,7 @@ export function LibraryPage() {
             }
             value={params.get('q') ?? ''}
             onChange={(e) => set('q', e.target.value)}
-            className={`${fieldClass} min-w-0 flex-1 basis-56`}
+            className={`${fieldClass} min-w-0 flex-1 basis-56 touch:basis-40`}
           />
           <select
             aria-label="Sort by"
@@ -267,7 +275,7 @@ export function LibraryPage() {
             aria-label="Group by"
             value={grouping?.id ?? ''}
             onChange={(e) => set('group', e.target.value)}
-            className={`${fieldClass} max-w-56`}
+            className={`${fieldClass} max-w-56 touch:max-lg:max-w-44`}
           >
             <option value="">Not grouped</option>
             <option value={BY_TAG}>By category</option>

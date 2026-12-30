@@ -39,7 +39,7 @@ export function ItemRows({
       <ul
         className={
           layout === 'covers'
-            ? 'mt-4 grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-x-4 gap-y-6'
+            ? 'mt-4 grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-x-4 gap-y-6 touch:grid-cols-[repeat(auto-fill,minmax(9rem,1fr))]'
             : 'mt-2 divide-y divide-[var(--border)]'
         }
       >
@@ -87,7 +87,7 @@ export function ItemRows({
                     title={item.readerId ? 'Read' : 'There’s a free edition to read here'}
                     className={`rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 hover:border-[var(--accent)] ${
                       item.readerId ? 'text-[var(--accent)]' : 'text-[var(--muted)]'
-                    } ${layout === 'covers' ? 'absolute top-1.5 left-[2.7rem]' : ''}`}
+                    } ${layout === 'covers' ? 'absolute top-1.5 left-[2.7rem] touch:left-[3.15rem]' : ''}`}
                   >
                     <BookOpen aria-hidden size={16} />
                   </Link>
@@ -98,7 +98,8 @@ export function ItemRows({
                   title="Choose categories"
                   onClick={() => setFiling(item.id)}
                   className={`rounded-md border border-[var(--border)] bg-[var(--surface)] p-2 text-[var(--muted)] hover:border-[var(--accent)] hover:text-[var(--fg)] ${
-                    layout === 'covers' ? 'absolute top-1.5 right-1.5' : ''
+                    // On a phone the title needs the room; the book's own page has this too.
+                    layout === 'covers' ? 'absolute top-1.5 right-1.5' : 'touch:max-sm:hidden'
                   }`}
                 >
                   <FolderPlus aria-hidden size={16} />

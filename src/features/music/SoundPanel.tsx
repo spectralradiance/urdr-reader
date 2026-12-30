@@ -323,7 +323,7 @@ function Slider({
         aria-valuetext={says(value)}
         onChange={(e) => set(Number(e.target.value))}
         onDoubleClick={() => set(AS_RECORDED[name])}
-        className="h-1 w-full accent-[var(--accent)]"
+        className="h-1 w-full touch:h-8 accent-[var(--accent)]"
       />
     </label>
   )

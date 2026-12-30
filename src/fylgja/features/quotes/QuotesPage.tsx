@@ -1,4 +1,5 @@
-import { Download } from 'lucide-react'
+import { Download, SlidersHorizontal } from 'lucide-react'
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { SavedQuote } from '../../library/library.ts'
 import { useFields, useLibrary, useLibraryVersion } from '../../library/LibraryContext.tsx'
@@ -15,6 +16,8 @@ export function QuotesPage() {
   useLibraryVersion()
   const fields = useFields()
   const [params, setParams] = useSearchParams()
+  /** On touch screens the menus stay folded until asked for: they'd fill the page. */
+  const [filtering, setFiltering] = useState(false)
   const all = library.savedQuotes()
   const namesOf = ({ item, person }: SavedQuote) =>
     item ? library.creditsOf(item).map((c) => c.person.name) : [person.name]
@@ -87,7 +90,20 @@ export function QuotesPage() {
           }}
           className={`${fieldClass} min-w-0 flex-1 basis-56`}
         />
-        <FieldFilters />
+        {fields.length > 0 && (
+          <button
+            type="button"
+            aria-expanded={filtering}
+            onClick={() => setFiltering(!filtering)}
+            className={`${fieldClass} hidden items-center gap-2 touch:inline-flex`}
+          >
+            <SlidersHorizontal aria-hidden size={16} />
+            Filters{chosen.length > 0 && ` (${chosen.length})`}
+          </button>
+        )}
+        <div className={`contents ${filtering ? '' : 'touch:hidden'}`}>
+          <FieldFilters />
+        </div>
       </div>
       <p className="mt-3 text-sm text-[var(--muted)]" aria-live="polite">
         {shown.length === all.length

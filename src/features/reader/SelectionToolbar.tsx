@@ -3,6 +3,7 @@ import { useEffect, useState, type RefObject } from 'react'
 import type { BookManifest } from '../../books/types.ts'
 import { db, type Quote } from '../../db/db.ts'
 import { tabsHeight } from '../../ui/tabs.ts'
+import { isTouch, scaled } from '../../ui/touch.ts'
 import { cleanQuoteText, quoteWithCitation, rangeToOffsets } from '../quotes/quotes.ts'
 
 type Pending = { quote: Quote; rect: DOMRect }
@@ -85,16 +86,17 @@ export function SelectionToolbar({
   if (!pending) return null
 
   const { quote, rect } = pending
-  const width = 336
+  const width = Math.min(scaled(336), window.innerWidth - 16)
   const left = Math.min(
     Math.max(8, rect.left + rect.width / 2 - width / 2),
     window.innerWidth - width - 8,
   )
-  // Above the selection when there's room (clear of the top bar), otherwise below it.
+  // Above the selection when there's room (clear of the top bar), otherwise below it. On a touch
+  // screen always below: the system's own menu is above, and the selection's handles hang under it.
   const top =
-    rect.top > tabsHeight() + 120
+    !isTouch() && rect.top > tabsHeight() + 120
       ? rect.top - 52
-      : Math.min(rect.bottom + 12, window.innerHeight - 120)
+      : Math.min(rect.bottom + (isTouch() ? 36 : 12), window.innerHeight - scaled(120))
 
   const save = async () => {
     await db.quotes.put(quote)

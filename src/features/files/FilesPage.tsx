@@ -371,7 +371,7 @@ export function FilesPage() {
                     state={{ from: '/files' }}
                     aria-label={`${b.title} in your library`}
                     title="Rating, categories and notes"
-                    className="absolute top-10 right-1.5 grid size-7 place-items-center rounded-full bg-bg/85 text-muted opacity-0 shadow-sm ring-1 ring-border group-hover:opacity-100 hover:text-fg focus-visible:opacity-100"
+                    className="absolute top-10 right-1.5 touch:top-13 grid size-7 place-items-center rounded-full bg-bg/85 text-muted opacity-0 touch:opacity-100 shadow-sm ring-1 ring-border group-hover:opacity-100 hover:text-fg focus-visible:opacity-100"
                   >
                     <Library className="size-3.5" aria-hidden />
                   </Link>
@@ -383,7 +383,7 @@ export function FilesPage() {
                 onClick={() => void removeBook(b)}
                 aria-label={local ? `Delete ${b.title}` : `Remove ${b.title} from library`}
                 title={local ? 'Delete from this device' : 'Remove from library'}
-                className="absolute top-1.5 right-1.5 grid size-7 place-items-center rounded-full bg-bg/85 text-muted opacity-0 shadow-sm ring-1 ring-border group-hover:opacity-100 hover:text-fg focus-visible:opacity-100 [&[hidden]]:hidden"
+                className="absolute top-1.5 right-1.5 grid size-7 place-items-center rounded-full bg-bg/85 text-muted opacity-0 touch:opacity-100 shadow-sm ring-1 ring-border group-hover:opacity-100 hover:text-fg focus-visible:opacity-100 [&[hidden]]:hidden"
               >
                 <X className="size-4" aria-hidden />
               </button>

@@ -2,6 +2,7 @@ import { CopyPlus, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router'
 import { tabs, hasTabs, STRIP, useTabs } from './tabs.ts'
+import { scaled } from './touch.ts'
 
 /** Opens a second tab, or another. Browsers have a button of their own. */
 export function NewTabButton({ className }: { className: string }) {
@@ -34,7 +35,7 @@ export function TabStrip() {
   return (
     <div
       className="flex shrink-0 items-stretch border-t border-border bg-surface-2 text-xs"
-      style={{ height: STRIP }}
+      style={{ height: scaled(STRIP) }}
     >
       <div
         role="tablist"
@@ -57,7 +58,7 @@ export function TabStrip() {
                 aria-selected={on}
                 title={tab.title}
                 onClick={() => tabs.select(tab.id, navigate)}
-                className="h-full min-w-0 flex-1 truncate pl-3 text-left"
+                className="h-full min-h-0 min-w-0 flex-1 truncate pl-3 text-left"
               >
                 {tab.title}
               </button>
@@ -65,7 +66,7 @@ export function TabStrip() {
                 type="button"
                 onClick={() => tabs.close(tab.id, navigate)}
                 aria-label={`Close ${tab.title}`}
-                className="mx-1 grid size-5 shrink-0 place-items-center rounded hover:bg-surface-2"
+                className="mx-1 grid size-5 min-h-0 min-w-0 shrink-0 touch:size-7 place-items-center rounded hover:bg-surface-2"
               >
                 <X className="size-3" aria-hidden />
               </button>

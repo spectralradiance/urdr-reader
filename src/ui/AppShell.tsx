@@ -68,7 +68,7 @@ export function AppShell() {
     <div className="min-h-dvh pb-16 sm:pb-0">
       <header className="sticky top-0 z-20 border-b border-border bg-bg/85 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4">
-          <Link to="/" className="flex items-center gap-2 text-fg">
+          <Link to="/" className="flex items-center gap-2 text-fg touch:py-2">
             <BookOpen className="size-6 text-accent" aria-hidden />
             <span className="font-serif text-xl font-semibold tracking-tight">Urdr</span>
           </Link>
@@ -78,7 +78,7 @@ export function AppShell() {
                 key={n.to}
                 to={n.to}
                 aria-current={n.section === section ? 'true' : undefined}
-                className={`rounded-full px-3 py-1.5 text-sm transition-colors ${n.section === section ? 'bg-surface-2 text-fg' : 'text-muted hover:text-fg'}`}
+                className={`rounded-full px-3 py-1.5 text-sm transition-colors touch:py-2.5 ${n.section === section ? 'bg-surface-2 text-fg' : 'text-muted hover:text-fg'}`}
               >
                 {n.label}
               </Link>

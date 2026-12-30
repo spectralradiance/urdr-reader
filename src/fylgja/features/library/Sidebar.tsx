@@ -34,7 +34,14 @@ function tally(keys: Iterable<string | undefined>): Map<string, number> {
 }
 
 /** Everything the library can be narrowed by. Choosing an entry again lets go of it. */
-export function Sidebar({ onNewCategory }: { onNewCategory: () => void }) {
+export function Sidebar({
+  onNewCategory,
+  folded = false,
+}: {
+  onNewCategory: () => void
+  /** Only the first group starts open: for narrow screens, where the books are below all this. */
+  folded?: boolean
+}) {
   const library = useLibrary()
   useLibraryVersion()
   const everything = useItems()
@@ -98,7 +105,7 @@ export function Sidebar({ onNewCategory }: { onNewCategory: () => void }) {
         <Group
           title="Kind"
           param="type"
-          open
+          open={!folded}
           entries={MEDIA_TYPES.filter((t) => types.has(t)).map((t) => ({
             value: t,
             label: MEDIA_LABELS[t].plural,
@@ -109,7 +116,7 @@ export function Sidebar({ onNewCategory }: { onNewCategory: () => void }) {
       <Group
         title="Categories"
         param="tag"
-        open
+        open={!folded}
         entries={tags.map((t) => ({ value: t.name, label: t.name, count: t.count }))}
         empty="None yet."
       />
@@ -120,7 +127,7 @@ export function Sidebar({ onNewCategory }: { onNewCategory: () => void }) {
             key={f.id}
             title={f.name}
             param={`f.${f.id}`}
-            open={f.showInList}
+            open={!folded && f.showInList}
             entries={options(f)}
             empty="No categories yet."
           />
@@ -128,7 +135,7 @@ export function Sidebar({ onNewCategory }: { onNewCategory: () => void }) {
       <Group
         title={onlyBooks ? 'Read status' : 'Status'}
         param="status"
-        open
+        open={!folded}
         entries={STATUSES.filter((s) => statuses.has(s)).map((s) => ({
           value: s,
           label: statusLabel[s],
@@ -139,7 +146,7 @@ export function Sidebar({ onNewCategory }: { onNewCategory: () => void }) {
         <Group
           title="In Urdr"
           param="here"
-          open
+          open={!folded}
           entries={[{ value: '1', label: 'Can be read here', count: readable }]}
         />
       )}
@@ -181,7 +188,7 @@ function Group({
   if (entries.length === 0 && !empty) return null
   return (
     // Closed groups still open when something in them is chosen.
-    <details open={open || used.some((p) => params.has(p))} className="mb-3">
+    <details open={open || used.some((p) => params.has(p))} className="mb-3 break-inside-avoid">
       <summary className="cursor-pointer rounded-md py-1 text-xs font-medium text-[var(--muted)] hover:text-[var(--fg)]">
         {title}
       </summary>
@@ -202,7 +209,7 @@ function Group({
                   if (!on) next.set(own, e.value)
                   setParams(next)
                 }}
-                className={`flex w-full items-baseline gap-2 rounded-md px-2 py-1 text-left ${
+                className={`flex w-full items-baseline gap-2 rounded-md px-2 py-1 text-left touch:items-center ${
                   on ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'hover:bg-[var(--surface-2)]'
                 }`}
               >

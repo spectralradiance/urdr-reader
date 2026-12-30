@@ -577,13 +577,17 @@ function Genres({
   if (!shelves.length && !hidden.length) return <Empty />
   return (
     <>
-      <nav aria-label="Genres" className="mb-8 flex flex-wrap gap-2">
+      <nav
+        aria-label="Genres"
+        // One line to swipe along on a touch screen, where the buttons are larger.
+        className="mb-8 flex flex-wrap gap-2 touch:-mx-4 touch:flex-nowrap touch:overflow-x-auto touch:px-4 touch:[scrollbar-width:none]"
+      >
         {shelves.map((s) => (
           <button
             key={s.name}
             type="button"
             onClick={() => onChoose(s.name)}
-            className="rounded-full border border-border px-3 py-1 text-xs hover:bg-surface-2"
+            className="shrink-0 rounded-full border border-border px-3 py-1 text-xs hover:bg-surface-2 touch:text-sm"
           >
             {s.name} <span className="text-muted">{s.albums.length.toLocaleString()}</span>
           </button>
@@ -594,7 +598,7 @@ function Genres({
             type="button"
             onClick={() => hideGenre(name, false)}
             title={`Show ${name} again`}
-            className="rounded-full border border-dashed border-border px-3 py-1 text-xs text-muted hover:text-fg"
+            className="shrink-0 rounded-full border border-dashed border-border px-3 py-1 text-xs text-muted hover:text-fg"
           >
             {name}: hidden, show again
           </button>

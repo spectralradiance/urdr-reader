@@ -1,6 +1,7 @@
 import { Disc3 } from 'lucide-react'
 import { useLayoutEffect, useSyncExternalStore } from 'react'
 import { Link } from 'react-router'
+import { scaled } from '../../ui/touch.ts'
 import { NowPlaying } from './NowPlaying.tsx'
 import { player, usePlayer } from './player.ts'
 
@@ -53,7 +54,7 @@ export function MusicBar({ always }: { always: boolean }) {
   useLayoutEffect(() => {
     if (!visible) return
     const root = document.documentElement.style
-    root.setProperty('--music', `${HEIGHT}px`)
+    root.setProperty('--music', `${scaled(HEIGHT)}px`)
     return () => void root.removeProperty('--music')
   }, [visible])
 

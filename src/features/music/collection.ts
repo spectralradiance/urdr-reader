@@ -47,6 +47,10 @@ const albumFolder = (path: string) =>
     .join('/')
     .replace(/\/(cd|dis[ck])[ _-]?\d+[^/]*$/i, '')
 
+/** An album's name may say which disc it is, as in "Night (cd1)". */
+const DISC = /\s*[([]\s*(?:cd|dis[ck])\s*(\d+)\s*[)\]]\s*$/i
+const discOf = (t: Track) => Number(DISC.exec(t.album)?.[1] ?? t.disc ?? 1)
+
 /**
  * Songs as albums. Songs belong together when they share a folder and an album name, so two copies
  * of an album in different folders stay apart, and a compilation stays whole.
@@ -54,7 +58,7 @@ const albumFolder = (path: string) =>
 export function toAlbums(tracks: readonly Track[]): Album[] {
   const groups = new Map<string, Track[]>()
   for (const t of tracks) {
-    const key = `${albumFolder(t.path)}\n${t.album.toLowerCase()}`
+    const key = `${albumFolder(t.path)}\n${t.album.replace(DISC, '').toLowerCase()}`
     const group = groups.get(key)
     if (group) group.push(t)
     else groups.set(key, [t])
@@ -64,7 +68,7 @@ export function toAlbums(tracks: readonly Track[]): Album[] {
       const artists = new Set(songs.map((t) => t.albumArtist || t.artist).filter(Boolean))
       return {
         key,
-        title: songs[0].album || 'Unknown album',
+        title: songs[0].album.replace(DISC, '') || 'Unknown album',
         artist:
           artists.size === 0
             ? 'Unknown artist'
@@ -74,7 +78,7 @@ export function toAlbums(tracks: readonly Track[]): Album[] {
         year: songs.find((t) => t.year)?.year,
         tracks: songs.toSorted(
           (a, b) =>
-            (a.disc ?? 1) - (b.disc ?? 1) ||
+            discOf(a) - discOf(b) ||
             (a.track ?? 9999) - (b.track ?? 9999) ||
             compare(a.path, b.path),
         ),

@@ -19,9 +19,20 @@ export interface Entry extends Album {
   kept?: KeptAlbum
 }
 
-/** How a name is compared: no accents, brackets, punctuation or leading article. */
+/** What each Cyrillic letter is in Latin ones; two of them are silent. */
+const LATIN = new Map(
+  'а a,б b,в v,г g,ґ g,д d,е e,є ye,ж zh,з z,и i,і i,к k,л l,м m,н n,о o,п p,р r,с s,т t,у u,ф f,х kh,ц ts,ч ch,ш sh,щ shch,ъ ,ы y,ь ,э e,ю yu,я ya'
+    .split(',')
+    .map((pair) => pair.split(' ') as [string, string]),
+)
+
+/**
+ * How a name is compared: no accents, brackets, punctuation or leading article, and in Latin
+ * letters, so that Аркона is Arkona.
+ */
 export const nameKey = (name: string) => {
   const key = fold(name)
+    .replace(/[а-яєіґ]/g, (c) => LATIN.get(c) ?? c)
     .replace(/[([{].*?[)\]}]/g, ' ')
     .replace(/&/g, ' and ')
     .trim()

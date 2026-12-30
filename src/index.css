@@ -390,3 +390,23 @@ body {
 ::highlight(urdr-speech-word) {
   background-color: color-mix(in srgb, var(--accent) 60%, transparent);
 }
+
+/* The bars beside the song that's playing. */
+@keyframes playing-bar {
+  from {
+    transform: scaleY(0.25);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+.playing-bar {
+  transform-origin: bottom;
+  animation: playing-bar 1s ease-in-out infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) {
+  .playing-bar {
+    animation: none;
+    transform: scaleY(0.6);
+  }
+}

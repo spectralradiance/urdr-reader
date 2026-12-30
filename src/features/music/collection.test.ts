@@ -27,6 +27,16 @@ describe('toAlbums', () => {
     ])
   })
 
+  it('joins discs that only the album’s name tells apart', () => {
+    const albums = toAlbums([
+      track('m/X/cd2/01.mp3', { album: 'Night (cd2)', track: 1 }),
+      track('m/X/cd1/01.mp3', { album: 'Night  (cd1)', track: 1 }),
+    ])
+    expect(albums.map((a) => [a.title, a.tracks.map((t) => t.path)])).toEqual([
+      ['Night', ['m/X/cd1/01.mp3', 'm/X/cd2/01.mp3']],
+    ])
+  })
+
   it('keeps two copies apart and a compilation whole', () => {
     const albums = toAlbums([
       track('a/X/1.mp3'),

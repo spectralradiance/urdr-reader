@@ -67,3 +67,9 @@ it('goes by the folder when the songs name someone else', () => {
   const byPerson = album('Jo Smith', 'Pale Dot', 'ambient/The Flash/Pale Dot')
   expect(merged([byPerson], [kept('The Flash', 'Pale Dot: A Tribute')])).toHaveLength(1)
 })
+
+it('knows a name in Cyrillic letters and in Latin ones as the same', () => {
+  expect(merged([album('Аркона', 'Слово')], [kept('Arkona', 'Slovo')])).toEqual([
+    ['Аркона', 'Слово', 1, 'Slovo'],
+  ])
+})

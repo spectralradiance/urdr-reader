@@ -27,6 +27,7 @@ import {
 } from './collection.ts'
 import { coversFound } from './coverVersion.ts'
 import { albumGenres, artistGenres, byGenre, isMetalGenre, isNobody } from './genres.ts'
+import { hideGenre, useHiddenGenres } from './hidden.ts'
 import { listeningTotals } from './listening.ts'
 import { isMetal } from './links.ts'
 import { has, LikeAlbum, LikeArtist, useKept } from './marks.tsx'
@@ -169,6 +170,7 @@ function Collection({
     const theirs = chosenGenres.get(nameKey(name))
     return theirs?.length ? theirs.some(isMetalGenre) : playsMetal(merged, name)
   }
+  const hiddenGenres = useHiddenGenres()
   const albums = useMemo(() => {
     const found = new Set(tracks)
     const words = fold(query).split(/\s+/).filter(Boolean)
@@ -183,7 +185,7 @@ function Collection({
               has(a.kept?.tags, show) ||
               has(kept.artists.get(nameKey(a.artist))?.marks, show)
     return merged.flatMap((a) => {
-      if (!wanted(a)) return []
+      if (!wanted(a) || hiddenGenres.includes(genres.get(a.key) ?? '')) return []
       if (!a.tracks.length) {
         const text = fold(`${a.title} ${a.artist} ${a.kept?.tags.join(' ')}`)
         return !folder && words.every((w) => text.includes(w)) ? [a] : []
@@ -191,10 +193,10 @@ function Collection({
       const some = a.tracks.filter((t) => found.has(t))
       return some.length ? [{ ...a, tracks: some }] : []
     })
-  }, [merged, tracks, query, folder, show, kept.artists])
+  }, [merged, tracks, query, folder, show, kept.artists, genres, hiddenGenres])
   const songs = useMemo(
-    () => (show ? albums.flatMap((a) => a.tracks) : tracks),
-    [show, albums, tracks],
+    () => (show || hiddenGenres.length ? albums.flatMap((a) => a.tracks) : tracks),
+    [show, hiddenGenres, albums, tracks],
   )
   // An album is shown whole, even when only some of its songs match the search.
   const album = albumKey
@@ -357,6 +359,7 @@ function Collection({
               <Genres
                 albums={albums}
                 genres={genres}
+                hidden={hiddenGenres}
                 chosen={params.get('genre')}
                 onChoose={(genre) => go({ genre })}
                 onOpen={(key) => go({ album: key })}
@@ -540,13 +543,16 @@ const SHOWN = 12
 function Genres({
   albums,
   genres,
+  hidden,
   chosen,
   onChoose,
   onOpen,
   onArtists,
 }: {
+  /** Without those of hidden genres. */
   albums: Entry[]
   genres: ReadonlyMap<string, string>
+  hidden: readonly string[]
   chosen: string | null
   onChoose: (genre: string | null) => void
   onOpen: (key: string) => void
@@ -568,7 +574,7 @@ function Genres({
         <AlbumGrid albums={shelves.find((s) => s.name === chosen)?.albums ?? []} onOpen={onOpen} />
       </>
     )
-  if (!shelves.length) return <Empty />
+  if (!shelves.length && !hidden.length) return <Empty />
   return (
     <>
       <nav aria-label="Genres" className="mb-8 flex flex-wrap gap-2">
@@ -582,21 +588,43 @@ function Genres({
             {s.name} <span className="text-muted">{s.albums.length.toLocaleString()}</span>
           </button>
         ))}
+        {hidden.map((name) => (
+          <button
+            key={name}
+            type="button"
+            onClick={() => hideGenre(name, false)}
+            title={`Show ${name} again`}
+            className="rounded-full border border-dashed border-border px-3 py-1 text-xs text-muted hover:text-fg"
+          >
+            {name}: hidden, show again
+          </button>
+        ))}
       </nav>
       {shelves.map((s) => (
         <section key={s.name} aria-label={s.name} className="mb-10">
           <div className="mb-3 flex items-baseline justify-between gap-4">
             <h2 className="font-serif text-xl font-semibold">{s.name}</h2>
-            {s.albums.length > SHOWN && (
+            <span className="flex shrink-0 gap-4 text-sm text-muted">
               <button
                 type="button"
-                onClick={() => onChoose(s.name)}
-                aria-label={`See all ${s.albums.length} albums in ${s.name}`}
-                className="shrink-0 text-sm text-muted hover:text-fg"
+                onClick={() => hideGenre(s.name, true)}
+                aria-label={`Hide ${s.name}`}
+                title="Leaves this genre out of your albums, artists, songs and searches"
+                className="hover:text-fg"
               >
-                See all {s.albums.length.toLocaleString()}
+                Hide
               </button>
-            )}
+              {s.albums.length > SHOWN && (
+                <button
+                  type="button"
+                  onClick={() => onChoose(s.name)}
+                  aria-label={`See all ${s.albums.length} albums in ${s.name}`}
+                  className="hover:text-fg"
+                >
+                  See all {s.albums.length.toLocaleString()}
+                </button>
+              )}
+            </span>
           </div>
           <AlbumGrid albums={likedFirst(s.albums).slice(0, SHOWN)} onOpen={onOpen} />
         </section>

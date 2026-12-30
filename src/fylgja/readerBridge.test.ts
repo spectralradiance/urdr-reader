@@ -97,6 +97,68 @@ describe('the reader and the library', () => {
     expect(library.getItem(fagles)?.externalIds.urdr).toBeUndefined()
   })
 
+  describe('one of the user’s own files', () => {
+    const book = (library: Library, title: string, ...people: string[]) =>
+      library.addManual({ type: 'book', title, people })
+    const file = (library: Library, title: string, ...authors: string[]) =>
+      library.linkReadable({ bookId: `epub-${title}-${authors.join()}`, title, authors })
+
+    it('goes to the book it is, though its label leaves things out', async () => {
+      const { library } = await open()
+      const omens = await book(library, 'Good Omens', 'Terry Pratchett', 'Neil Gaiman')
+      const walden = await book(library, 'Walden', 'Henry Thoreau')
+      const home = await book(library, 'Always Coming Home', 'Ursula K. Le Guin')
+      const cosmos = await book(library, 'Cosmos: A Personal Voyage', 'Carl Edward Sagan')
+      const hobbit = await book(library, 'The Hobbit', 'J.R.R. Tolkien')
+      expect(await file(library, 'Good Omens', 'Terry Pratchett')).toBe(omens)
+      expect(await file(library, 'Hobbit', 'J.R.R. Tolkien')).toBe(hobbit)
+      expect(await file(library, 'Walden: Life in the Woods', 'Henry Thoreau')).toBe(walden)
+      expect(await file(library, 'Cosmos', 'Carl Sagan')).toBe(cosmos)
+      const label = 'ALWAYS COMING HOME: A NOVEL'
+      expect(await file(library, label, 'URSULA K.LE GUIN')).toBe(home)
+      // That book has its file now, so another edition is kept apart.
+      const other = await file(library, 'Always coming home : a novel', 'Ursula K Le Guin')
+      expect(other).not.toBe(home)
+      expect(library.items()).toHaveLength(6)
+    })
+
+    it('is a book of its own when that is a guess', async () => {
+      const { library } = await open()
+      const before = [
+        await book(library, 'Collected Poems', 'Ann Lee'),
+        await book(library, 'Collected Poems: Early Work', 'Ann Lee'),
+        await book(library, 'Letters', 'Ann Lee'),
+        await book(library, 'Essays: First Series', 'Ann Lee'),
+        await book(library, 'Rooted', 'Ann Lee'),
+      ]
+      const files = [
+        await file(library, 'Collected Poems: Late Work', 'Ann Lee'),
+        await file(library, 'Letters: Volume 2', 'Ann Lee'),
+        await file(library, 'Essays: Second Series', 'Ann Lee'),
+        await file(library, 'Rooted', 'Bo Lee'),
+        await file(library, 'Rooted'),
+      ]
+      expect(new Set([...before, ...files]).size).toBe(10)
+    })
+
+    it('is not taken for a translation it does not name', async () => {
+      const { library } = await open()
+      const { id } = await library.save({
+        sourceId: 'x',
+        type: 'book',
+        title: 'The Odyssey',
+        byline: 'Homer',
+        externalIds: { openLibrary: 'x' },
+        credits: [
+          { name: 'Homer', role: 'author', externalIds: {} },
+          { name: 'Emily Wilson', role: 'translator', externalIds: {} },
+        ],
+        subjects: [],
+      })
+      expect(await file(library, 'The Odyssey', 'Homer')).not.toBe(id)
+    })
+  })
+
   it('follows reading from the start to the end', async () => {
     const { library, bridge } = await open()
     await db.shelf.put(SHELF)

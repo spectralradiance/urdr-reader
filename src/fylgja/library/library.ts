@@ -214,6 +214,35 @@ const lastName = (name: string) =>
 const titleKey = (title: string, name = '') => `${fold(cleanName(title))}\n${fold(cleanName(name))}`
 const withoutSubtitle = (title: string) => title.split(/:\s/)[0]!
 
+/** Letters and digits only, so "Le Guin, U.K." and "LE GUIN U K" read the same. */
+const plainWords = (s: string) =>
+  fold(s.normalize('NFKD').replace(/\p{M}/gu, ''))
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+/** A title's words, without the article in front: files say "Hobbit" for "The Hobbit". */
+const titleWords = (s: string) => plainWords(s).replace(/^(the|an?) (?=.)/, '')
+/** First and last name: files often leave out middle names, or run initials together. */
+const personKey = (name: string) => {
+  const words = plainWords(name).split(' ')
+  return words.length > 1 ? `${words[0]} ${words.at(-1)}` : words[0]!
+}
+/** "Volume 2" and the like: a different book, not a subtitle. */
+const NUMBERED = /\b(vol|volume|book|part)\.? (\d+|[ivx]+|one|two|three|four|five)\b/i
+
+/** The same title, or the same but for a subtitle that only one of them gives. */
+function sameTitle(a: string, b: string): boolean {
+  if (titleWords(a) === titleWords(b)) return true
+  const [shortA, shortB] = [withoutSubtitle(a), withoutSubtitle(b)]
+  if (titleWords(shortA) !== titleWords(shortB)) return false
+  return (shortA === a || shortB === b) && !NUMBERED.test(a) && !NUMBERED.test(b)
+}
+
+/** Everyone in the shorter list is in the longer one, and there's someone in it. */
+function samePeople(a: string[], b: string[]): boolean {
+  const [fewer, more] = [a.map(personKey), b.map(personKey)].toSorted((x, y) => x.length - y.length)
+  return fewer!.length > 0 && fewer!.every((name) => more!.includes(name))
+}
+
 /** Tidies option names as tags are tidied, but allows longer ones. */
 export function normalizeOptions(options: readonly string[]): string[] {
   const seen = new Set<string>()
@@ -652,8 +681,9 @@ export class Library {
 
   /**
    * The item for a book in the reader, made if there's none. A book already in the library is
-   * linked only when its title and everyone credited match, so a public-domain translation isn't
-   * taken for the one on the user's shelf.
+   * linked when its title and everyone credited match. The user's own files are often labelled
+   * less carefully, so they're matched more loosely (see `looseMatch`); a hosted book isn't, so a
+   * public-domain translation isn't taken for the one on the user's shelf.
    */
   linkReadable(book: ReadableBook): Promise<string> {
     return this.serial(async () => {
@@ -665,13 +695,14 @@ export class Library {
           .map((n) => fold(cleanName(n)))
           .toSorted()
           .join('\n')
-      const match = this.allItems().find(
-        (i) =>
-          i.type === 'book' &&
-          !i.externalIds.urdr &&
-          fold(i.title) === fold(title) &&
-          names(this.creditsOf(i).map((c) => c.person.name)) === names(book.authors),
-      )
+      const match =
+        this.allItems().find(
+          (i) =>
+            i.type === 'book' &&
+            !i.externalIds.urdr &&
+            fold(i.title) === fold(title) &&
+            names(this.creditsOf(i).map((c) => c.person.name)) === names(book.authors),
+        ) ?? (/^pg\d+$/.test(book.bookId) ? undefined : this.looseMatch(title, book.authors))
       if (match) {
         await this.writeItem({
           ...match,
@@ -693,6 +724,30 @@ export class Library {
       await this.writeNew({ ...item, status: 'none' }, newPeople)
       return item.id
     })
+  }
+
+  /**
+   * The book one of the user's files is likely to be, when its label leaves out or adds a subtitle
+   * or some of the people. Only when no other book by them shares its main title, with a file or
+   * without, and never one whose translator the file doesn't name.
+   */
+  private looseMatch(title: string, authors: string[]): Item | undefined {
+    const named = new Set(authors.map(personKey))
+    const main = titleWords(withoutSubtitle(title))
+    const near = this.allItems().filter(
+      (i) =>
+        i.type === 'book' &&
+        titleWords(withoutSubtitle(i.title)) === main &&
+        samePeople(
+          this.creditsOf(i).map((c) => c.person.name),
+          authors,
+        ),
+    )
+    const [only] = near
+    if (near.length !== 1 || !only || only.externalIds.urdr) return undefined
+    if (!sameTitle(only.title, title)) return undefined
+    const translators = this.creditsOf(only).filter((c) => c.role === 'translator')
+    return translators.every((c) => named.has(personKey(c.person.name))) ? only : undefined
   }
 
   /**

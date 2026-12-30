@@ -6,6 +6,7 @@ import { parseFile } from 'music-metadata'
 import { toAlbums, type Album } from '../src/features/music/collection.ts'
 import type { Listen, MusicStatus, SavedMusic, Track } from '../src/features/music/types.ts'
 import { replace } from './library.ts'
+import { mendNames } from './names.ts'
 import { CoverFinder, IMAGES, pictureIn, pictureNear } from './pictures.ts'
 
 /** What Chromium can play. */
@@ -173,8 +174,9 @@ export class Music {
   }
 
   private use(index: Index) {
-    this.index = index
-    this.byPath = new Map(index.tracks.map((t) => [t.path, t]))
+    const tracks = index.tracks.map(mendNames)
+    this.index = { ...index, tracks }
+    this.byPath = new Map(tracks.map((t) => [t.path, t]))
     this.albums = undefined
     this.pictures.clear()
   }

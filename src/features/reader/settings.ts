@@ -110,6 +110,10 @@ export type ReaderSettings = {
   ttsRate: number
   /** voiceURI of the chosen voice; unset means the best match for the text's language. */
   ttsVoice?: string
+  /** voiceURIs of the voices marked as favorites. */
+  ttsFavorites?: string[]
+  /** Offer only the favorites when reading aloud. */
+  ttsFavoritesOnly?: boolean
 }
 
 export const DEFAULT_SETTINGS: ReaderSettings = {

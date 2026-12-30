@@ -30,8 +30,7 @@ export function ProgressEditor({ item }: { item: Item }) {
   const [error, setError] = useState<string | null>(null)
   const percent = item.progress?.percent ?? 0
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
+  const save = async () => {
     const n = Number(value)
     if (!value.trim() || !Number.isFinite(n)) return
     try {
@@ -48,18 +47,23 @@ export function ProgressEditor({ item }: { item: Item }) {
 
   return (
     <div className="text-sm">
-      <ProgressBar percent={percent} />
-      <form onSubmit={(e) => void submit(e)} className="mt-2 flex flex-wrap items-center gap-2">
-        <span className="text-xs text-[var(--muted)]">
-          {item.progress?.page ? `Page ${item.progress.page} · ` : ''}
-          {percent}%
-        </span>
+      <form
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault()
+          void save()
+        }}
+        className="flex flex-wrap items-center gap-2"
+      >
         <input
           aria-label={unit === 'page' ? 'Page you’re on' : 'Percent read'}
           inputMode="numeric"
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          placeholder={unit === 'page' ? 'Page' : '%'}
+          // Also saved on moving on to something else, so "Done" doesn't lose it.
+          onBlur={(e) => {
+            if (!e.target.form?.contains(e.relatedTarget)) void save()
+          }}
+          placeholder={unit === 'page' ? String(item.progress?.page ?? 'Page') : `${percent}%`}
           className={`${fieldClass} w-20 py-1`}
         />
         {item.pages && (

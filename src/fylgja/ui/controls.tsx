@@ -10,35 +10,31 @@ export const fieldClass =
 /** A `ref` that puts the cursor in a field the user has just asked for. */
 export const focusOnMount = (el: HTMLElement | null) => el?.focus()
 
-/** Status as a row of three buttons. */
+/** Status as a dropdown, named for the kind of thing it is. */
 export function StatusPicker({
+  id,
   type,
   value,
   onChange,
 }: {
+  id: string
   type: MediaType
   value: Status
   onChange: (s: Status) => void
 }) {
   return (
-    <div role="radiogroup" aria-label="Status" className="flex flex-wrap gap-1">
+    <select
+      id={id}
+      value={value}
+      onChange={(e) => onChange(e.target.value as Status)}
+      className={`${fieldClass} w-full`}
+    >
       {STATUSES.map((s) => (
-        <button
-          key={s}
-          type="button"
-          role="radio"
-          aria-checked={s === value}
-          onClick={() => onChange(s)}
-          className={`rounded-md border px-3 py-1 text-sm ${
-            s === value
-              ? 'border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-fg)]'
-              : 'border-[var(--border)] text-[var(--muted)] hover:text-[var(--fg)]'
-          }`}
-        >
+        <option key={s} value={s}>
           {STATUS_LABEL[type][s]}
-        </button>
+        </option>
       ))}
-    </div>
+    </select>
   )
 }
 

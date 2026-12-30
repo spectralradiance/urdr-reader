@@ -4,6 +4,16 @@ import { localDay } from '../../library/library.ts'
 import type { Item, ReadDates } from '../../model/types.ts'
 import { fieldClass } from '../../ui/controls.tsx'
 
+const day = (iso: string) =>
+  new Date(`${iso}T00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' })
+
+/** One reading in words, such as "Started Dec 30, 2026"; null when it has no dates. */
+export function readInWords({ started, finished }: ReadDates): string | null {
+  if (started && finished) return `Read ${day(started)} to ${day(finished)}`
+  if (finished) return `Finished ${day(finished)}`
+  return started ? `Started ${day(started)}` : null
+}
+
 /** The dates of each time the user read a book. */
 export function ReadsEditor({
   item,

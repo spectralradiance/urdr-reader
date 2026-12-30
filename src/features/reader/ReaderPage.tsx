@@ -75,19 +75,21 @@ export function ReaderPage() {
   // Saved position as of opening the book (null = never read). Loaded once, not live.
   const [saved, setSaved] = useState<{ id: string; position: ReadingPosition | null } | null>(null)
 
+  // After the manifest: opening a book can redo its chapters and move the place to match.
+  const opened = manifest.data?.id === id
   useEffect(() => {
-    if (id) db.positions.get(id).then((p) => setSaved({ id, position: p ?? null }))
-  }, [id])
+    if (id && opened) db.positions.get(id).then((p) => setSaved({ id, position: p ?? null }))
+  }, [id, opened])
 
   useEffect(() => {
     if (id && chapter === undefined && saved?.id === id)
       navigate(`/read/${id}/${saved.position?.chapterIndex ?? 0}`, { replace: true })
   }, [id, chapter, saved, navigate])
 
-  if (manifest.isLoading || chapter === undefined || !saved || saved.id !== id)
+  if (manifest.error) return <ErrorNote error={manifest.error} />
+  if (manifest.isLoading || (manifest.data && (chapter === undefined || saved?.id !== id)))
     return <Spinner label="Opening book…" />
-  if (manifest.error || !manifest.data)
-    return <ErrorNote error={manifest.error ?? 'Book not found'} />
+  if (!manifest.data || !saved) return <ErrorNote error="Book not found" />
   const { pdf, reflow } = manifest.data
   if (pdf && reflow && manifest.data.pdfView === 'reflow') {
     const book = reflowManifest({ ...manifest.data, reflow })

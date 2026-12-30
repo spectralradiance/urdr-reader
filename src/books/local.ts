@@ -6,7 +6,7 @@ import JSZip from 'jszip'
 import { db, type BookFile } from '../db/db.ts'
 import { chooseMeta } from './fileNames.ts'
 import { detectDrm } from './parse/drm.ts'
-import { parseEpub, type DomParserLike } from './parse/epub.ts'
+import { EPUB_READER, parseEpub, type DomParserLike, type ParsedEpub } from './parse/epub.ts'
 import { inspectPdf, openPdf, PdfPasswordError } from './pdf.ts'
 import { chapterize, decodeText, markdownBlocks, textBlocks } from './textBook.ts'
 import type { BookManifest, BookSource, FileSource } from './types.ts'
@@ -249,25 +249,12 @@ export async function importEpub(
       size: file.size,
       imported: today(),
     },
-    toc: parsed.toc,
-    chapters: parsed.chapters.map((ch, index) => ({
-      index,
-      title: ch.title,
-      file: `ch-${index}.html`,
-      words: ch.words,
-    })),
-    anchors: parsed.anchors,
-    totalWords,
     hasLicense: false,
+    ...epubContents(parsed),
   }
 
   const files: BookFile[] = [
-    ...parsed.chapters.map((ch, i) => ({ bookId: id, path: `ch-${i}.html`, text: ch.html })),
-    ...[...parsed.images].map(([name, bytes]) => ({
-      bookId: id,
-      path: `images/${name}`,
-      blob: imageBlob(name, bytes),
-    })),
+    ...epubFiles(id, parsed),
     { bookId: id, path: 'original.epub', blob: new Blob([data], { type: 'application/epub+zip' }) },
   ]
   if (parsed.cover)
@@ -281,11 +268,108 @@ export async function importEpub(
   return { status: 'added', id, title: manifest.title, warnings: parsed.warnings }
 }
 
-export async function localManifest(id: string): Promise<BookManifest> {
+/** What a manifest takes from the text itself. */
+const epubContents = (parsed: ParsedEpub) => ({
+  toc: parsed.toc,
+  chapters: parsed.chapters.map((ch, index) => ({
+    index,
+    title: ch.title,
+    file: `ch-${index}.html`,
+    words: ch.words,
+  })),
+  anchors: parsed.anchors,
+  totalWords: parsed.chapters.reduce((n, ch) => n + ch.words, 0),
+  reader: EPUB_READER,
+})
+
+const epubFiles = (id: string, parsed: ParsedEpub): BookFile[] => [
+  ...parsed.chapters.map((ch, i) => ({ bookId: id, path: `ch-${i}.html`, text: ch.html })),
+  ...[...parsed.images].map(([name, bytes]) => ({
+    bookId: id,
+    path: `images/${name}`,
+    blob: imageBlob(name, bytes),
+  })),
+]
+
+const rereading = new Map<string, Promise<BookManifest>>()
+
+export async function localManifest(id: string, parser?: DomParserLike): Promise<BookManifest> {
   const book = await db.localBooks.get(id)
   if (!book) throw new Error('This book is no longer on this device')
-  return book.manifest
+  if (!id.startsWith('epub-') || (book.manifest.reader ?? 1) >= EPUB_READER) return book.manifest
+  let run = rereading.get(id)
+  if (!run) {
+    run = reread(book.manifest, parser ?? new DOMParser())
+      .catch((e: unknown) => {
+        console.error('Reading this book again failed; keeping it as it was', e)
+        return book.manifest
+      })
+      .finally(() => rereading.delete(id))
+    rereading.set(id, run)
+  }
+  return run
 }
+
+/**
+ * A book imported by older reading code, read again from its original file, so repairs to the
+ * contents reach it. The place in it moves to the same words in the new chapters. Saved quotes
+ * point into the old ones, here and in the library, so a book with quotes stays as it is.
+ */
+async function reread(old: BookManifest, parser: DomParserLike): Promise<BookManifest> {
+  const { id } = old
+  const original = (await db.bookFiles.get([id, 'original.epub']))?.blob
+  if (!original || (await db.quotes.where('bookId').equals(id).count())) return old
+  const parsed = await parseEpub(await original.arrayBuffer(), parser)
+  const contents = epubContents(parsed)
+  if (!contents.totalWords) return old
+  const next: BookManifest = { ...old, ...contents }
+
+  const same = JSON.stringify([old.toc, old.chapters]) === JSON.stringify([next.toc, next.chapters])
+  if (same) {
+    const marked = { ...old, reader: EPUB_READER }
+    await db.localBooks.where('id').equals(id).modify({ manifest: marked })
+    return marked
+  }
+
+  // Blocks run in the same order through both, however they're divided into chapters.
+  const blocksIn = (html: string | undefined) =>
+    childCount(
+      parser.parseFromString(`<!doctype html><html><body>${html ?? ''}</body></html>`, 'text/html'),
+    )
+  const before = await db.bookFiles.bulkGet(
+    old.chapters.map((ch): [string, string] => [id, ch.file]),
+  )
+  const oldCounts = before.map((f) => blocksIn(f?.text))
+  const newCounts = parsed.chapters.map((ch) => blocksIn(ch.html))
+  const total = (counts: number[]) => counts.reduce((n, c) => n + c, 0)
+  if (!total(oldCounts) || total(oldCounts) !== total(newCounts))
+    throw new Error('The text divides differently from before')
+
+  return db.transaction('rw', [db.localBooks, db.bookFiles, db.positions, db.quotes], async () => {
+    if (await db.quotes.where('bookId').equals(id).count()) return old
+    const current = await db.localBooks.get(id)
+    if (!current) return old
+    // The title and authors may have been corrected since.
+    const { title, authors } = current.manifest
+    const manifest = { ...next, title, authors }
+    await db.bookFiles.bulkDelete(old.chapters.map((ch): [string, string] => [id, ch.file]))
+    await db.bookFiles.bulkPut(epubFiles(id, parsed))
+    await db.localBooks.put({ ...current, manifest })
+    const place = await db.positions.get(id)
+    if (place) {
+      let block = total(oldCounts.slice(0, place.chapterIndex)) + place.block
+      let chapterIndex = 0
+      while (chapterIndex < newCounts.length - 1 && block >= newCounts[chapterIndex])
+        block -= newCounts[chapterIndex++]
+      // Just newer, so the library takes the new place instead of putting the old one back.
+      await db.positions.put({ ...place, chapterIndex, block, updatedAt: place.updatedAt + 1 })
+    }
+    return manifest
+  })
+}
+
+const childCount = (doc: Document) =>
+  [...doc.body.childNodes].filter((n) => n.nodeType === 1).length
 
 export async function localText(id: string, path: string): Promise<string> {
   const file = await db.bookFiles.get([id, path])

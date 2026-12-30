@@ -48,6 +48,8 @@ export type BookManifest = {
   anchors: Record<string, number>
   totalWords: number
   hasLicense: boolean
+  /** An imported EPUB: the version of the reading code its chapters came from. */
+  reader?: number
   /**
    * PDFs are shown as pages, not reflowed chapters: `chapters` is empty, and positions and TOC
    * entries use the page index where other books use the chapter index.

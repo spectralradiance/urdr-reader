@@ -32,6 +32,9 @@ const MAX_CHAPTER_WORDS = 12_000
 const TARGET_PART_WORDS = 6_000
 const TEXT = 3
 
+/** Goes up when books already imported should be read again (see `rereadIfOld` in local.ts). */
+export const EPUB_READER = 2
+
 export async function parseEpub(
   data: ArrayBuffer | Uint8Array,
   parser: DomParserLike,
@@ -88,7 +91,12 @@ export async function parseEpub(
   // 3. Spine documents → flat list of top-level blocks, with Gutenberg boilerplate removed
   let license: string | undefined
   const docs: { path: string; ids: Map<string, Element>; blocks: Node[] }[] = []
+  const boilerplateIds = new Set<string>()
   for (const path of spine) {
+    if (!zip.file(path)) {
+      warnings.push(`Missing ${path}`)
+      continue
+    }
     const src = await readText(path)
     let doc = parser.parseFromString(src, 'text/xml')
     if (findAll(doc, 'parsererror').length > 0) doc = parser.parseFromString(src, 'text/html')
@@ -100,6 +108,8 @@ export async function parseEpub(
       if (id === 'pg-header' || id === 'pg-footer' || /\bpg-boilerplate\b/.test(cls)) {
         if (id === 'pg-footer' || /\bpgfooter\b/.test(cls))
           license = (license ?? '') + serializeNode(el)
+        for (const gone of [el, ...findAll(el, '*')])
+          boilerplateIds.add(`${path}#${gone.getAttribute('id')}`)
         el.parentNode?.removeChild(el)
       }
     }
@@ -126,9 +136,18 @@ export async function parseEpub(
     return el ? blockIndexOf.get(el) : nonNegative(docStart(doc))
   }
 
-  const toc = rawToc
-    .map((entry) => ({ ...entry, block: locate(entry.path, entry.frag) }))
-    .filter((entry): entry is RawTocEntry & { block: number } => entry.block !== undefined)
+  let toc = repairToc(
+    rawToc,
+    docs,
+    blocks.map((b) => b.node),
+    locate,
+    (path) => nonNegative(docStart(docs.findIndex((d) => d.path === path))),
+    (e) => boilerplateIds.has(`${e.path}#${e.frag}`),
+  )
+  // A list of one or two entries ("Start") for a book in many parts says nothing about them.
+  const headed = docs.filter((d) => headingText(d.blocks)).length
+  const withText = docs.filter((d) => d.blocks.some((n) => textWords(n) > 0)).length
+  if ((toc.length < 2 && withText > 1) || (toc.length < 4 && headed >= 8)) toc = []
 
   // 4. Split into chapters at the shallowest TOC level with enough entries
   const levels = toc.map((e) => e.level)
@@ -151,11 +170,11 @@ export async function parseEpub(
     warnings.push('No usable table of contents; splitting by spine document')
     docs.forEach((d, doc) => {
       const start = docStart(doc)
-      if (start >= 0)
-        splits.push({
-          block: start,
-          title: headingText(d.blocks) ?? `Section ${splits.length + 1}`,
-        })
+      if (start < 0) return
+      const named = headingText(d.blocks) || openingTitle(d.blocks)
+      // Footnotes and pictures kept in files of their own stay with what they follow.
+      if (!named && splits.length && d.blocks.reduce((n, b) => n + textWords(b), 0) < 100) return
+      splits.push({ block: start, title: named || `Section ${splits.length + 1}` })
     })
   }
 
@@ -322,9 +341,12 @@ export async function parseEpub(
     chapterIndex: chapterOfBlock(e.block),
     anchor: e.frag,
   }))
+  // No list worth having: the chapters themselves make one.
+  if (toc.length === 0)
+    ranges.forEach((r, i) => tocOut.push({ title: r.title, level: 1, chapterIndex: i }))
   for (const e of tocOut)
     if (e.anchor && anchors[e.anchor] === undefined) anchors[e.anchor] = e.chapterIndex
-  if (ranges[0]?.title === 'Front matter')
+  if (toc.length > 0 && ranges[0]?.title === 'Front matter')
     tocOut.unshift({ title: 'Front matter', level: 1, chapterIndex: 0 })
 
   // Cover
@@ -400,6 +422,102 @@ function readNcx(doc: Document, ncxPath: string): RawTocEntry[] {
   const navMap = findAll(doc, 'navMap')[0]
   if (navMap) walk(navMap, 1)
   return out
+}
+
+type LocatedEntry = RawTocEntry & { block: number }
+
+/**
+ * Finds where each contents entry begins. Some conversions leave a list whose links are wrong:
+ * they point at ids the files don't have, or all at the title page. An entry with a file to
+ * itself goes to the start of it; entries sent to the same place go to the headings (or lines)
+ * with their titles.
+ */
+function repairToc(
+  raw: RawTocEntry[],
+  docs: { ids: Map<string, Element> }[],
+  blocks: Node[],
+  locate: (path: string, frag?: string) => number | undefined,
+  startOf: (path: string) => number | undefined,
+  isBoilerplate: (entry: RawTocEntry) => boolean,
+): LocatedEntry[] {
+  const found = raw.map((entry) => ({ ...entry, block: locate(entry.path, entry.frag) }))
+  const isBroken = (e: (typeof found)[number]) =>
+    e.block === undefined && startOf(e.path) !== undefined && !isBoilerplate(e)
+  const located = (list: typeof found) =>
+    list.filter((e): e is LocatedEntry => e.block !== undefined)
+  if (!found.some(isBroken)) return located(found)
+
+  const headings = new Map<string, number[]>()
+  const lines = new Map<string, number[]>()
+  const note = (map: Map<string, number[]>, text: string | null, block: number) => {
+    const key = letters(text)
+    if (key.length > 1) map.set(key, [...(map.get(key) ?? []), block])
+  }
+  blocks.forEach((node, i) => {
+    // A title may run over a few lines: "Chapter 2", then "Rebellion and revolution".
+    let text = ''
+    for (const line of blocks.slice(i, i + 4)) {
+      if (!clean(line.textContent)) {
+        if (!text) break
+        continue
+      }
+      text += line.textContent ?? ''
+      if (text.length > 300) break
+      note(lines, text, i)
+    }
+    if (node.nodeType !== ELEMENT) return
+    for (const el of [node as Element, ...findAll(node as Element, '*')])
+      if (/^h[1-6]$/.test(el.localName)) note(headings, el.textContent, i)
+  })
+  const only = (list: number[] | undefined) => (list?.length === 1 ? list[0] : undefined)
+  const byTitle = (title: string) =>
+    only(headings.get(letters(title))) ?? only(lines.get(letters(title)))
+
+  const aimedAt = new Map<number | undefined, number>()
+  for (const e of found) {
+    const at = startOf(e.path)
+    if (isBroken(e) || (!e.frag && e.block === at)) aimedAt.set(at, (aimedAt.get(at) ?? 0) + 1)
+  }
+  let nextId = 0
+  const usedIds = new Set(docs.flatMap((d) => [...d.ids.keys()]))
+  const repaired = found.map((e) => {
+    const start = startOf(e.path)
+    const shared = (aimedAt.get(start) ?? 0) > 1
+    const broken = isBroken(e)
+    if (!broken && !(shared && !e.frag && e.block === start)) return e
+    const block = shared ? (byTitle(e.title) ?? (broken ? undefined : start)) : start
+    if (block === undefined || (!broken && block === start)) return { ...e, block }
+    // Give the link something to land on when it isn't the start of a chapter.
+    const node = blocks[block]
+    if (node.nodeType !== ELEMENT) return { ...e, block, frag: undefined }
+    let id = (node as Element).getAttribute('id')
+    if (!id) {
+      do id = `toc-${++nextId}`
+      while (usedIds.has(id))
+      ;(node as Element).setAttribute('id', id)
+    }
+    return { ...e, block, frag: id }
+  })
+  return located(repaired)
+}
+
+/** Letters and digits only, so spacing and punctuation don't keep a title from its heading. */
+function letters(text: string | null): string {
+  return (text ?? '')
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, '')
+}
+
+/** A short first line that reads as a title ("Book 2", or "Chapter 2" then "Chance"). */
+function openingTitle(nodes: Node[]): string | undefined {
+  const [first, second] = nodes.map((n) => clean(n.textContent)).filter(Boolean)
+  const short = (t: string | undefined) => t && t.length <= 80 && !/[.,;:!?…]["”’)]*$/.test(t)
+  if (first && /^((chapter|part|book)\s+)?([\divxlc]+)\.?$/i.test(first) && first.length < 20) {
+    const name = first.replace(/\.$/, '')
+    return short(second) && !/^\d+$/.test(second) ? `${name}. ${second}` : name
+  }
+  return short(first) ? first : undefined
 }
 
 /** Children of the innermost single-child wrapper under <body>. */

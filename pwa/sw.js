@@ -15,10 +15,23 @@ self.addEventListener('install', (event) => {
     caches
       .open(APP)
       // Past the browser's own cache, which may hold an older index.html.
-      .then((cache) => cache.addAll(__FILES__.map((f) => new Request(f, { cache: 'reload' }))))
+      .then((cache) => Promise.all(__FILES__.map((f) => fresh(cache, f))))
       .then(() => self.skipWaiting()),
   )
 })
+
+/**
+ * The site answers a missing file with its page, as it can for a moment while a new version goes
+ * up. Kept as the styles, that page would leave the app unstyled, so the install stops instead and
+ * the browser tries again the next time the app is opened.
+ */
+const isPage = (response) => (response.headers.get('content-type') ?? '').includes('text/html')
+
+async function fresh(cache, path) {
+  const response = await fetch(new Request(path, { cache: 'reload' }))
+  if (!response.ok || (path !== '/' && isPage(response))) throw new Error(`No ${path} yet`)
+  await cache.put(path, response)
+}
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
@@ -47,11 +60,13 @@ self.addEventListener('fetch', (event) => {
 /** A file's name changes with its contents (or it's an icon), so a kept copy is never out of date. */
 async function file(event) {
   const kept = await caches.match(event.request)
-  if (kept) return kept
+  if (kept && !isPage(kept)) return kept
   const response = await fetch(event.request)
-  // The site answers a missing file with its page; that mustn't be kept as the file.
-  const isPage = (response.headers.get('content-type') ?? '').includes('text/html')
-  if (response.ok && !isPage && new URL(event.request.url).pathname.startsWith('/assets/'))
+  if (
+    response.ok &&
+    !isPage(response) &&
+    new URL(event.request.url).pathname.startsWith('/assets/')
+  )
     event.waitUntil(keep(APP, event.request, response.clone()))
   return response
 }

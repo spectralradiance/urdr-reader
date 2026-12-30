@@ -2,6 +2,48 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      // Before anything else, and in plain old JavaScript, so it works when the rest doesn't.
+      ;(function () {
+        // No styles, perhaps because a wrong copy was kept: drop the copies and try once more. The
+        // library and books are stored elsewhere. Browsers raise no error for a page kept as
+        // styles, so count what they made of it; the real file has hundreds of rules.
+        function styled() {
+          var links = document.querySelectorAll('link[rel=stylesheet]')
+          for (var i = 0; i < links.length; i++)
+            if (!links[i].sheet || links[i].sheet.cssRules.length < 10) return false
+          return true
+        }
+        addEventListener('load', function () {
+          try {
+            if (styled() || !window.caches || sessionStorage.getItem('urdr.retried')) return
+            sessionStorage.setItem('urdr.retried', '1')
+          } catch (_) {
+            return
+          }
+          caches
+            .keys()
+            .then(function (names) {
+              return Promise.all(
+                names.map(function (n) {
+                  return n.indexOf('urdr-app-') === 0 ? caches.delete(n) : null
+                }),
+              )
+            })
+            .then(function () {
+              location.reload()
+            })
+        })
+        if (!window.CSSLayerBlockRule || ![].toSorted)
+          addEventListener('DOMContentLoaded', function () {
+            var p = document.createElement('p')
+            p.style.cssText = 'padding:16px;font:18px sans-serif'
+            p.textContent =
+              'This browser is too old for Urdr. It needs Chrome 111, Safari 16.4 (iPadOS 16.4) or Firefox 128, or anything newer.'
+            document.body.insertBefore(p, document.body.firstChild)
+          })
+      })()
+    </script>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />

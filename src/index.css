@@ -382,13 +382,55 @@ body {
   margin: 2.5em 0;
 }
 
-/* The sentence being read aloud. */
-::highlight(urdr-speech) {
-  background-color: color-mix(in srgb, var(--accent) 28%, transparent);
+/* What is being read aloud, in the steps it fades through (see speechFade.ts): the sentence,
+   and the word over it. */
+::highlight(urdr-speech-1) {
+  background-color: color-mix(in srgb, var(--accent) 1.25%, transparent);
 }
-/* The word being read aloud, where the voice says where it is. */
-::highlight(urdr-speech-word) {
-  background-color: color-mix(in srgb, var(--accent) 60%, transparent);
+::highlight(urdr-speech-2) {
+  background-color: color-mix(in srgb, var(--accent) 2.5%, transparent);
+}
+::highlight(urdr-speech-3) {
+  background-color: color-mix(in srgb, var(--accent) 3.75%, transparent);
+}
+::highlight(urdr-speech-4) {
+  background-color: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+::highlight(urdr-speech-5) {
+  background-color: color-mix(in srgb, var(--accent) 6.25%, transparent);
+}
+::highlight(urdr-speech-6) {
+  background-color: color-mix(in srgb, var(--accent) 7.5%, transparent);
+}
+::highlight(urdr-speech-7) {
+  background-color: color-mix(in srgb, var(--accent) 8.75%, transparent);
+}
+::highlight(urdr-speech-8) {
+  background-color: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+::highlight(urdr-speech-word-1) {
+  background-color: color-mix(in srgb, var(--accent) 2.75%, transparent);
+}
+::highlight(urdr-speech-word-2) {
+  background-color: color-mix(in srgb, var(--accent) 5.5%, transparent);
+}
+::highlight(urdr-speech-word-3) {
+  background-color: color-mix(in srgb, var(--accent) 8.25%, transparent);
+}
+::highlight(urdr-speech-word-4) {
+  background-color: color-mix(in srgb, var(--accent) 11%, transparent);
+}
+::highlight(urdr-speech-word-5) {
+  background-color: color-mix(in srgb, var(--accent) 13.75%, transparent);
+}
+::highlight(urdr-speech-word-6) {
+  background-color: color-mix(in srgb, var(--accent) 16.5%, transparent);
+}
+::highlight(urdr-speech-word-7) {
+  background-color: color-mix(in srgb, var(--accent) 19.25%, transparent);
+}
+::highlight(urdr-speech-word-8) {
+  background-color: color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
 /* The bars beside the song that's playing. */

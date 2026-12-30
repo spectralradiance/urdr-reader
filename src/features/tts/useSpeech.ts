@@ -12,10 +12,8 @@ import { useSettings } from '../reader/settings.ts'
 import { blockOffset, buildSegments, segmentsFrom, type Segment } from './segments.ts'
 import { loadVoices, speechSupported } from '@norn-apps/speech'
 import { kokoro, kokoroStatusStore, speaker } from './speaker.ts'
+import { sentenceHighlight, wordHighlight } from './speechFade.ts'
 import { chooseVoice, isKokoro, kokoroVoicesFor, offerVoices } from './voices.ts'
-
-const HIGHLIGHT = 'urdr-speech'
-const WORD = 'urdr-speech-word'
 
 export type SpeechOptions = {
   /** BCP 47 language of the text, for sentence splitting and the default voice. */
@@ -142,7 +140,7 @@ export function useSpeech(
     close: () => {
       pendingBlock.current = null
       speaker.stop()
-      clearHighlight()
+      fadeHighlight()
     },
     /** The next page load (a new chapter) starts speaking at `block`. */
     continueOnLoad: (block = 0) => {
@@ -166,32 +164,40 @@ export type Speech = ReturnType<typeof useSpeech>
 /** Index of the first segment at or after `block`. */
 const firstAt = (block: number) => speaker.findIndex((s) => s.block >= block)
 
+/** Marks the sentence being spoken; the one before fades out. */
 function highlight(content: HTMLElement | null, seg: Segment) {
-  if (!content || typeof Highlight === 'undefined' || !CSS.highlights) return
-  const range = offsetsToRange(content, {
-    start: { block: seg.block, offset: seg.start },
-    end: { block: seg.block, offset: seg.end },
-  })
-  if (range) CSS.highlights.set(HIGHLIGHT, new Highlight(range))
-  CSS.highlights.delete(WORD)
+  if (!content) return
+  sentenceHighlight.show(() =>
+    offsetsToRange(content, {
+      start: { block: seg.block, offset: seg.start },
+      end: { block: seg.block, offset: seg.end },
+    }),
+  )
+  wordHighlight.show(null)
 }
 
 /** Marks the word being spoken: `start` and `end` are offsets into the segment's text. */
 function highlightWord(content: HTMLElement | null, seg: Segment, start: number, end: number) {
-  if (!content || typeof Highlight === 'undefined' || !CSS.highlights) return
+  if (!content) return
   const raw = (content.children[seg.block]?.textContent ?? '').slice(seg.start, seg.end)
-  const range = offsetsToRange(content, {
-    start: { block: seg.block, offset: seg.start + blockOffset(raw, start) },
-    end: { block: seg.block, offset: seg.start + blockOffset(raw, end) },
-  })
-  if (!range) return
-  const word = new Highlight(range)
-  word.priority = 1
-  CSS.highlights.set(WORD, word)
+  const from = seg.start + blockOffset(raw, start)
+  const to = seg.start + blockOffset(raw, end)
+  wordHighlight.show(() =>
+    offsetsToRange(content, {
+      start: { block: seg.block, offset: from },
+      end: { block: seg.block, offset: to },
+    }),
+  )
 }
 
+/** Reading stopped: what was marked fades out. */
+function fadeHighlight() {
+  sentenceHighlight.show(null)
+  wordHighlight.show(null)
+}
+
+/** The page's text is changing: the marks go at once, so none lands on other text. */
 function clearHighlight() {
-  if (typeof CSS === 'undefined' || !CSS.highlights) return
-  CSS.highlights.delete(HIGHLIGHT)
-  CSS.highlights.delete(WORD)
+  sentenceHighlight.clear()
+  wordHighlight.clear()
 }

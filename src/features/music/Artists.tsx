@@ -1,5 +1,6 @@
 import { Heart, Tag } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
+import { Link } from 'react-router'
 import { useLibrary } from '../../fylgja/library/LibraryContext.tsx'
 import { fieldClass, TagEditor } from '../../fylgja/ui/controls.tsx'
 import { Dialog } from '../../fylgja/ui/Dialog.tsx'
@@ -15,6 +16,10 @@ export const genreNames = (kept: Kept) =>
   [...new Set([...SHELF_NAMES, ...[...kept.artists.values()].flatMap((a) => a.genres)])].toSorted(
     (a, b) => a.localeCompare(b),
   )
+
+/** The page of who plays a genre. */
+export const genreUrl = (genre: string) =>
+  `/music?${new URLSearchParams({ view: 'artists', genre })}`
 
 /** A genre typed in another case is the one there is. */
 const asKnown = (typed: readonly string[], known: readonly string[]) =>
@@ -33,6 +38,7 @@ export function ArtistGenres({ name, kept, from }: { name: string; kept: Kept; f
       <TagEditor
         tags={genres}
         suggestions={known}
+        linkTo={genreUrl}
         noun="genre"
         nounPlural="genres"
         onChange={(next) => {
@@ -45,7 +51,15 @@ export function ArtistGenres({ name, kept, from }: { name: string; kept: Kept; f
       {failed ? (
         <span role="alert">That couldn’t be saved.</span>
       ) : (
-        !genres.length && from && <span className="text-xs text-muted">From the files: {from}</span>
+        !genres.length &&
+        from && (
+          <span className="text-xs text-muted">
+            From the files:{' '}
+            <Link to={genreUrl(from)} className="underline hover:text-fg">
+              {from}
+            </Link>
+          </span>
+        )
       )}
     </div>
   )
@@ -186,6 +200,14 @@ export function Artists({
   }
   return (
     <>
+      {genre && (
+        <p className="-mt-3 mb-4 text-sm text-muted">
+          {shown.length.toLocaleString()} {shown.length === 1 ? 'artist' : 'artists'} ·{' '}
+          <Link to={`/music?${new URLSearchParams({ genre })}`} className="underline hover:text-fg">
+            Albums in this genre
+          </Link>
+        </p>
+      )}
       <div className="mb-4 flex flex-wrap items-center gap-3 text-sm">
         <select
           value={genre ?? ''}
@@ -239,12 +261,15 @@ export function Artists({
       {shown.length ? (
         <ul className="gap-x-8 sm:columns-2 lg:columns-3">
           {shown.map((a) => (
-            <li key={a.key} className="break-inside-avoid">
+            <li
+              key={a.key}
+              className={`flex break-inside-avoid items-baseline rounded pr-2 hover:bg-surface touch:items-center ${choosing && chosen.has(a.key) ? 'bg-surface-2 text-accent' : ''}`}
+            >
               <button
                 type="button"
                 aria-pressed={choosing ? chosen.has(a.key) : undefined}
                 onClick={() => (choosing ? toggle(a.key) : onChoose(a.name))}
-                className={`flex w-full items-baseline gap-2 rounded px-2 py-1.5 touch:items-center text-left text-sm hover:bg-surface ${choosing && chosen.has(a.key) ? 'bg-surface-2 text-accent' : ''}`}
+                className="flex min-w-0 flex-1 items-baseline gap-2 px-2 py-1.5 text-left text-sm touch:items-center"
               >
                 {choosing && (
                   <span
@@ -260,13 +285,28 @@ export function Artists({
                     aria-label="Liked"
                   />
                 )}
-                <span
-                  title={a.own ? 'Set by you' : 'From the files'}
-                  className={`ml-auto max-w-[45%] shrink-0 truncate text-xs ${a.own ? '' : 'text-muted'}`}
-                >
-                  {a.genres.join(', ')}
-                </span>
               </button>
+              <span
+                title={a.own ? 'Set by you' : 'From the files'}
+                className={`max-w-[45%] shrink-0 truncate text-xs ${a.own ? '' : 'text-muted'}`}
+              >
+                {a.genres.map((g, i) => (
+                  <Fragment key={g}>
+                    {i > 0 && ', '}
+                    {choosing || g === genre ? (
+                      g
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onGenre(g)}
+                        className="hover:text-fg hover:underline"
+                      >
+                        {g}
+                      </button>
+                    )}
+                  </Fragment>
+                ))}
+              </span>
             </li>
           ))}
         </ul>

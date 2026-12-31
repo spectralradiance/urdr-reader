@@ -8,8 +8,9 @@ import { fieldClass } from '../../fylgja/ui/controls.tsx'
 import { musicView } from '../../ui/sections.ts'
 import { ErrorNote, Spinner } from '../../ui/AppShell.tsx'
 import { AlbumLinks } from './AlbumLinks.tsx'
-import { ArtistGenres, Artists } from './Artists.tsx'
+import { ArtistGenres, Artists, genreUrl } from './Artists.tsx'
 import { BandcampView } from './BandcampView.tsx'
+import { byArtist as groupByArtist } from './byArtist.ts'
 import {
   allListens,
   allTracks,
@@ -316,15 +317,24 @@ function Collection({
         ) : view === 'songs' ? (
           <Songs tracks={songs} sort={params.get('sort')} onSort={(sort) => go({ sort }, true)} />
         ) : view === 'artists' && !artist ? (
-          <Artists
-            albums={albums}
-            alone={alone}
-            kept={kept}
-            genres={byArtist}
-            genre={params.get('genre')}
-            onGenre={(genre) => go({ genre }, true)}
-            onChoose={(name) => go({ artist: name })}
-          />
+          <>
+            {params.get('genre') && (
+              <Back
+                label="All artists"
+                title={params.get('genre')!}
+                onBack={() => go({ genre: null })}
+              />
+            )}
+            <Artists
+              albums={albums}
+              alone={alone}
+              kept={kept}
+              genres={byArtist}
+              genre={params.get('genre')}
+              onGenre={(genre) => go({ genre })}
+              onChoose={(name) => go({ artist: name })}
+            />
+          </>
         ) : (
           <>
             {view === 'artists' && (
@@ -356,15 +366,50 @@ function Collection({
                 onOpen={(key) => go({ album: key })}
               />
             ) : (
-              <Genres
-                albums={albums}
-                genres={genres}
-                hidden={hiddenGenres}
-                chosen={params.get('genre')}
-                onChoose={(genre) => go({ genre })}
-                onOpen={(key) => go({ album: key })}
-                onArtists={(genre) => go({ view: 'artists', genre })}
-              />
+              <>
+                {!params.get('genre') && (
+                  <div
+                    role="group"
+                    aria-label="Group albums by"
+                    className="mb-6 flex gap-1 text-sm"
+                  >
+                    {[
+                      { by: null, label: 'By artist' },
+                      { by: 'genre', label: 'By genre' },
+                    ].map(({ by, label }) => {
+                      const on = (params.get('by') === 'genre') === (by === 'genre')
+                      return (
+                        <button
+                          key={label}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => go({ by })}
+                          className={`rounded-full px-3 py-1 ${on ? 'bg-surface-2 text-fg' : 'text-muted hover:text-fg'}`}
+                        >
+                          {label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+                {!params.get('genre') && params.get('by') !== 'genre' ? (
+                  <ByArtist
+                    albums={albums}
+                    onOpen={(key) => go({ album: key })}
+                    onArtist={(name) => go({ view: 'artists', artist: name, genre: null })}
+                  />
+                ) : (
+                  <Genres
+                    albums={albums}
+                    genres={genres}
+                    hidden={hiddenGenres}
+                    chosen={params.get('genre')}
+                    onChoose={(genre) => go({ genre, by: 'genre' })}
+                    onOpen={(key) => go({ album: key })}
+                    onArtists={(genre) => go({ view: 'artists', genre, artist: null })}
+                  />
+                )}
+              </>
             )}
           </>
         )}
@@ -539,7 +584,7 @@ function AlbumArt({ album, className }: { album: Entry; className: string }) {
 /** How many albums a genre shows until it's opened: whole rows at every width of the grid. */
 const SHOWN = 12
 
-/** The home page of the music: a few albums of every genre, or all of one. */
+/** A few albums of every genre, or all of one. */
 function Genres({
   albums,
   genres,
@@ -607,7 +652,16 @@ function Genres({
       {shelves.map((s) => (
         <section key={s.name} aria-label={s.name} className="mb-10">
           <div className="mb-3 flex items-baseline justify-between gap-4">
-            <h2 className="font-serif text-xl font-semibold">{s.name}</h2>
+            <h2 className="font-serif text-xl font-semibold">
+              <button
+                type="button"
+                onClick={() => onArtists(s.name)}
+                title={`Artists in ${s.name}`}
+                className="text-left hover:text-accent hover:underline"
+              >
+                {s.name}
+              </button>
+            </h2>
             <span className="flex shrink-0 gap-4 text-sm text-muted">
               <button
                 type="button"
@@ -650,28 +704,136 @@ function AlbumGrid({ albums, onOpen }: { albums: Entry[]; onOpen: (key: string) 
           key={a.key}
           className="relative [contain-intrinsic-size:auto_210px] [content-visibility:auto]"
         >
-          <button
-            type="button"
-            onClick={() => onOpen(a.key)}
-            className="block w-full text-left hover:opacity-85"
-          >
-            <AlbumArt album={a} className="aspect-square w-full rounded-sm" />
-            <span className="mt-2 block truncate text-sm font-medium" title={a.title}>
-              {a.title}
-            </span>
-            <span className="block truncate text-xs text-muted">{a.artist}</span>
-            {!a.tracks.length && (
-              <span className="block truncate text-xs text-accent">
-                {a.kept?.bandcamp ? 'On Bandcamp' : 'Not in your folder'}
-              </span>
-            )}
-          </button>
-          <div className="absolute top-1.5 right-1.5">
-            <LikeAlbum album={a} small />
-          </div>
+          <AlbumCard album={a} onOpen={onOpen} />
         </li>
       ))}
     </ul>
+  )
+}
+
+function AlbumCard({
+  album: a,
+  onOpen,
+  underArtist = false,
+}: {
+  album: Entry
+  onOpen: (key: string) => void
+  /** Shown under its artist's name, so the year is more use here. */
+  underArtist?: boolean
+}) {
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => onOpen(a.key)}
+        className="block w-full text-left hover:opacity-85"
+      >
+        <AlbumArt album={a} className="aspect-square w-full rounded-sm" />
+        <span className="mt-2 block truncate text-sm font-medium" title={a.title}>
+          {a.title}
+        </span>
+        <span className="block truncate text-xs text-muted">
+          {underArtist ? (a.year ?? '\u00a0') : a.artist}
+        </span>
+        {!a.tracks.length && (
+          <span className="block truncate text-xs text-accent">
+            {a.kept?.bandcamp ? 'On Bandcamp' : 'Not in your folder'}
+          </span>
+        )}
+      </button>
+      <div className="absolute top-1.5 right-1.5">
+        <LikeAlbum album={a} small />
+      </div>
+    </>
+  )
+}
+
+/** As wide as its albums need, up to the whole of the grid, at each number of columns. */
+const span = (n: number) => {
+  const wide = [
+    '',
+    'lg:col-span-1',
+    'lg:col-span-2',
+    'lg:col-span-3',
+    'lg:col-span-4',
+    'lg:col-span-5',
+  ]
+  return [
+    n > 1 ? 'col-span-2' : 'col-span-1',
+    n > 2 ? 'sm:col-span-3' : '',
+    n > 3 ? 'md:col-span-4' : '',
+    wide[n] ?? 'lg:col-span-6',
+  ].join(' ')
+}
+
+/** The home page of the music: every album, under who made it. Small artists share a row. */
+function ByArtist({
+  albums,
+  onOpen,
+  onArtist,
+}: {
+  albums: Entry[]
+  onOpen: (key: string) => void
+  onArtist: (name: string) => void
+}) {
+  const artists = useMemo(() => groupByArtist(albums), [albums])
+  const firsts = useMemo(() => {
+    const found = new Map<string, string>()
+    for (const a of artists) if (!found.has(a.letter)) found.set(a.letter, a.key)
+    return found
+  }, [artists])
+  if (!artists.length) return <Empty />
+  const letterOf = (letter: string) => `letter-${letter === '#' ? 'other' : letter}`
+  return (
+    <>
+      {firsts.size > 3 && (
+        <nav aria-label="Jump to a letter" className="mb-6 flex flex-wrap gap-0.5 text-sm">
+          {[...firsts.keys()].map((letter) => (
+            <button
+              key={letter}
+              type="button"
+              aria-label={letter === '#' ? 'Everything else' : letter}
+              onClick={() => document.getElementById(letterOf(letter))?.scrollIntoView()}
+              className="grid size-7 place-items-center rounded text-muted hover:bg-surface-2 hover:text-fg"
+            >
+              {letter}
+            </button>
+          ))}
+        </nav>
+      )}
+      <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+        {artists.map((a) => (
+          <section
+            key={a.key}
+            id={firsts.get(a.letter) === a.key ? letterOf(a.letter) : undefined}
+            aria-label={a.name}
+            className={`grid grid-cols-subgrid scroll-mt-[calc(4.5rem+var(--music,0px))] ${span(a.albums.length)}`}
+          >
+            <h2 className="col-span-full mb-2 truncate border-t border-border pt-2 text-sm font-semibold">
+              {isNobody(a.name) ? (
+                a.name
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onArtist(a.name)}
+                  title={a.name}
+                  className="max-w-full truncate hover:text-accent hover:underline"
+                >
+                  {a.name}
+                </button>
+              )}
+            </h2>
+            <ul className="col-span-full grid grid-cols-subgrid gap-y-6">
+              {a.albums.map((album) => (
+                <li key={album.key} className="relative">
+                  <AlbumCard album={album} onOpen={onOpen} underArtist />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </>
   )
 }
 
@@ -715,9 +877,16 @@ function AlbumPage({
             )}
           </p>
           <p className="mt-1 text-xs text-muted">
+            {album.year && `${album.year} · `}
+            {genre && (
+              <>
+                <Link to={genreUrl(genre)} className="hover:text-fg hover:underline">
+                  {genre}
+                </Link>
+                {' · '}
+              </>
+            )}
             {[
-              album.year,
-              genre,
               album.tracks.length
                 ? `${album.tracks.length} ${album.tracks.length === 1 ? 'song' : 'songs'}`
                 : 'Not in your music folder',

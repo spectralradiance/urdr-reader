@@ -45,6 +45,26 @@ export function steady(wave: Float32Array, search: number): number {
   return 0
 }
 
+/** A wave as `count` points, each the average of the sound around it, so sharp edges go. */
+export function softened(wave: Float32Array, count: number): number[] {
+  const reach = wave.length / count
+  return Array.from({ length: count }, (_, n) => {
+    const middle = (n + 0.5) * reach
+    let [sum, weights] = [0, 0]
+    // What is nearest counts most, reaching into the neighbours on both sides.
+    for (
+      let i = Math.max(0, Math.ceil(middle - reach * 1.5));
+      i < Math.min(wave.length, middle + reach * 1.5);
+      i++
+    ) {
+      const weight = 1 - Math.abs(i - middle) / (reach * 1.5)
+      sum += wave[i] * weight
+      weights += weight
+    }
+    return weights ? sum / weights : 0
+  })
+}
+
 /** The level at one pitch: the loudest measured within an eighth of a tone of it. */
 export function levelAt(levels: Float32Array, rate: number, f: number): number {
   const bin = (hz: number) => Math.min((hz / (rate / 2)) * levels.length, levels.length - 1)

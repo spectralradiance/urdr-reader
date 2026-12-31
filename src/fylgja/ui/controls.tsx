@@ -1,5 +1,6 @@
 import { Star, X } from 'lucide-react'
 import { useId, useState, type KeyboardEvent } from 'react'
+import { Link } from 'react-router'
 import { MAX_TAG_LENGTH } from '../library/library.ts'
 import { STATUSES, type MediaType, type Status } from '../model/types.ts'
 import { STATUS_LABEL } from './labels.ts'
@@ -84,12 +85,15 @@ export function TagEditor({
   tags,
   suggestions,
   onChange,
+  linkTo,
   noun = 'tag',
   nounPlural = 'tags',
 }: {
   tags: string[]
   suggestions: string[]
   onChange: (tags: string[]) => void
+  /** The page of everything with a tag, when there is one. */
+  linkTo?: (tag: string) => string
   /** What these are called, when they aren't tags. */
   noun?: string
   nounPlural?: string
@@ -124,7 +128,13 @@ export function TagEditor({
           key={t}
           className="flex items-center gap-1 rounded-full bg-[var(--surface-2)] py-0.5 pr-1 pl-2.5 text-sm"
         >
-          {t}
+          {linkTo ? (
+            <Link to={linkTo(t)} className="hover:underline">
+              {t}
+            </Link>
+          ) : (
+            t
+          )}
           <button
             type="button"
             aria-label={`Remove ${noun} ${t}`}

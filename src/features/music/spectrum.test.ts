@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { height, levelAt, loudness, makeBeat, slices, steady } from './spectrum.ts'
+import { height, levelAt, loudness, makeBeat, slices, softened, steady } from './spectrum.ts'
 
 const sine = (n: number, turns: number, tall = 1) =>
   Float32Array.from({ length: n }, (_, i) => tall * Math.sin((2 * Math.PI * turns * i) / n))
@@ -41,4 +41,11 @@ it('feels a beat when the bass jumps, but not when it stays loud', () => {
   expect(beat(0.8, 1 / 60)).toBe(1)
   for (let i = 0; i < 120; i++) beat(0.8, 1 / 60)
   expect(beat(0.8, 1 / 60)).toBeLessThan(0.05)
+})
+
+it('softens a wave: slow swings stay, sharp edges go', () => {
+  const slow = softened(sine(1200, 3), 60)
+  expect(slow).toHaveLength(60)
+  expect(Math.max(...slow)).toBeGreaterThan(0.9)
+  expect(Math.max(...softened(sine(1200, 200), 60).map(Math.abs))).toBeLessThan(0.1)
 })

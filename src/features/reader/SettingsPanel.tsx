@@ -14,16 +14,7 @@ export function SettingsPanel({
 }) {
   return (
     <div className="space-y-6 p-2 text-sm">
-      <Row label="Layout">
-        <Segmented
-          value={settings.mode}
-          options={[
-            { value: 'scroll', label: 'Scroll' },
-            { value: 'paged', label: 'Pages' },
-          ]}
-          onChange={(mode) => update({ mode })}
-        />
-      </Row>
+      <PageSettings settings={settings} update={update} canSpread={canSpread} />
 
       <Row label="Theme">
         <ThemePicker settings={settings} update={update} />
@@ -79,18 +70,100 @@ export function SettingsPanel({
         checked={settings.justify}
         onChange={(justify) => update({ justify })}
       />
-      {canSpread && settings.mode === 'paged' && (
-        <Toggle
-          label="Two-page spread"
-          checked={settings.spread}
-          onChange={(spread) => update({ spread })}
-        />
-      )}
 
       <p className="text-xs text-muted touch:hidden">
-        Keys: <kbd>←</kbd> <kbd>→</kbd> turn pages · <kbd>[</kbd> <kbd>]</kbd> chapters ·{' '}
-        <kbd>t</kbd> contents
+        Keys:{' '}
+        {settings.mode === 'paged' && (
+          <>
+            <kbd>←</kbd> <kbd>→</kbd> or <kbd>space</kbd> turn pages · <kbd>Esc</kbd> shows the bars
+            ·{' '}
+          </>
+        )}
+        <kbd>[</kbd> <kbd>]</kbd> chapters · <kbd>t</kbd> contents
       </p>
+    </div>
+  )
+}
+
+/** Reading by the page or by scrolling, and how the pages behave. */
+export function PageSettings({
+  settings,
+  update,
+  canSpread,
+}: {
+  settings: ReaderSettings
+  update: (patch: Partial<ReaderSettings>) => void
+  canSpread: boolean
+}) {
+  return (
+    <div className="space-y-4">
+      <Row label="Read by">
+        <Segmented
+          value={settings.mode}
+          options={[
+            { value: 'paged', label: 'Pages' },
+            { value: 'scroll', label: 'Scrolling' },
+          ]}
+          onChange={(mode) => update({ mode })}
+        />
+      </Row>
+      {settings.mode === 'paged' && (
+        <>
+          <Row label="Turning a page">
+            <Segmented
+              value={settings.pageTurn}
+              options={[
+                { value: 'slide', label: 'Slide' },
+                { value: 'fade', label: 'Fade' },
+                { value: 'none', label: 'Instant' },
+              ]}
+              onChange={(pageTurn) => update({ pageTurn })}
+            />
+          </Row>
+          <Row label="Margins">
+            <Segmented
+              value={settings.margins}
+              options={[
+                { value: 'narrow', label: 'Narrow' },
+                { value: 'medium', label: 'Medium' },
+                { value: 'wide', label: 'Wide' },
+              ]}
+              onChange={(margins) => update({ margins })}
+            />
+          </Row>
+          <Toggle
+            label="Fill the screen, hiding the bars"
+            checked={settings.fullPage}
+            onChange={(fullPage) => update({ fullPage })}
+          />
+          {settings.fullPage && (
+            <Row label="At the foot of the page">
+              <Segmented
+                value={settings.foot}
+                options={[
+                  { value: 'page', label: 'Page' },
+                  { value: 'time', label: 'Time left' },
+                  { value: 'percent', label: '%' },
+                  { value: 'none', label: 'Nothing' },
+                ]}
+                onChange={(foot) => update({ foot })}
+              />
+            </Row>
+          )}
+          <Toggle
+            label="Tap or click the sides to turn"
+            checked={settings.tapToTurn}
+            onChange={(tapToTurn) => update({ tapToTurn })}
+          />
+          {canSpread && (
+            <Toggle
+              label="Two pages side by side"
+              checked={settings.spread}
+              onChange={(spread) => update({ spread })}
+            />
+          )}
+        </>
+      )}
     </div>
   )
 }

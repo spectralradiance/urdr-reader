@@ -361,13 +361,23 @@ body {
   display: none;
 }
 
-/* Paginated mode: one CSS column per page, moved with scrollLeft */
+/* By the page: one CSS column per page, moved with a transform. Clipped rather than hidden, which
+   selecting text or finding a word could still scroll. */
 .reader-paged {
-  overflow: hidden;
+  overflow: clip;
 }
 .reader-paged .reader-content {
   height: 100%;
   column-fill: auto;
+  orphans: 2;
+  widows: 2;
+}
+.reader-paged .reader-content img {
+  max-height: calc(var(--page-height) - 2em);
+  margin-block: 1em;
+}
+.reader-paged .reader-content > :first-child {
+  margin-top: 0;
 }
 
 /* Saved quotes (CSS Custom Highlight API; see useQuoteHighlights) */

@@ -40,6 +40,10 @@ export const PALETTES = {
 
 export type Palette = keyof typeof PALETTES
 export type ReadingMode = 'scroll' | 'paged'
+export type PageTurn = 'slide' | 'fade' | 'none'
+export type Margins = 'narrow' | 'medium' | 'wide'
+/** What the line at the foot of a page says. */
+export type PageFoot = 'page' | 'time' | 'percent' | 'none'
 
 /** Reading fonts, in the order they're offered. Their files are loaded in src/fonts.ts. */
 export const FONTS = {
@@ -106,6 +110,15 @@ export type ReaderSettings = {
   width: number
   justify: boolean
   spread: boolean
+  pageTurn: PageTurn
+  margins: Margins
+  foot: PageFoot
+  /** Clicking or tapping near the sides of a page turns it. */
+  tapToTurn: boolean
+  /** Pages take the whole screen, and the bars come when asked for. */
+  fullPage: boolean
+  /** They've found the bars, and needn't be told where they are. */
+  foundBars?: boolean
   /** Text-to-speech speed, 0.5 to 2. */
   ttsRate: number
   /** voiceURI of the chosen voice; unset means the best match for the text's language. */
@@ -117,7 +130,7 @@ export type ReaderSettings = {
 }
 
 export const DEFAULT_SETTINGS: ReaderSettings = {
-  mode: 'scroll',
+  mode: 'paged',
   theme: 'system',
   palette: 'default',
   font: 'literata',
@@ -126,6 +139,11 @@ export const DEFAULT_SETTINGS: ReaderSettings = {
   width: 38,
   justify: false,
   spread: true,
+  pageTurn: 'slide',
+  margins: 'medium',
+  foot: 'page',
+  tapToTurn: true,
+  fullPage: true,
   ttsRate: 1,
 }
 

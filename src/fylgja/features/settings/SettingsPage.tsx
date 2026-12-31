@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { useSettings } from '../../../features/reader/settings.ts'
+import { PageSettings } from '../../../features/reader/SettingsPanel.tsx'
 import { ThemePicker } from '../../../features/reader/ThemePicker.tsx'
 import { toGoodreadsCsv } from '../../import/goodreads.ts'
 import { useLibrary } from '../../library/LibraryContext.tsx'
@@ -57,6 +58,14 @@ export function SettingsPage() {
       <section className="mt-6">
         <h2 className="mb-3 font-medium">Appearance</h2>
         <ThemePicker settings={settings} update={updateSettings} />
+      </section>
+
+      <section className="mt-10 text-sm">
+        <h2 className="mb-1 text-base font-medium">Reading books</h2>
+        <p className="mb-4 text-[var(--muted)]">
+          These hold on this device. The font and text size are in the reader’s own settings.
+        </p>
+        <PageSettings settings={settings} update={updateSettings} canSpread />
       </section>
 
       <VoiceSettings />

@@ -21,6 +21,7 @@ import {
   type CSSProperties,
   type MouseEvent,
   type PointerEvent,
+  type WheelEvent,
 } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { useBookImages, useChapterHtml, useManifest } from '../../books/hosted.ts'
@@ -58,12 +59,16 @@ import { Sheet } from './Sheet.tsx'
 import { TocList } from './TocList.tsx'
 import { useQuoteHighlights } from './useQuoteHighlights.ts'
 
-/** The reader's own bar, under the tabs where there are any. */
 /** The bar at the top, and the tabs under it when there are any. */
 const headerHeight = () => tabsHeight() + scaled(56)
 const footerHeight = () => scaled(56)
 const GAP = 48
-const SIDE_PAD = 20
+/** Around a page: at its sides, and above and below. */
+const MARGINS = { narrow: [16, 16], medium: [32, 28], wide: [64, 48] } as const
+/** The line at the foot of a page that fills the screen. */
+const footLine = () => scaled(32)
+/** The read-aloud controls, which a page keeps clear of. */
+const speechHeight = () => scaled(60)
 
 type NavState = { at?: 'end'; restore?: ReadingPosition } | null
 
@@ -135,7 +140,9 @@ function Reader({
   const laidOutHtml = useRef('')
   const saveTimer = useRef<number>(undefined)
 
-  const [chrome, setChrome] = useState(true)
+  /** Whether the bars are shown; until it's said, scrolling has them and a full page doesn't. */
+  const [bars, setBars] = useState<boolean | null>(null)
+  const [speaking, setSpeaking] = useState(false)
   const [panel, setPanel] = useState<'toc' | 'settings' | null>(null)
   const [page, setPage] = useState(0)
   const [pages, setPages] = useState(1)
@@ -149,9 +156,13 @@ function Reader({
   const place = displayHeading(chapter.title) || `Part ${index + 1}`
 
   const paged = settings.mode === 'paged'
+  const fullPage = paged && settings.fullPage
+  const hasFoot = fullPage && settings.foot !== 'none'
+  /** Where the read-aloud controls sit. */
+  const speechBottom = !fullPage || bars ? footerHeight() + 12 : (hasFoot ? footLine() : 0) + 8
   // Drawn again when the tabs come or go, which moves the page.
   useTabsHeight()
-  const layout = pagedLayout(settings, viewport.w, viewport.h)
+  const layout = pagedLayout(settings, viewport.w, viewport.h, speaking)
 
   // Keep the book on the shelf once opened.
   useEffect(() => {
@@ -188,12 +199,13 @@ function Reader({
   )
 
   const capture = useCallback(
-    (currentPage = page, totalPages = pages) => {
+    (currentPage = page, totalPages = pages, at?: Anchor) => {
       const content = contentRef.current
       if (!content || !content.firstElementChild) return
       let fraction: number
       if (paged) {
-        anchorRef.current = readPagedAnchor(content, currentPage, layout.step, layout.width)
+        // Laying the page out anew doesn't move the reader, however the lines fall.
+        anchorRef.current = at ?? readPagedAnchor(content, currentPage, layout.step, layout.width)
         fraction = totalPages > 1 ? currentPage / (totalPages - 1) : 1
       } else {
         anchorRef.current = readScrollAnchor(content, headerHeight())
@@ -275,7 +287,7 @@ function Reader({
       const clamped = Math.min(Math.max(0, p), total - 1)
       setPages(total)
       setPage(clamped)
-      capture(clamped, total)
+      capture(clamped, total, target === 'end' || target instanceof Element ? undefined : target)
     } else {
       if (target === 'end')
         window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })
@@ -297,13 +309,36 @@ function Reader({
     settings.justify,
   ])
 
-  // Wait for web fonts, then re-anchor (metrics change once they load).
+  // Fonts and pictures that come later move the text: stay at the same words.
+  const settle = useRef(() => {})
   useEffect(() => {
-    document.fonts?.ready.then(() => {
-      if (paged && contentRef.current)
-        setPages(countPages(contentRef.current, layout.columnStep, layout.columns))
-    })
-  }, [html, paged, layout.columnStep, layout.columns])
+    settle.current = () => {
+      const content = contentRef.current
+      if (!paged || !content?.firstElementChild) return
+      const total = countPages(content, layout.columnStep, layout.columns)
+      const at = Math.min(pageOfAnchor(content, anchorRef.current, layout.step), total - 1)
+      if (total === pages && at === page) return
+      setPages(total)
+      setPage(at)
+      capture(at, total, anchorRef.current)
+    }
+  })
+  useEffect(() => {
+    const content = contentRef.current
+    if (!paged || !content || !html) return
+    let timer: number | undefined
+    const soon = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => settle.current(), 60)
+    }
+    document.fonts?.ready.then(soon)
+    // Loading doesn't bubble, but it can be caught on the way down.
+    content.addEventListener('load', soon, true)
+    return () => {
+      window.clearTimeout(timer)
+      content.removeEventListener('load', soon, true)
+    }
+  }, [html, paged, settings.font])
 
   // ---- Scroll mode: track position, auto-hide chrome -----------------------------------------
 
@@ -316,8 +351,8 @@ function Reader({
       timer = window.setTimeout(() => {
         timer = undefined
         const y = window.scrollY
-        if (y > lastY + 8 && y > 120) setChrome(false)
-        else if (y < lastY - 8) setChrome(true)
+        if (y > lastY + 8 && y > 120) setBars(false)
+        else if (y < lastY - 8) setBars(true)
         lastY = y
         capture()
       }, 100)
@@ -341,14 +376,24 @@ function Reader({
 
   const turn = useCallback(
     (dir: 1 | -1) => {
+      if (fullPage) setBars(false)
       if (!paged) return goChapter(index + dir, dir < 0 ? 'end' : undefined)
       const next = page + dir
       if (next < 0) return goChapter(index - 1, 'end')
       if (next >= pages) return goChapter(index + 1)
       setPage(next)
       capture(next, pages)
+      const content = contentRef.current
+      if (!content || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+      if (settings.pageTurn === 'slide')
+        content.animate(
+          [page, next].map((p) => ({ transform: `translateX(${-p * layout.step}px)` })),
+          { duration: 260, easing: 'ease-out' },
+        )
+      else if (settings.pageTurn === 'fade')
+        content.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' })
     },
-    [paged, page, pages, index, goChapter, capture],
+    [fullPage, paged, page, pages, index, goChapter, capture, settings.pageTurn, layout.step],
   )
 
   const jumpTo = useCallback(
@@ -397,24 +442,33 @@ function Reader({
     }
   }
 
+  const { foundBars } = settings
+  const toggleBars = useCallback(() => {
+    setBars((shown) => !(shown ?? !fullPage))
+    if (fullPage && !foundBars) updateSettings({ foundBars: true })
+  }, [fullPage, foundBars, updateSettings])
+
   // Keyboard
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof Element && e.target.closest('input, select, textarea')) return
-      if (e.key === 'Escape') setPanel(null)
-      else if (e.key === 't') setPanel((p) => (p === 'toc' ? null : 'toc'))
+      if (e.key === 'Escape') {
+        if (panel) setPanel(null)
+        else if (fullPage) toggleBars()
+        else return
+      } else if (e.key === 't') setPanel((p) => (p === 'toc' ? null : 'toc'))
       else if (e.key === 'n' && !e.ctrlKey && !e.altKey && !e.metaKey) notesPanel.toggle()
       else if (e.key === ']') goChapter(index + 1)
       else if (e.key === '[') goChapter(index - 1)
-      else if (paged && ['ArrowRight', 'PageDown'].includes(e.key)) turn(1)
-      else if (paged && ['ArrowLeft', 'PageUp'].includes(e.key)) turn(-1)
+      else if (paged && ['ArrowRight', 'ArrowDown', 'PageDown'].includes(e.key)) turn(1)
+      else if (paged && ['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) turn(-1)
       else if (paged && e.key === ' ') turn(e.shiftKey ? -1 : 1)
       else return
       e.preventDefault()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [paged, turn, goChapter, index])
+  }, [paged, fullPage, panel, toggleBars, turn, goChapter, index])
 
   // Keep the screen awake while reading.
   useEffect(() => {
@@ -434,34 +488,49 @@ function Reader({
     }
   }, [])
 
-  // Paged mode: tap zones and swipes
+  // Pages: tapping the sides, swiping and the mouse wheel
   const swipeStart = useRef<{ x: number; y: number } | null>(null)
+  /** The click to come only ends a swipe, or lets go of selected text. */
+  const spentClick = useRef(false)
   const onPointerDown = (e: PointerEvent) => {
-    if (e.pointerType === 'touch') swipeStart.current = { x: e.clientX, y: e.clientY }
+    spentClick.current = !!window.getSelection()?.toString()
+    swipeStart.current =
+      e.pointerType !== 'mouse' && e.isPrimary && !spentClick.current
+        ? { x: e.clientX, y: e.clientY }
+        : null
   }
   const onPointerUp = (e: PointerEvent) => {
     const start = swipeStart.current
     swipeStart.current = null
-    if (!start) return
+    if (!start || window.getSelection()?.toString()) return
     const dx = e.clientX - start.x
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(e.clientY - start.y)) {
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(e.clientY - start.y)) {
       turn(dx < 0 ? 1 : -1)
-      suppressClick.current = true
+      spentClick.current = true
     }
   }
-  const suppressClick = useRef(false)
   const onPagedClick = (e: MouseEvent) => {
-    if (suppressClick.current) return void (suppressClick.current = false)
+    if (spentClick.current) return void (spentClick.current = false)
     if ((e.target as Element).closest('a') || window.getSelection()?.toString()) return
     const x = e.clientX / viewport.w
-    if (x < 0.3) turn(-1)
-    else if (x > 0.7) turn(1)
-    else setChrome((c) => !c)
+    if (settings.tapToTurn && x < 0.3) turn(-1)
+    else if (settings.tapToTurn && x > 0.7) turn(1)
+    else if (fullPage) toggleBars()
+  }
+  /** One page a notch; a trackpad's long glide is one page too. */
+  const wheel = useRef({ last: 0, turned: 0 })
+  const onWheel = (e: WheelEvent) => {
+    const by = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX
+    if (e.ctrlKey || !by) return
+    const { last, turned } = wheel.current
+    const now = e.timeStamp
+    wheel.current.last = now
+    if (now - last < 150 && (Math.abs(by) < 100 || now - turned < 200)) return
+    wheel.current.turned = now
+    turn(by > 0 ? 1 : -1)
   }
 
   // ---- Read aloud --------------------------------------------------------------------------
-
-  const [speaking, setSpeaking] = useState(false)
 
   /** Keep the sentence being spoken on screen. */
   const follow = (seg: Segment) => {
@@ -559,13 +628,19 @@ function Reader({
   const bookPercent = Math.round(
     ((wordsBefore + chapterFraction * chapter.words) / Math.max(1, book.totalWords)) * 100,
   )
-  const showChrome = chrome || panel !== null
+  const showChrome = (bars ?? !fullPage) || panel !== null || (paged && !fullPage)
+  const foot = {
+    page: `${page + 1} of ${pages}`,
+    time: `${minutesLeft} left in chapter`,
+    percent: `${bookPercent}%`,
+    none: '',
+  }[settings.foot]
 
   return (
     <div className="min-h-dvh bg-bg text-fg" style={{ paddingRight: notesWidth }}>
       {/* Top bar */}
       <header
-        className={`fixed top-0 left-0 z-30 border-b border-border bg-bg/95 backdrop-blur transition-transform duration-200 motion-reduce:transition-none ${showChrome ? '' : '-translate-y-full'}`}
+        className={`fixed top-0 left-0 z-30 border-b border-border bg-bg/95 backdrop-blur transition-transform duration-200 motion-reduce:transition-none ${showChrome ? '' : '-translate-y-full focus-within:translate-y-0'}`}
         style={{ right: notesWidth }}
       >
         <div className="flex h-14 items-center gap-2 px-2">
@@ -641,34 +716,53 @@ function Reader({
       ) : raw.error ? (
         <ErrorNote error={raw.error} />
       ) : paged ? (
-        // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- tap zones; the keyboard turns pages with ←/→ and PageUp/PageDown
+        // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- tap zones; the keyboard turns pages with the arrows, space and PageUp/PageDown
         <div
-          className="reader-paged fixed select-text"
-          style={{
-            top: headerHeight(),
-            height: layout.height,
-            left: (viewport.w - layout.width) / 2,
-            width: layout.width,
-          }}
+          className="fixed inset-y-0 left-0 touch-pinch-zoom select-text"
+          style={{ right: notesWidth }}
           onClick={onPagedClick}
           onPointerDown={onPointerDown}
           onPointerUp={onPointerUp}
+          onPointerCancel={() => (swipeStart.current = null)}
+          onWheel={onWheel}
         >
-          {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- delegates clicks on in-book links, which are focusable and fire click on Enter */}
           <div
-            ref={contentRef}
-            lang={lang}
-            className="reader-content transition-transform duration-300 ease-out motion-reduce:transition-none"
+            className="reader-paged absolute"
             style={{
-              ...readerVars,
+              top: layout.top,
+              height: layout.height,
+              left: (viewport.w - layout.width) / 2,
               width: layout.width,
-              columnCount: layout.columns,
-              columnGap: GAP,
-              transform: `translateX(${-page * layout.step}px)`,
             }}
-            onClick={onContentClick}
-            dangerouslySetInnerHTML={{ __html: html }}
-          />
+          >
+            {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- delegates clicks on in-book links, which are focusable and fire click on Enter */}
+            <div
+              ref={contentRef}
+              lang={lang}
+              className="reader-content"
+              style={
+                {
+                  ...readerVars,
+                  '--page-height': `${layout.height}px`,
+                  width: layout.width,
+                  columnCount: layout.columns,
+                  columnGap: GAP,
+                  transform: `translateX(${-page * layout.step}px)`,
+                } as CSSProperties
+              }
+              onClick={onContentClick}
+              dangerouslySetInnerHTML={{ __html: html }}
+            />
+          </div>
+          {hasFoot && (
+            <p
+              className="absolute inset-x-0 bottom-0 mx-auto flex items-center justify-between gap-4 text-xs text-muted select-none"
+              style={{ height: footLine(), width: layout.width }}
+            >
+              <span className="truncate">{displayHeading(chapter.title)}</span>
+              <span className="shrink-0 tabular-nums">{foot}</span>
+            </p>
+          )}
         </div>
       ) : (
         <article
@@ -719,7 +813,7 @@ function Reader({
 
       {/* Bottom bar */}
       <footer
-        className={`fixed bottom-0 left-0 z-30 border-t border-border bg-bg/95 backdrop-blur transition-transform duration-200 motion-reduce:transition-none ${showChrome || paged ? '' : 'translate-y-full'}`}
+        className={`fixed bottom-0 left-0 z-30 border-t border-border bg-bg/95 backdrop-blur transition-transform duration-200 motion-reduce:transition-none ${showChrome ? '' : 'translate-y-full focus-within:translate-y-0'}`}
         style={{ height: footerHeight(), right: notesWidth }}
       >
         <div className="mx-auto flex h-full max-w-3xl items-center gap-3 px-3 text-xs text-muted">
@@ -760,8 +854,21 @@ function Reader({
         <SpeechPlayer
           speech={speech}
           onClose={toggleSpeech}
-          style={{ bottom: footerHeight() + 12, left: viewport.w / 2, maxWidth: viewport.w - 16 }}
+          style={{ bottom: speechBottom, left: viewport.w / 2, maxWidth: viewport.w - 16 }}
         />
+      )}
+
+      {fullPage && !foundBars && !showChrome && !speaking && !back && html && (
+        <button
+          type="button"
+          onClick={toggleBars}
+          className="fixed bottom-12 z-20 -translate-x-1/2 rounded-full border border-border bg-surface px-4 py-2 text-sm shadow-lg"
+          style={{ left: viewport.w / 2, maxWidth: viewport.w - 16 }}
+        >
+          {settings.tapToTurn
+            ? 'Sides turn the page, the middle shows the menu'
+            : 'Tap the page for the menu'}
+        </button>
       )}
 
       {back && !speaking && (
@@ -826,15 +933,20 @@ function Reader({
   )
 }
 
-function pagedLayout(s: ReaderSettings, vw: number, vh: number) {
-  const available = vw - SIDE_PAD * 2
+function pagedLayout(s: ReaderSettings, vw: number, vh: number, speaking: boolean) {
+  const [side, edge] = MARGINS[s.margins]
+  const available = vw - Math.min(side, vw * 0.1) * 2
   const column = s.width * s.size
   const columns = s.spread && vw >= 1000 && available >= column * 1.6 + GAP ? 2 : 1
   const width = Math.floor(Math.min(available, columns * column + (columns - 1) * GAP))
   const columnWidth = (width - (columns - 1) * GAP) / columns
+  const foot = s.fullPage ? (s.foot === 'none' ? 0 : footLine()) : footerHeight()
+  const top = (s.fullPage ? 0 : headerHeight()) + edge
+  const bottom = Math.max(foot + 8, s.fullPage ? edge : 0) + (speaking ? speechHeight() + 12 : 0)
   return {
+    top,
     width,
-    height: vh - headerHeight() - footerHeight() - 24,
+    height: Math.max(120, vh - top - bottom),
     columns,
     columnStep: columnWidth + GAP,
     step: width + GAP,

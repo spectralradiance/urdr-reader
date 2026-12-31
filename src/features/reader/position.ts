@@ -36,7 +36,7 @@ export function scrollToElement(el: Element, topInset: number) {
 // ---- Paged mode (CSS columns, shifted with translateX inside a clipping viewport) -------------
 // Column positions are measured from the content box's left edge, which moves with the transform.
 
-/** First block on `page`. Measured relative to the content box, so it's correct mid-animation. */
+/** Where a page starts: its first block, and the character of it the page opens on. */
 export function readPagedAnchor(
   content: HTMLElement,
   page: number,
@@ -52,8 +52,18 @@ export function readPagedAnchor(
     const visible = rects.findIndex(
       (r) => r.right - origin > start + 1 && r.left - origin < end - 1 && r.height > 0,
     )
-    if (visible >= 0)
-      return { block: i, offset: Math.round((visible / rects.length) * textLength(blocks[i])) }
+    if (visible < 0) continue
+    if (visible === 0) return { block: i, offset: 0 }
+    const rectAt = characters(blocks[i])
+    let lo = 0
+    let hi = textLength(blocks[i])
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1
+      const rect = rectAt(mid)
+      if (!rect || pageOfRect(content, rect, step) >= page) hi = mid
+      else lo = mid + 1
+    }
+    return { block: i, offset: lo }
   }
   return { block: 0, offset: 0 }
 }
@@ -62,10 +72,38 @@ export function readPagedAnchor(
 export function pageOfAnchor(content: HTMLElement, anchor: Anchor, step: number): number {
   const el = content.children[anchor.block]
   if (!el) return 0
-  const rects = [...el.getClientRects()]
+  const rects = el.getClientRects()
   if (rects.length === 0) return 0
-  const i = Math.min(rects.length - 1, Math.floor((anchor.offset / textLength(el)) * rects.length))
-  return pageOfRect(content, rects[i], step)
+  const rect = anchor.offset > 0 ? characters(el)(anchor.offset) : rects[0]
+  return pageOfRect(content, rect ?? rects[rects.length - 1], step)
+}
+
+/** Finds where a character of a block is drawn, or the next one that is: spaces may not be. */
+function characters(block: Element): (offset: number) => DOMRect | undefined {
+  const nodes: { node: Text; start: number }[] = []
+  const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT)
+  let length = 0
+  for (let n = walker.nextNode() as Text | null; n; n = walker.nextNode() as Text | null) {
+    nodes.push({ node: n, start: length })
+    length += n.data.length
+  }
+  const range = document.createRange()
+  return (offset) => {
+    for (const { node, start } of nodes) {
+      for (let at = Math.max(0, offset - start); at < node.data.length; at++) {
+        range.setStart(node, at)
+        range.setEnd(node, at + 1)
+        const rect = [...range.getClientRects()].find((r) => r.width > 0)
+        if (rect) return rect
+        // A whole run out of sight, such as a page number: on to the next.
+        if (at === Math.max(0, offset - start)) {
+          range.setEnd(node, node.data.length)
+          if (![...range.getClientRects()].some((r) => r.width > 0)) break
+        }
+      }
+    }
+    return undefined
+  }
 }
 
 /** The page holding an element, or a text range (a sentence being read aloud). */
@@ -79,7 +117,8 @@ export function countPages(
   columnStep: number,
   columnsPerPage: number,
 ): number {
-  const last = content.lastElementChild
+  let last = content.lastElementChild
+  while (last && !last.getClientRects().length) last = last.previousElementSibling
   const rects = last ? [...last.getClientRects()] : []
   if (rects.length === 0) return 1
   const left = rects[rects.length - 1].left - content.getBoundingClientRect().left

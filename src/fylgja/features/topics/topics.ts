@@ -1,4 +1,5 @@
 import type { Library } from '../../library/library.ts'
+import type { Reading } from '../../model/types.ts'
 
 /** Between a topic and one within it, in a category's name: "Water › Salt Water". */
 export const WITHIN = ' › '
@@ -57,18 +58,23 @@ export function resourcesIn(library: Library, fieldId: string): Resource[] {
     ...library
       .readings()
       .filter((r) => r.fields?.[fieldId]?.length)
-      .map(({ id, title, by, kind, link, file, about, fields }): Resource => ({
-        id,
-        title,
-        by,
-        kind: kind ?? OTHER_KIND,
-        link,
-        file,
-        about,
-        topics: fields![fieldId]!,
-      })),
+      .map((r) => ofReading(r, r.fields![fieldId]!)),
   ].toSorted((a, b) => a.title.localeCompare(b.title))
 }
+
+/** Readings in none of the groups there are, as when their only topic was deleted, by title. */
+export function withoutTopic(library: Library): Resource[] {
+  const groups = library.fields()
+  return library
+    .readings()
+    .filter((r) => !groups.some((g) => r.fields?.[g.id]?.length))
+    .map((r) => ofReading(r, []))
+}
+
+const ofReading = (
+  { id, title, by, kind, link, file, about }: Reading,
+  topics: string[],
+): Resource => ({ id, title, by, kind: kind ?? OTHER_KIND, link, file, about, topics })
 
 const NAME = /^(?!The )\p{Lu}\S*(\s+\p{Lu}\S*)+$/u
 

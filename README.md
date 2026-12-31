@@ -74,7 +74,8 @@ desktop app keeps in `music.json` in the library folder, or what you've listened
 
 **Topics** shows everything about a subject together: books in your library, and essays, poems, talks
 and films that aren't library items. Topics are the categories of one of your groups, and a category
-named `Water › Salt Water` is shown within `Water`.
+named `Water › Salt Water` is shown within `Water`. An essay or talk whose topics have all been
+deleted is listed under **No topic**, where it can be given another.
 
 In the desktop app a resource can have a copy in the `resources` folder in the library folder. PDF,
 Markdown and text copies open in the reader; other kinds open in your own program for them. They

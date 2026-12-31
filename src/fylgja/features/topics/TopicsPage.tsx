@@ -14,11 +14,15 @@ import {
   resourcesIn,
   topicTree,
   topOf,
+  withoutTopic,
   type Resource,
   type Topic,
 } from './topics.ts'
 
 const quiet = 'underline text-[var(--muted)] hover:text-[var(--fg)]'
+const NONE = 'No topic'
+/** Not a name a topic can have, since those are trimmed. */
+const NONE_VALUE = ' '
 const count = (n: number) => `${n} ${n === 1 ? 'resource' : 'resources'}`
 
 /** Books, essays, poems, talks and films together, by what they're about. */
@@ -30,6 +34,7 @@ export function TopicsPage() {
   const [editing, setEditing] = useState<Resource | 'new' | null>(null)
 
   const readings = library.readings()
+  const loose = withoutTopic(library)
   const uses = (f: FieldDef) => readings.filter((r) => r.fields?.[f.id]?.length).length
   // The group with the most essays and talks in it, unless another was chosen.
   const group =
@@ -46,6 +51,11 @@ export function TopicsPage() {
           </Link>
           , and what you put in it can be browsed here.
         </p>
+        {loose.length > 0 && (
+          <div className="mt-6">
+            <Results title={NONE} shown={loose} />
+          </div>
+        )}
       </div>
     )
 
@@ -55,9 +65,13 @@ export function TopicsPage() {
   const names = [...tree.map((t) => t.name), ...group.options]
   const topic = names.find((o) => o === params.get('topic')) ?? null
   const top = tree.find((t) => topic !== null && t.name === topOf(topic))
+  // Left out of every group, when there are any: here they can be given a topic again.
+  const onLoose = topic === null && params.has('none') && loose.length > 0
   const text = params.get('q') ?? ''
   const kind = params.get('kind')
-  const here = all.filter((r) => (topic === null || isIn(r, topic)) && matches(r, text))
+  const here = (onLoose ? loose : all).filter(
+    (r) => (topic === null || isIn(r, topic)) && matches(r, text),
+  )
   const kinds = [...new Set(here.map((r) => r.kind))].toSorted()
   const shown = here.filter((r) => !kind || r.kind === kind)
 
@@ -68,7 +82,8 @@ export function TopicsPage() {
       else next.delete(name)
     setParams(next, { replace: 'q' in changes })
   }
-  const go = (name: string | null) => set({ topic: name, kind: null })
+  const go = (name: string | null) => set({ topic: name, none: null, kind: null })
+  const goLoose = () => set({ topic: null, none: '1', kind: null })
 
   return (
     <div>
@@ -87,7 +102,7 @@ export function TopicsPage() {
         <select
           aria-label="Group of topics"
           value={group.id}
-          onChange={(e) => setParams({ group: e.target.value })}
+          onChange={(e) => setParams({ group: e.target.value, ...(onLoose && { none: '1' }) })}
           className={fieldClass}
         >
           {fields.map((f) => (
@@ -98,8 +113,8 @@ export function TopicsPage() {
         </select>
         <select
           aria-label="Topic"
-          value={topic ?? ''}
-          onChange={(e) => go(e.target.value || null)}
+          value={onLoose ? NONE_VALUE : (topic ?? '')}
+          onChange={(e) => (e.target.value === NONE_VALUE ? goLoose() : go(e.target.value || null))}
           className={`${fieldClass} max-w-full md:hidden`}
         >
           <option value="">All topics</option>
@@ -108,6 +123,7 @@ export function TopicsPage() {
               {o}
             </option>
           ))}
+          {loose.length > 0 && <option value={NONE_VALUE}>{NONE}</option>}
         </select>
         <input
           type="search"
@@ -135,7 +151,7 @@ export function TopicsPage() {
           <TopicButton
             name="All topics"
             n={all.length}
-            on={topic === null}
+            on={topic === null && !onLoose}
             onClick={() => go(null)}
           />
           {tree.map((t) => (
@@ -161,13 +177,16 @@ export function TopicsPage() {
               )}
             </div>
           ))}
+          {loose.length > 0 && (
+            <TopicButton name={NONE} n={loose.length} on={onLoose} onClick={goLoose} />
+          )}
         </nav>
         <div className="min-w-0 flex-1">
-          {topic === null && !text && !kind ? (
+          {topic === null && !onLoose && !text && !kind ? (
             <Overview tree={tree} all={all} go={go} />
           ) : (
             <Results
-              topic={topic}
+              title={onLoose ? NONE : topic ? leafOf(topic) : 'All topics'}
               within={topic === top?.name && !text ? (top?.within ?? []) : []}
               shown={shown}
               onEdit={setEditing}
@@ -264,15 +283,16 @@ function Overview({
 
 /** A topic's resources, under the topics within it. One in two of them is in both places. */
 function Results({
-  topic,
-  within,
+  title,
+  within = [],
   shown,
   onEdit,
 }: {
-  topic: string | null
-  within: string[]
+  title: string
+  within?: string[]
   shown: Resource[]
-  onEdit: (r: Resource) => void
+  /** Left out where there's no group to choose topics from. */
+  onEdit?: (r: Resource) => void
 }) {
   const parts = within
     .map((name) => ({ name: leafOf(name), items: shown.filter((r) => isIn(r, name)) }))
@@ -281,14 +301,14 @@ function Results({
   if (rest.length > 0) parts.push({ name: parts.length > 0 ? 'More' : '', items: rest })
   return (
     <>
-      <h2 className="text-xl font-semibold">{topic ? leafOf(topic) : 'All topics'}</h2>
+      <h2 className="text-xl font-semibold">{title}</h2>
       <p className="text-sm text-[var(--muted)]">{count(shown.length)}</p>
       {parts.map((p) => (
         <section key={p.name} className="mt-5">
           {p.name && <h3 className="mb-1.5 text-sm font-medium">{p.name}</h3>}
           <ul className="divide-y divide-[var(--border)] rounded-md border border-[var(--border)] bg-[var(--surface)]">
             {p.items.map((r) => (
-              <Row key={r.id} resource={r} onEdit={() => onEdit(r)} />
+              <Row key={r.id} resource={r} onEdit={onEdit && (() => onEdit(r))} />
             ))}
           </ul>
         </section>
@@ -297,7 +317,7 @@ function Results({
   )
 }
 
-function Row({ resource, onEdit }: { resource: Resource; onEdit: () => void }) {
+function Row({ resource, onEdit }: { resource: Resource; onEdit?: () => void }) {
   const [open, setOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { title, by, kind, file, about } = resource
@@ -333,9 +353,11 @@ function Row({ resource, onEdit }: { resource: Resource; onEdit: () => void }) {
           </button>
         )}
         <SavedCopy file={file} className={quiet} onError={setError} />
-        <button type="button" className={quiet} onClick={onEdit}>
-          {resource.ofLibrary ? 'Change topics' : 'Edit'}
-        </button>
+        {onEdit && (
+          <button type="button" className={quiet} onClick={onEdit}>
+            {resource.ofLibrary ? 'Change topics' : 'Edit'}
+          </button>
+        )}
       </div>
       {open && about && <p className="mt-2 whitespace-pre-wrap">{about}</p>}
       {error && (

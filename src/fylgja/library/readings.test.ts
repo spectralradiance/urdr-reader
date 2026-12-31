@@ -1,6 +1,6 @@
 import initSqlJs from 'sql.js'
 import { describe, expect, it } from 'vitest'
-import { isIn, matches, resourcesIn, topicTree } from '../features/topics/topics.ts'
+import { isIn, matches, resourcesIn, topicTree, withoutTopic } from '../features/topics/topics.ts'
 import type { Reading } from '../model/types.ts'
 import { MemoryFileStore } from '../storage/fileStore.ts'
 import { isLibraryFile, mergeLibraryFile } from '../sync/mergeRecords.ts'
@@ -81,6 +81,28 @@ describe('readings by topic', () => {
     await expect(
       library.editCategory({ fieldId: group.id, name: 'Dormancy' }, { name: 'Dormancy' }),
     ).rejects.toThrow('group')
+  })
+
+  it('can still find a reading whose topic or group was deleted', async () => {
+    const { library, group } = await open()
+    const other = await library.addField({ name: 'Craft', options: ['Verse'] })
+    const lake = await library.saveReading(null, {
+      title: 'Lake',
+      fields: { [group.id]: ['Rest'] },
+    })
+    await library.saveReading(null, { title: 'Moss', fields: { [other.id]: ['Verse'] } })
+    const loose = () => withoutTopic(library).map((r) => r.title)
+    expect(loose()).toEqual([])
+    await library.changeOption(group.id, 'Rest', null)
+    expect(loose()).toEqual(['Lake'])
+    await library.removeField(other.id)
+    expect(loose()).toEqual(['Lake', 'Moss'])
+    await library.saveReading(lake, { fields: { [group.id]: ['Water'] } })
+    expect(loose()).toEqual(['Moss'])
+
+    // Another device can delete a group before this one's readings hear of it.
+    await library.applyFiles([{ path: `fields/${group.id}.json`, content: null }])
+    expect(loose()).toEqual(['Lake', 'Moss'])
   })
 
   it('keeps both devices’ topics and both accounts when it syncs', () => {

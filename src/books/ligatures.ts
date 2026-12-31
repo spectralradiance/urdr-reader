@@ -47,6 +47,30 @@ function tokens(t: string): { word: boolean; text: string }[] {
 }
 
 /**
+ * Where each character of a text went when `repairLigatures` made `after` of it: its index there,
+ * and one more for the end.
+ */
+export function repairedOffsets(before: string, after: string): number[] {
+  const special = (c: number) => PROPER.has(c) || isPlaceholder(c)
+  const offsets: number[] = []
+  let j = 0
+  for (let i = 0; i < before.length; i++) {
+    offsets.push(j)
+    const code = before.charCodeAt(i)
+    if (!isPlaceholder(code)) {
+      j += PROPER.get(code)?.length ?? 1
+      continue
+    }
+    // What follows it is unchanged, and tells how many letters it became.
+    let end = i + 1
+    while (end < before.length && end < i + 12 && !special(before.charCodeAt(end))) end++
+    const next = before.slice(i + 1, end)
+    j += [1, 2, 3].find((n) => after.startsWith(next, j + n)) ?? 1
+  }
+  return [...offsets, after.length]
+}
+
+/**
  * Expand ligatures across a whole document's texts. Placeholders are resolved per word from
  * the document's own vocabulary; failing that, "fi", the commonest.
  */

@@ -5,7 +5,7 @@ import { useLibrary, useLibraryVersion } from '../fylgja/library/LibraryContext.
 import { SyncIndicator } from '../fylgja/ui/SyncIndicator.tsx'
 import { BandcampDock } from '../features/music/BandcampDock.tsx'
 import { MusicBar, MusicButton } from '../features/music/MusicBar.tsx'
-import { useSettings } from '../features/reader/settings.ts'
+import { useAppDark, useSettings } from '../features/reader/settings.ts'
 import { SectionNav } from './SectionNav.tsx'
 import { hasMusic, sectionOf, type Section } from './sections.ts'
 import { NewTabButton, TabStrip } from './TabStrip.tsx'
@@ -14,21 +14,15 @@ import { useTabKeeping } from './tabs.ts'
 /** Around every page: the theme, the tabs' upkeep, and what stays while pages change. */
 export function RootLayout() {
   const [settings] = useSettings()
+  const dark = useAppDark(settings.theme)
   useEffect(() => {
     const root = document.documentElement
-    const systemDark = matchMedia('(prefers-color-scheme: dark)')
-    const apply = () => {
-      const system = systemDark.matches ? 'dark' : 'light'
-      root.dataset.theme = settings.theme === 'system' ? system : settings.theme
-      root.dataset.palette = settings.palette
-      // The phone's own bar, above an installed app, goes with the page.
-      const bg = getComputedStyle(root).getPropertyValue('--bg').trim()
-      document.querySelector('meta[name=theme-color]')?.setAttribute('content', bg)
-    }
-    apply()
-    systemDark.addEventListener('change', apply)
-    return () => systemDark.removeEventListener('change', apply)
-  }, [settings.theme, settings.palette])
+    root.dataset.theme = dark ? 'dark' : 'light'
+    root.dataset.palette = settings.palette
+    // The phone's own bar, above an installed app, goes with the page.
+    const bg = getComputedStyle(root).getPropertyValue('--bg').trim()
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', bg)
+  }, [dark, settings.palette])
   useTabKeeping()
   return (
     <>

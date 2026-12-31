@@ -1,10 +1,20 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { AlignLeft, ArrowLeft, List, Minus, NotebookPen, Plus } from 'lucide-react'
-import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
+import {
+  AlignLeft,
+  ArrowLeft,
+  Headphones,
+  List,
+  Minus,
+  Moon,
+  NotebookPen,
+  Plus,
+  Sun,
+} from 'lucide-react'
+import type { PDFDocumentProxy, RenderTask, TextLayer } from 'pdfjs-dist'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { originalFile } from '../../books/local.ts'
-import { openPdf } from '../../books/pdf.ts'
+import { loadPdfjs, openPdf } from '../../books/pdf.ts'
 import { ensureReflow, NoTextError, setPdfView } from '../../books/pdfReflow.ts'
 import type { BookManifest, PdfInfo } from '../../books/types.ts'
 import { db } from '../../db/db.ts'
@@ -13,10 +23,17 @@ import { ErrorNote, Spinner } from '../../ui/AppShell.tsx'
 import { MiniPlayer } from '../music/MiniPlayer.tsx'
 import { NewTabButton, TabStrip } from '../../ui/TabStrip.tsx'
 import { NotesPanel } from '../notes/NotesPanel.tsx'
-import { notesPanel, useNotesPanel, useNotesWidth } from '../notes/panel.ts'
+import { notesPanel, passageNote, useNotesPanel, useNotesWidth } from '../notes/panel.ts'
+import { SelectionToolbar } from '../reader/SelectionToolbar.tsx'
+import { switchPdfTheme, useAppDark, useSettings, type Palette } from '../reader/settings.ts'
 import { Sheet } from '../reader/Sheet.tsx'
+import { drawPhotos, pictureQuads, type Quad } from './dark.ts'
 import { GAP, pageAt, pageLayout } from './layout.ts'
 import { TocList } from '../reader/TocList.tsx'
+import { SpeechPlayer } from '../tts/SpeechPlayer.tsx'
+import { steadySelection, type Layers } from './selection.ts'
+import './textLayer.css'
+import { usePdfText } from './usePdfText.ts'
 
 const MAX_FIT = 960
 const ZOOMS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 3]
@@ -28,6 +45,9 @@ export function PdfReader({ book, page }: { book: BookManifest & { pdf: PdfInfo 
   const navigate = useNavigate()
   const notes = useNotesPanel()
   const notesWidth = useNotesWidth()
+  const [settings, updateSettings] = useSettings()
+  const appDark = useAppDark(settings.theme)
+  const dark = settings.pdfTheme ? settings.pdfTheme === 'dark' : appDark
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [error, setError] = useState<unknown>(null)
   const scroller = useRef<HTMLDivElement>(null)
@@ -126,6 +146,34 @@ export function PdfReader({ book, page }: { book: BookManifest & { pdf: PdfInfo 
 
   const zoomIndex = ZOOMS.indexOf(zoom)
 
+  // ---- The text on the pages: selecting it, and reading it aloud ---------------------------
+  const layers = useRef<Layers>(new Map())
+  const text = usePdfText({
+    book,
+    doc,
+    layers,
+    place: () => {
+      const y = scroller.current?.scrollTop ?? 0
+      const at = Math.max(
+        0,
+        layout.tops.findLastIndex((top) => top <= y),
+      )
+      return { page: at, down: Math.max(0, y - layout.tops[at]) / layout.heights[at] }
+    },
+    reveal: (at, top, bottom) => {
+      const el = scroller.current
+      if (!el) return
+      const y = layout.tops[at] + top * layout.heights[at]
+      const end = layout.tops[at] + bottom * layout.heights[at]
+      // Clear of the controls at the foot.
+      if (y >= el.scrollTop && end <= el.scrollTop + el.clientHeight - 96) return
+      el.scrollTo({
+        top: Math.max(0, y - el.clientHeight / 4),
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      })
+    },
+  })
+
   // ---- Text view: lay the text out again as chapters (once), then open it at this page ----
   const queryClient = useQueryClient()
   const [building, setBuilding] = useState<{ done: number; total: number } | null>(null)
@@ -182,7 +230,8 @@ export function PdfReader({ book, page }: { book: BookManifest & { pdf: PdfInfo 
       className="fixed top-0 bottom-0 left-0 flex flex-col bg-surface-2 text-fg"
       style={{ right: notesWidth }}
     >
-      <header className="flex h-14 shrink-0 items-center gap-1 border-b border-border bg-bg px-2">
+      {/* On a phone the buttons have a row of their own. */}
+      <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-border bg-bg px-2 max-sm:flex-wrap max-sm:py-1">
         <Link
           to={`/book/${book.id}`}
           className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
@@ -190,7 +239,7 @@ export function PdfReader({ book, page }: { book: BookManifest & { pdf: PdfInfo 
         >
           <ArrowLeft className="size-5" aria-hidden />
         </Link>
-        <div className="min-w-0 flex-1 px-1">
+        <div className="min-w-0 flex-1 px-1 max-sm:basis-2/3">
           <p className="truncate text-sm font-medium">{shortTitle(book.title)}</p>
           <PageBox
             current={current}
@@ -199,64 +248,90 @@ export function PdfReader({ book, page }: { book: BookManifest & { pdf: PdfInfo 
           />
         </div>
         <MiniPlayer />
-        <button
-          type="button"
-          onClick={() => changeZoom(ZOOMS[zoomIndex - 1])}
-          disabled={zoomIndex <= 0}
-          className="grid size-9 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-40"
-          aria-label="Zoom out"
-        >
-          <Minus className="size-4" aria-hidden />
-        </button>
-        <button
-          type="button"
-          onClick={() => changeZoom(1)}
-          className="w-12 rounded-md py-1 text-xs tabular-nums hover:bg-surface-2"
-          aria-label="Fit to width"
-          title="Fit to width"
-        >
-          {Math.round(zoom * 100)}%
-        </button>
-        <button
-          type="button"
-          onClick={() => changeZoom(ZOOMS[zoomIndex + 1])}
-          disabled={zoomIndex >= ZOOMS.length - 1}
-          className="grid size-9 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-40"
-          aria-label="Zoom in"
-        >
-          <Plus className="size-4" aria-hidden />
-        </button>
-        <button
-          type="button"
-          onClick={() => void toTextView()}
-          disabled={building !== null}
-          className="grid size-10 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-40"
-          aria-label="Show as text"
-          title={book.reflow ? 'Show as text' : 'Show as text (lays out the text once)'}
-        >
-          <AlignLeft className="size-5" aria-hidden />
-        </button>
-        <button
-          type="button"
-          onClick={notesPanel.toggle}
-          className={`grid size-10 place-items-center rounded-full hover:bg-surface-2 ${notes.open ? 'text-accent' : ''}`}
-          aria-label="Notes beside the page"
-          aria-pressed={notes.open}
-          title="Notes beside the page"
-        >
-          <NotebookPen className="size-5" aria-hidden />
-        </button>
-        {book.toc.length > 0 && (
+        <div className="flex items-center gap-1 max-sm:w-full max-sm:justify-between">
           <button
             type="button"
-            onClick={() => setPanel(true)}
-            className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
-            aria-label="Contents"
+            onClick={() => changeZoom(ZOOMS[zoomIndex - 1])}
+            disabled={zoomIndex <= 0}
+            className="grid size-9 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-40"
+            aria-label="Zoom out"
           >
-            <List className="size-5" aria-hidden />
+            <Minus className="size-4" aria-hidden />
           </button>
-        )}
-        <NewTabButton className="grid size-10 place-items-center rounded-full hover:bg-surface-2" />
+          <button
+            type="button"
+            onClick={() => changeZoom(1)}
+            className="w-12 rounded-md py-1 text-xs tabular-nums hover:bg-surface-2 max-sm:hidden"
+            aria-label="Fit to width"
+            title="Fit to width"
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+          <button
+            type="button"
+            onClick={() => changeZoom(ZOOMS[zoomIndex + 1])}
+            disabled={zoomIndex >= ZOOMS.length - 1}
+            className="grid size-9 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-40"
+            aria-label="Zoom in"
+          >
+            <Plus className="size-4" aria-hidden />
+          </button>
+          <button
+            type="button"
+            onClick={() => void updateSettings({ pdfTheme: switchPdfTheme(dark, appDark) })}
+            className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
+            aria-label={dark ? 'Light pages' : 'Dark pages'}
+            title={dark ? 'Light pages' : 'Dark pages'}
+          >
+            {dark ? (
+              <Sun className="size-5" aria-hidden />
+            ) : (
+              <Moon className="size-5" aria-hidden />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={text.toggle}
+            disabled={!doc}
+            className={`grid size-10 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-40 ${text.speaking ? 'text-accent' : ''}`}
+            aria-label="Read aloud"
+            aria-pressed={text.speaking}
+            title="Read aloud"
+          >
+            <Headphones className="size-5" aria-hidden />
+          </button>
+          <button
+            type="button"
+            onClick={() => void toTextView()}
+            disabled={building !== null}
+            className="grid size-10 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-40"
+            aria-label="Show as text"
+            title={book.reflow ? 'Show as text' : 'Show as text (lays out the text once)'}
+          >
+            <AlignLeft className="size-5" aria-hidden />
+          </button>
+          <button
+            type="button"
+            onClick={notesPanel.toggle}
+            className={`grid size-10 place-items-center rounded-full hover:bg-surface-2 ${notes.open ? 'text-accent' : ''}`}
+            aria-label="Notes beside the page"
+            aria-pressed={notes.open}
+            title="Notes beside the page"
+          >
+            <NotebookPen className="size-5" aria-hidden />
+          </button>
+          {book.toc.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setPanel(true)}
+              className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
+              aria-label="Contents"
+            >
+              <List className="size-5" aria-hidden />
+            </button>
+          )}
+          <NewTabButton className="grid size-10 place-items-center rounded-full hover:bg-surface-2" />
+        </div>
       </header>
       <TabStrip />
 
@@ -282,6 +357,10 @@ export function PdfReader({ book, page }: { book: BookManifest & { pdf: PdfInfo 
                 doc={doc}
                 index={i}
                 root={scroller}
+                dark={dark}
+                palette={settings.palette}
+                layers={layers}
+                onLayer={text.onLayer}
                 style={{
                   top,
                   height: layout.heights[i],
@@ -293,6 +372,29 @@ export function PdfReader({ book, page }: { book: BookManifest & { pdf: PdfInfo 
           </div>
         )}
       </div>
+
+      <SelectionToolbar
+        contentRef={scroller}
+        book={book}
+        select={text.select}
+        onNote={(quote, source) => notesPanel.send(passageNote(quote, source))}
+      />
+      {text.preparing !== null && (
+        <p
+          className="fixed bottom-4 z-30 -translate-x-1/2 rounded-full border border-border bg-surface px-4 py-2 text-sm shadow-lg"
+          style={{ left: `calc((100vw - ${notesWidth}px) / 2)` }}
+          role="status"
+        >
+          Getting the text ready… {text.preparing}%
+        </p>
+      )}
+      {text.speaking && text.preparing === null && (
+        <SpeechPlayer
+          speech={text.speech}
+          onClose={text.toggle}
+          style={{ bottom: 16, left: `calc((100vw - ${notesWidth}px) / 2)` }}
+        />
+      )}
 
       {building && (
         <div
@@ -321,13 +423,20 @@ export function PdfReader({ book, page }: { book: BookManifest & { pdf: PdfInfo 
           </button>
         </div>
       )}
-      {notice && (
+      {(notice ?? text.notice) && (
         <div
           className="fixed inset-x-0 bottom-6 z-40 mx-auto flex w-[min(460px,calc(100vw-32px))] items-start gap-3 rounded-xl border border-border bg-bg p-4 text-sm shadow-xl"
           role="alert"
         >
-          <p className="flex-1">{notice}</p>
-          <button type="button" onClick={() => setNotice(null)} className="text-muted underline">
+          <p className="flex-1">{notice ?? text.notice}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setNotice(null)
+              text.clearNotice()
+            }}
+            className="text-muted underline"
+          >
             OK
           </button>
         </div>
@@ -366,7 +475,7 @@ function PageBox({
     setDraft(null)
   }
   return (
-    <p className="flex items-center gap-1 text-xs text-muted">
+    <p className="flex items-center gap-1 text-xs whitespace-nowrap text-muted">
       Page
       <input
         value={draft ?? String(current + 1)}
@@ -388,26 +497,41 @@ function PdfPage({
   doc,
   index,
   root,
+  dark,
+  palette,
+  layers,
+  onLayer,
   style,
 }: {
   doc: PDFDocumentProxy
   index: number
   root: React.RefObject<HTMLDivElement | null>
+  dark: boolean
+  palette: Palette
+  /** Where the page puts its text while it's near the screen. */
+  layers: React.RefObject<Layers>
+  onLayer: (page: number) => void
   style: React.CSSProperties & { width: number; height: number }
 }) {
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
+  const photos = useRef<HTMLCanvasElement>(null)
   const [near, setNear] = useState(false)
-  /** The width last drawn at, so a page waiting for its first drawing says so. */
-  const [drawnAt, setDrawnAt] = useState(0)
+  /** The pictures of the last drawing. Null before the first, while the page shows its number. */
+  const [drawn, setDrawn] = useState<Quad[] | null>(null)
 
   useEffect(() => {
     const el = box.current
     if (!el) return
-    const io = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), {
-      root: root.current,
-      rootMargin: MARGIN,
-    })
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        // A selection stays whole while it's dragged on over the pages.
+        const selection = getSelection()
+        const selected = selection && !selection.isCollapsed && selection.containsNode(el, true)
+        setNear(entry.isIntersecting || Boolean(selected))
+      },
+      { root: root.current, rootMargin: MARGIN },
+    )
     io.observe(el)
     return () => io.disconnect()
   }, [root])
@@ -426,9 +550,9 @@ function PdfPage({
       })
       c.width = Math.round(viewport.width)
       c.height = Math.round(viewport.height)
-      task = page.render({ canvas: c, viewport })
+      task = page.render({ canvas: c, viewport, recordImages: true })
       task.promise.then(
-        () => setDrawnAt(width),
+        () => !cancelled && setDrawn(pictureQuads(page.imageCoordinates)),
         () => {
           // Cancelled by scrolling away or zooming; the next render replaces it.
         },
@@ -440,19 +564,80 @@ function PdfPage({
     }
   }, [doc, index, near, width])
 
+  // Each drawing gives a new list, so this runs again after zooming or coming back to the page.
+  useEffect(() => {
+    if (dark && drawn && canvas.current && photos.current)
+      drawPhotos(canvas.current, photos.current, drawn)
+  }, [dark, drawn])
+
+  const textBox = useRef<HTMLDivElement>(null)
+  /** The page's own width, which the text layer's sizes are in. */
+  const [ownWidth, setOwnWidth] = useState(0)
+  const drew = useRef(onLayer)
+  useEffect(() => {
+    drew.current = onLayer
+  })
+  useEffect(() => {
+    const el = textBox.current
+    const all = layers.current
+    if (!near || !el) return
+    let cancelled = false
+    let undo: (() => void) | undefined
+    let layer: TextLayer | undefined
+    void Promise.all([loadPdfjs(), doc.getPage(index + 1)])
+      // The same text as extractPages gathers, so its runs and these elements match.
+      .then(async ([lib, page]) => ({ lib, page, content: await page.getTextContent() }))
+      .then(async ({ lib, page, content }) => {
+        if (cancelled) return
+        const viewport = page.getViewport({ scale: 1 })
+        setOwnWidth(viewport.width)
+        layer = new lib.TextLayer({ textContentSource: content, container: el, viewport })
+        await layer.render()
+        if (cancelled) return
+        undo = steadySelection(el)
+        all.set(index, layer.textDivs)
+        drew.current(index)
+      })
+      .catch(() => {
+        // The page can still be read, only not selected.
+      })
+    return () => {
+      cancelled = true
+      layer?.cancel()
+      undo?.()
+      all.delete(index)
+      el.replaceChildren()
+    }
+  }, [doc, index, near, layers])
+
   return (
     <div
       ref={box}
-      className="absolute bg-white shadow-md ring-1 ring-black/10"
+      className={`absolute shadow-md ring-1 ${dark ? 'bg-[#1a1a1a] ring-white/10' : 'bg-white ring-black/10'}`}
       style={style}
       aria-label={`Page ${index + 1}`}
     >
-      {!drawnAt && (
+      {!drawn && (
         <span className="absolute inset-0 grid place-items-center text-sm text-neutral-400">
           {index + 1}
         </span>
       )}
-      {near && <canvas ref={canvas} className="relative block size-full" />}
+      {/* Inverted by 90%, for the dark grey above and soft white text; the hues turn back. */}
+      {near && (
+        <canvas
+          ref={canvas}
+          className={`relative block size-full ${dark ? '[filter:invert(0.9)_hue-rotate(180deg)]' : ''}`}
+        />
+      )}
+      {near && dark && <canvas ref={photos} className="absolute inset-0 size-full" aria-hidden />}
+      {/* The accent that marks the text goes with the page, which may not be as the app is. */}
+      <div
+        ref={textBox}
+        className="pdf-text"
+        data-theme={dark ? 'dark' : 'light'}
+        data-palette={palette}
+        style={{ '--total-scale-factor': ownWidth ? width / ownWidth : 1 } as React.CSSProperties}
+      />
     </div>
   )
 }

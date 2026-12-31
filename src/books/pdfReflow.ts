@@ -47,7 +47,8 @@ export async function extractPages(
 }
 
 type Built = {
-  chapters: { title: string; html: string; words: number }[]
+  /** `start` is the chapter's first block. */
+  chapters: { title: string; html: string; words: number; start: number }[]
   toc: TocEntry[]
   anchors: Record<string, number>
   pages: [number, number][]
@@ -160,7 +161,7 @@ export function buildReflow(blocks: Block[], outline: TocEntry[], pageCount: num
         return `<p${attrs}>${escape(x.text)}</p>`
       })
       .join('\n')
-    return { title: r.title || pageLabel(r), html, words: sum(r.start, r.end) }
+    return { title: r.title || pageLabel(r), html, words: sum(r.start, r.end), start: r.start }
   })
 
   const toc: TocEntry[] = outline.length

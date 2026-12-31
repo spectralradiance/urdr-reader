@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { upgradeSettings } from './settings.ts'
+import { switchPdfTheme, upgradeSettings } from './settings.ts'
 
 describe('upgradeSettings', () => {
   it('turns the old sepia theme into light Parchment', () => {
@@ -23,5 +23,14 @@ describe('upgradeSettings', () => {
       palette: 'slate',
     })
     expect(upgradeSettings(undefined)).toEqual({})
+  })
+})
+
+describe('switchPdfTheme', () => {
+  it('goes against the app, then back to following it', () => {
+    expect(switchPdfTheme(true, true)).toBe('light')
+    expect(switchPdfTheme(false, true)).toBeUndefined()
+    expect(switchPdfTheme(false, false)).toBe('dark')
+    expect(switchPdfTheme(true, false)).toBeUndefined()
   })
 })

@@ -200,7 +200,17 @@ from page 1. Title and author come from the PDF's metadata only when it looks de
 else from the file name ("Author - Title"); either can be edited on the book page.
 Password-protected PDFs are refused. The reader draws only the pages near the screen,
 zooms from 50% to 300% while keeping your place, jumps by page number or bookmark, and saves
-the page as the reading position.
+the page as the reading position. Pages are light or dark as the app is, and a button switches
+them the other way (`src/features/pdf/dark.ts`): dark pages are inverted, scans and diagrams
+with them, while photographs keep their colours.
+
+Text on the pages can be selected, and pages read aloud (`src/features/pdf/usePdfText.ts`).
+pdf.js lays invisible text over each page near the screen. `documentText.ts` tidies the whole
+document's text with the reflow view's layout analysis, and keeps where each character is on the
+pages: speech goes over line and page breaks without running heads or footers, marks the
+sentence and word on the page, and starts at the top of the screen or at a selection. Quotes
+saved from a page have their place in the reflow view, where they open. Known limits: footnotes
+are read where they stand, and scans without a text layer have nothing to select or read.
 
 Built (web), reflow view: `src/books/pdfText.ts` (layout analysis), `src/books/pdfReflow.ts`
 (chapters and storage) and `src/books/ligatures.ts`. "Show as text" in the page view builds it
@@ -216,8 +226,7 @@ characters are restored from the document's own vocabulary. Scans without a text
 a notice instead. Known limits: images are left out, line numbers in verse stay in the text,
 and multi-column magazine layouts come out readable but rough.
 
-Next for PDFs: a text layer in the page view for selection and search; OCR for scans is out
-of scope for now.
+Next for PDFs: search in the page view; OCR for scans is out of scope for now.
 
 DRM: Urdr refuses Adobe ADEPT, Apple FairPlay and Readium LCP books and won't remove DRM
 (circumvention is unlawful in the US even for owned books, and app stores reject it).
@@ -422,7 +431,7 @@ Your note, if any.
 | Done | Read feed articles in-app | Full text from the feed; excerpt-only feeds say so |
 | Done | Tags, filter rules, OPML import/export | Manage page at `/feeds/manage` |
 | Done | Follow a Substack profile's Reads | Public profile, no sign-in; undocumented endpoint, may change |
-| Done | PDF page view | pdf.js, lazy pages, bookmarks, zoom, editable title/author |
+| Done | PDF page view | pdf.js, lazy pages, bookmarks, zoom, dark pages, selection, read-aloud |
 | Done | PDF reflow view | Layout analysis, per-book choice, read-aloud and quotes for PDFs |
 | Done | Your own EPUB library | Import, DRM refusal, search/filter/sort, download, delete |
 | Done | Markdown and text import | Chapters from headings; Gutenberg .txt cleaned up |

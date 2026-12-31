@@ -8,8 +8,8 @@ export const STEPS = 8
 const FADE_IN = 90
 const FADE_OUT = 420
 
-/** Finds the range on the page as it is now, or null while it isn't drawn. */
-export type FindRange = () => Range | null
+/** Finds the range (or several) on the page as it is now, or null while it isn't drawn. */
+export type FindRange = () => Range | Range[] | null
 
 interface Mark {
   find: FindRange
@@ -78,8 +78,8 @@ export class FadingHighlight {
     const ranges: Range[][] = Array.from({ length: STEPS }, () => [])
     for (const mark of this.marks) {
       const step = Math.ceil(strength(mark, now, instant) * STEPS)
-      const range = step > 0 ? mark.find() : null
-      if (range) ranges[step - 1].push(range)
+      const found = step > 0 ? mark.find() : null
+      if (found) ranges[step - 1].push(...[found].flat())
     }
     ranges.forEach((list, index) => {
       const name = `${this.name}-${index + 1}`

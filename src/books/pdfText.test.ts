@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { analysePages, findGutter, type PageText, type TextRun } from './pdfText.ts'
+import { analysePages, findGutter, tracePages, type PageText, type TextRun } from './pdfText.ts'
 
 const W = 600
 const H = 800
@@ -106,6 +106,14 @@ describe('analysePages', () => {
     const poem = blocks.find((b) => b.text.startsWith('Midway'))!
     expect(poem.verse).toBe(true)
     expect(poem.text.split('\n')).toEqual(verse)
+  })
+
+  it('can take prose under a short title for prose', () => {
+    const pages = [page([run('On Networks', 60, 86), ...column(lorem(80), 60, 100, 90, 0)])]
+    expect(tracePages(pages)[0].verse).toBe(true)
+    const [prose] = tracePages(pages, { shortLines: 0.4 })
+    expect(prose.verse).toBeUndefined()
+    expect(prose.text).toMatch(/^On Networks word0 .* word79\.$/)
   })
 
   it('reads two columns left then right', () => {

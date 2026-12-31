@@ -42,7 +42,7 @@ type Point = { block: number; offset: number }
  */
 export function segmentsFrom(
   segments: Segment[],
-  content: HTMLElement,
+  content: HTMLElement | { textOf: (block: number) => string },
   at: Point,
 ): { segments: Segment[]; index: number } {
   const after = (s: Segment) => s.block > at.block || (s.block === at.block && s.end > at.offset)
@@ -50,7 +50,8 @@ export function segmentsFrom(
   if (index < 0) return { segments, index: segments.length }
   const s = segments[index]
   if (s.block !== at.block || s.start >= at.offset) return { segments, index }
-  const raw = content.children[s.block]?.textContent ?? ''
+  const raw =
+    'textOf' in content ? content.textOf(s.block) : (content.children[s.block]?.textContent ?? '')
   const text = raw.slice(at.offset, s.end).replace(/\s+/g, ' ').trim()
   // Only the full stop was left of it: go on to the next.
   if (!/[\p{L}\p{N}]/u.test(text)) return { segments, index: index + 1 }

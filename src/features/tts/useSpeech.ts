@@ -1,12 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useSyncExternalStore,
-  type RefObject,
-} from 'react'
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from 'react'
 import { offsetsToRange } from '../quotes/quotes.ts'
 import { useSettings } from '../reader/settings.ts'
 import { blockOffset, buildSegments, segmentsFrom, type Segment } from './segments.ts'
@@ -28,37 +21,27 @@ export type SpeechOptions = {
 }
 
 /**
- * Text-to-speech over the page in `contentRef`. Rebuilds what to say whenever `html` changes,
- * highlights the sentence being spoken (and the word, where the voice reports it), and exposes play/pause/skip plus voice and speed.
+ * Voice, speed and play/pause/skip for whatever text the speaker has been given, and the lock
+ * screen's controls. Stops, and takes the highlight away, when the page goes.
  */
-export function useSpeech(
-  contentRef: RefObject<HTMLElement | null>,
-  html: string,
-  options: SpeechOptions,
+export function useSpeechControls(
+  options: SpeechOptions & {
+    /** A word of the sentence started: offsets into its text. Not every voice can tell. */
+    onWord?: (segment: Segment, start: number, end: number) => void
+  },
 ) {
   const [settings, updateSettings] = useSettings()
   const state = useSyncExternalStore(speaker.subscribe, speaker.getSnapshot)
-  /** Block to start at once the next page loads (a chapter change while reading aloud). */
-  const pendingBlock = useRef<number | null>(null)
-  const { lang, title, artist, onSegment, onEnd } = options
-
-  /** Load everything on the page. */
-  const loadPage = useCallback(() => {
-    if (contentRef.current) speaker.load(buildSegments(contentRef.current, lang))
-  }, [contentRef, lang])
+  const { lang, title, artist, onSegment, onWord, onEnd } = options
 
   // Latest callbacks, without restarting anything when they change.
   useLayoutEffect(() => {
     speaker.setEvents({
-      onSegment: (seg) => {
-        highlight(contentRef.current, seg)
-        onSegment?.(seg)
-      },
-      // Voices that can say where they are also mark the word; others leave the sentence.
-      onWord: (seg, start, end) => highlightWord(contentRef.current, seg, start, end),
+      onSegment: (seg) => onSegment?.(seg),
+      onWord: (seg, start, end) => onWord?.(seg, start, end),
       onEnd: () => onEnd?.(),
     })
-  }, [contentRef, onSegment, onEnd])
+  }, [onSegment, onWord, onEnd])
 
   const voices = useQuery({ queryKey: ['tts-voices'], queryFn: loadVoices, staleTime: Infinity })
   const all = voices.data ?? []
@@ -77,17 +60,6 @@ export function useSpeech(
     // A Kokoro voice was chosen: get its model ready (the first time, a download).
     if (isKokoro(voice)) kokoro.load()
   }, [voice, settings.ttsRate, lang])
-
-  // New page content: rebuild the segments; continue if a chapter change asked to.
-  useEffect(() => {
-    if (!contentRef.current || !html) return
-    loadPage()
-    clearHighlight()
-    if (pendingBlock.current !== null) {
-      speaker.play(firstAt(pendingBlock.current))
-      pendingBlock.current = null
-    }
-  }, [contentRef, html, loadPage])
 
   // Stop talking when the page goes away.
   useEffect(
@@ -123,28 +95,14 @@ export function useSpeech(
     /** Kokoro's model: downloading, ready (on the GPU or CPU), failed. */
     kokoroStatus,
     rate: settings.ttsRate,
-    /** Start at the first sentence of `block` (default: where the speaker last was). */
-    play: (block?: number) => speaker.play(block === undefined ? undefined : firstAt(block)),
-    /** Start at a point, such as where a selection begins, and go on from there. */
-    playFrom: (at: { block: number; offset: number }) => {
-      const content = contentRef.current
-      if (!content) return
-      pendingBlock.current = null
-      const from = segmentsFrom(buildSegments(content, lang), content, at)
-      speaker.load(from.segments)
-      speaker.play(from.index)
-    },
+    /** Go on from where the speaker last was. */
+    play: () => speaker.play(),
     pause: () => speaker.stop(),
     skip: (delta: number) => speaker.skip(delta),
     /** Stop and remove the highlight. */
     close: () => {
-      pendingBlock.current = null
       speaker.stop()
       fadeHighlight()
-    },
-    /** The next page load (a new chapter) starts speaking at `block`. */
-    continueOnLoad: (block = 0) => {
-      pendingBlock.current = block
     },
     setRate: (rate: number) => {
       speaker.configure({ rate }, { restart: true })
@@ -159,7 +117,64 @@ export function useSpeech(
   }
 }
 
-export type Speech = ReturnType<typeof useSpeech>
+export type Speech = ReturnType<typeof useSpeechControls>
+
+/**
+ * Text-to-speech over the page in `contentRef`. Rebuilds what to say whenever `html` changes,
+ * and highlights the sentence being spoken (and the word, where the voice reports it).
+ */
+export function useSpeech(
+  contentRef: RefObject<HTMLElement | null>,
+  html: string,
+  options: SpeechOptions,
+) {
+  /** Block to start at once the next page loads (a chapter change while reading aloud). */
+  const pendingBlock = useRef<number | null>(null)
+  const { lang, onSegment } = options
+  const controls = useSpeechControls({
+    ...options,
+    onSegment: (seg) => {
+      highlight(contentRef.current, seg)
+      onSegment?.(seg)
+    },
+    // Voices that can say where they are also mark the word; others leave the sentence.
+    onWord: (seg, start, end) => highlightWord(contentRef.current, seg, start, end),
+  })
+
+  // New page content: rebuild the segments; continue if a chapter change asked to.
+  useEffect(() => {
+    if (!contentRef.current || !html) return
+    speaker.load(buildSegments(contentRef.current, lang))
+    clearHighlight()
+    if (pendingBlock.current !== null) {
+      speaker.play(firstAt(pendingBlock.current))
+      pendingBlock.current = null
+    }
+  }, [contentRef, html, lang])
+
+  return {
+    ...controls,
+    /** Start at the first sentence of `block` (default: where the speaker last was). */
+    play: (block?: number) => speaker.play(block === undefined ? undefined : firstAt(block)),
+    /** Start at a point, such as where a selection begins, and go on from there. */
+    playFrom: (at: { block: number; offset: number }) => {
+      const content = contentRef.current
+      if (!content) return
+      pendingBlock.current = null
+      const from = segmentsFrom(buildSegments(content, lang), content, at)
+      speaker.load(from.segments)
+      speaker.play(from.index)
+    },
+    close: () => {
+      pendingBlock.current = null
+      controls.close()
+    },
+    /** The next page load (a new chapter) starts speaking at `block`. */
+    continueOnLoad: (block = 0) => {
+      pendingBlock.current = block
+    },
+  }
+}
 
 /** Index of the first segment at or after `block`. */
 const firstAt = (block: number) => speaker.findIndex((s) => s.block >= block)

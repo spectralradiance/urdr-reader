@@ -84,7 +84,9 @@ export function citation(q: Pick<Quote, 'authors' | 'bookTitle' | 'chapterTitle'
     .join(', ')
 }
 
-export function quoteWithCitation(q: Quote): string {
+export function quoteWithCitation(
+  q: Pick<Quote, 'authors' | 'bookTitle' | 'chapterTitle' | 'ebookNo' | 'text'>,
+): string {
   const source = q.ebookNo ? ` (Project Gutenberg #${q.ebookNo})` : ''
   return `“${q.text}”\n— ${citation(q)}${source}`
 }

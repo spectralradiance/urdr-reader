@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useCallback } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import { db } from '../../db/db.ts'
 
 export type Theme = 'system' | 'light' | 'dark'
@@ -104,6 +104,8 @@ export type ReaderSettings = {
   mode: ReadingMode
   theme: Theme
   palette: Palette
+  /** Light or dark PDF pages, when it isn't as the app is. */
+  pdfTheme?: 'light' | 'dark'
   font: Font
   size: number
   leading: number
@@ -160,6 +162,26 @@ export function upgradeSettings(stored: StoredSettings = {}): Partial<ReaderSett
   if (theme === 'sepia') return { palette: 'parchment', ...rest, theme: 'light' }
   if (theme === 'black') return { ...rest, theme: 'dark' }
   return theme ? { ...rest, theme } : rest
+}
+
+/** What to save when PDF pages are switched: nothing once they're as the app is, to follow it. */
+export function switchPdfTheme(pdfDark: boolean, appDark: boolean): ReaderSettings['pdfTheme'] {
+  if (pdfDark !== appDark) return undefined
+  return pdfDark ? 'light' : 'dark'
+}
+
+const systemDark = () => matchMedia('(prefers-color-scheme: dark)')
+
+function onSystemTheme(changed: () => void) {
+  const query = systemDark()
+  query.addEventListener('change', changed)
+  return () => query.removeEventListener('change', changed)
+}
+
+/** Whether the app is dark now, by its own setting or the system's. */
+export function useAppDark(theme: Theme): boolean {
+  const system = useSyncExternalStore(onSystemTheme, () => systemDark().matches)
+  return theme === 'system' ? system : theme === 'dark'
 }
 
 export function useSettings(): [ReaderSettings, (patch: Partial<ReaderSettings>) => void] {

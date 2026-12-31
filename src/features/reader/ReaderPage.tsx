@@ -35,7 +35,7 @@ import { tabsHeight, useTabsHeight, useTabTitle } from '../../ui/tabs.ts'
 import { scaled } from '../../ui/touch.ts'
 import { NotesPanel } from '../notes/NotesPanel.tsx'
 import { notesPanel, passageNote, useNotesPanel, useNotesWidth } from '../notes/panel.ts'
-import { offsetsToRange } from '../quotes/quotes.ts'
+import { offsetsToRange, rangeToOffsets } from '../quotes/quotes.ts'
 import type { Segment } from '../tts/segments.ts'
 import { SpeechPlayer } from '../tts/SpeechPlayer.tsx'
 import { useSpeech } from '../tts/useSpeech.ts'
@@ -51,7 +51,7 @@ import {
   type Anchor,
 } from './position.ts'
 import { FONTS, useSettings, type ReaderSettings } from './settings.ts'
-import { SelectionToolbar } from './SelectionToolbar.tsx'
+import { SelectionToolbar, type Selected } from './SelectionToolbar.tsx'
 import { SettingsPanel } from './SettingsPanel.tsx'
 import { reflowManifest, setPdfView } from '../../books/pdfReflow.ts'
 import { PdfReader } from '../pdf/PdfReader.tsx'
@@ -578,6 +578,17 @@ function Reader({
     speech.playFrom(at)
   }
 
+  const select = (range: Range, text: string): Selected | null => {
+    const offsets = contentRef.current && rangeToOffsets(contentRef.current, range)
+    if (!offsets) return null
+    return {
+      text: () => text,
+      source: chapter.title,
+      place: () => ({ chapterIndex: index, chapterTitle: chapter.title, ...offsets }),
+      readAloud: speech.supported ? () => readFrom(offsets.start) : undefined,
+    }
+  }
+
   // A PDF's reflow view can switch back to its pages, at the page this text came from.
   const queryClient = useQueryClient()
   const toPageView = async () => {
@@ -899,8 +910,7 @@ function Reader({
         <SelectionToolbar
           contentRef={contentRef}
           book={book}
-          chapterIndex={index}
-          onReadAloud={speech.supported ? readFrom : undefined}
+          select={select}
           onNote={(text) => notesPanel.send(passageNote(text, place))}
         />
       )}

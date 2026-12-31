@@ -15,7 +15,7 @@ import { FolderFileStore, inDesktopApp } from './fylgja/storage/folderFileStore.
 import { desktopBooks } from './books/bookFolder.ts'
 import { BookSync } from './fylgja/sync/bookSync.ts'
 import { SyncProvider } from './fylgja/sync/SyncContext.tsx'
-import { SyncController } from './fylgja/sync/syncController.ts'
+import { createSyncController, syncInBrowser } from './fylgja/sync/syncController.ts'
 import { router } from './router.tsx'
 
 const queryClient = new QueryClient({
@@ -53,7 +53,9 @@ async function start() {
       initSqlJs({ locateFile: () => sqlWasmUrl }),
     ])
     const library = await Library.open(fs, SQL)
-    const sync = new SyncController(library)
+    const sync = createSyncController(library)
+    // Before anything is drawn, so a connected device doesn't show for a moment as one that isn't.
+    await sync.load()
     const books = new BookSync(library, sync, inDesktopApp() ? desktopBooks : null)
     root.render(
       <StrictMode>
@@ -68,7 +70,7 @@ async function start() {
     )
     // The first sync comes before the bridge, however long it takes, so a new device meets the
     // books already in the repository instead of making its own copies of them.
-    const synced = sync.start().then(() => new ReaderBridge(library).start())
+    const synced = syncInBrowser(sync).then(() => new ReaderBridge(library).start())
     await Promise.race([synced, new Promise((done) => setTimeout(done, 20_000))])
     books.start()
   } catch (e) {

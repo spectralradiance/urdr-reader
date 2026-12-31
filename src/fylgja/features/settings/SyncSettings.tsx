@@ -13,6 +13,7 @@ import { useLibrary } from '../../library/LibraryContext.tsx'
 import { inDesktopApp } from '../../storage/folderFileStore.ts'
 import { googleReady, googleSignIn } from '../../sync/googleSignIn.ts'
 import type { SyncConflict } from '../../sync/mergeRecords.ts'
+import { DRIVE_FOLDER } from '../../sync/syncController.ts'
 import { bookProgress } from '../../sync/bookSync.ts'
 import {
   useBookSync,
@@ -104,7 +105,7 @@ function DropboxForm() {
     setBusy(true)
     setError(null)
     try {
-      await controller.connectDrive('dropbox', { id }, await signIn!.finish(code))
+      await controller.connectDrive('dropbox', { id }, await signIn!.finish(code), DRIVE_FOLDER)
     } catch (err) {
       setError(errorText(err))
       setBusy(false)
@@ -175,7 +176,7 @@ function GoogleForm() {
     setError(null)
     try {
       const { client, token } = await googleSignIn()
-      await controller.connectDrive('googledrive', client, token)
+      await controller.connectDrive('googledrive', client, token, DRIVE_FOLDER)
     } catch (e) {
       setError(errorText(e))
       setBusy(false)
@@ -338,7 +339,7 @@ function Connected() {
               type="button"
               className="underline"
               onClick={() => {
-                controller.disconnect()
+                void controller.disconnect()
                 setConfirming(false)
               }}
             >
@@ -405,12 +406,14 @@ function Conflicts() {
   const [error, setError] = useState<string | null>(null)
   if (conflicts.length === 0) return null
 
-  const restore = async (c: SyncConflict, index: number) => {
+  const dismiss = (c: SyncConflict) => controller.dismissConflicts((other) => other === c)
+
+  const restore = async (c: SyncConflict) => {
     const id = /^items\/(.+)\.json$/.exec(c.path)?.[1]
     if (!id) return
     try {
       await library.update(id, { [c.field]: c.other ?? null } as ItemPatch)
-      controller.dismissConflict(index)
+      await dismiss(c)
       setError(null)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -445,15 +448,11 @@ function Conflicts() {
               </p>
               <div className="flex gap-3">
                 {id && RESTORABLE.has(c.field) && library.getItem(id) && (
-                  <button type="button" className="underline" onClick={() => void restore(c, i)}>
+                  <button type="button" className="underline" onClick={() => void restore(c)}>
                     Use the other edit
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="underline"
-                  onClick={() => controller.dismissConflict(i)}
-                >
+                <button type="button" className="underline" onClick={() => void dismiss(c)}>
                   Dismiss
                 </button>
               </div>

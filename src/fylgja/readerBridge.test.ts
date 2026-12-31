@@ -219,6 +219,90 @@ describe('the reader and the library', () => {
   })
 })
 
+describe('a book taken out of the library', () => {
+  const ids = async () => (await db.quotes.toArray()).map((q) => q.id).toSorted()
+
+  it('keeps its highlights, also when another one brings it back', async () => {
+    const { library, bridge } = await open()
+    await db.shelf.put(SHELF)
+    await db.quotes.bulkPut([quote, { ...quote, id: 'q2', note: 'Mine' }])
+    await bridge.copy()
+    await library.remove(only(library).id)
+    await bridge.copy()
+    expect(library.items()).toHaveLength(0)
+    expect(await ids()).toEqual(['q1', 'q2'])
+
+    // Its ID sorts first, so the book is back before the older ones are looked at.
+    await db.quotes.put({ ...quote, id: 'a0' })
+    await bridge.copy()
+    await bridge.copy()
+    expect(await ids()).toEqual(['a0', 'q1', 'q2'])
+    expect(
+      only(library)
+        .quotes?.map((q) => q.id)
+        .toSorted(),
+    ).toEqual(['a0', 'q1', 'q2'])
+    expect(only(library).quotes?.find((q) => q.id === 'q2')?.note).toBe('Mine')
+
+    // One deleted in the new item is still deleted in the reader.
+    await library.removeQuote(only(library).id, 'q1')
+    await bridge.copy()
+    expect(await ids()).toEqual(['a0', 'q2'])
+  })
+
+  it('keeps them when it was taken out before this was looked after', async () => {
+    const { library, bridge } = await open()
+    await db.quotes.put(quote)
+    await db.settings.put({
+      key: 'library.bridge',
+      value: { books: ['pg1727'], quotes: { q1: '' } },
+    })
+    await db.quotes.put({ ...quote, id: 'a0' })
+    await bridge.copy()
+    expect(await ids()).toEqual(['a0', 'q1'])
+    expect(only(library).quotes).toHaveLength(2)
+  })
+})
+
+describe('reading a book again', () => {
+  const finish = async () => {
+    const { library, bridge } = await open()
+    await db.shelf.put(SHELF)
+    await db.positions.put(place(1, 9))
+    await bridge.copy(true)
+    expect(only(library).status).toBe('done')
+    return { library, bridge, id: only(library).id }
+  }
+
+  it('starts it from the beginning, and doesn’t finish it again at once', async () => {
+    const { library, bridge, id } = await finish()
+    await library.update(id, { status: 'in-progress' })
+    await bridge.copy(true)
+    await bridge.copy(true)
+    expect(only(library).status).toBe('in-progress')
+    expect(await db.positions.get('pg1727')).toMatchObject({
+      chapterIndex: 0,
+      block: 0,
+      offset: 0,
+      percent: 0,
+    })
+    // And reaching the end again does.
+    await db.positions.put({ ...place(1, 9), updatedAt: Date.now() + 1000 })
+    await bridge.copy(true)
+    expect(only(library).status).toBe('done')
+  })
+
+  it('keeps the place of someone already partway through it again', async () => {
+    const { library, bridge, id } = await finish()
+    await db.positions.put(place(0.4, 10))
+    await bridge.copy(true)
+    await library.update(id, { status: 'in-progress' })
+    await bridge.copy(true)
+    expect(await db.positions.get('pg1727')).toMatchObject({ chapterIndex: 1, percent: 0.4 })
+    expect(only(library).status).toBe('in-progress')
+  })
+})
+
 describe('reads, goals and reviews', () => {
   it('dates a read when it starts and ends, and invents no dates', async () => {
     const { library } = await open()

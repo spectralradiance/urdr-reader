@@ -17,13 +17,14 @@ import { originalFile } from '../../books/local.ts'
 import { loadPdfjs, openPdf } from '../../books/pdf.ts'
 import { ensureReflow, NoTextError, setPdfView } from '../../books/pdfReflow.ts'
 import type { BookManifest, PdfInfo } from '../../books/types.ts'
-import { db } from '../../db/db.ts'
+import type { ReadingPosition } from '../../db/db.ts'
 import { shortTitle } from '../../lib/format.ts'
 import { ErrorNote, Spinner } from '../../ui/AppShell.tsx'
 import { MiniPlayer } from '../music/MiniPlayer.tsx'
 import { NewTabButton, TabStrip } from '../../ui/TabStrip.tsx'
 import { NotesPanel } from '../notes/NotesPanel.tsx'
 import { notesPanel, passageNote, useNotesPanel, useNotesWidth } from '../notes/panel.ts'
+import { savePlace, usePlaceFromElsewhere } from '../reader/place.ts'
 import { SelectionToolbar } from '../reader/SelectionToolbar.tsx'
 import { switchPdfTheme, useAppDark, useSettings, type Palette } from '../reader/settings.ts'
 import { Sheet } from '../reader/Sheet.tsx'
@@ -41,7 +42,15 @@ const ZOOMS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 3]
 const MARGIN = '1500px 0px'
 
 /** A PDF shown page by page, as printed. `page` is 0-based, from the URL. */
-export function PdfReader({ book, page }: { book: BookManifest & { pdf: PdfInfo }; page: number }) {
+export function PdfReader({
+  book,
+  page,
+  saved,
+}: {
+  book: BookManifest & { pdf: PdfInfo }
+  page: number
+  saved: ReadingPosition | null
+}) {
   const navigate = useNavigate()
   const notes = useNotesPanel()
   const notesWidth = useNotesWidth()
@@ -96,13 +105,18 @@ export function PdfReader({ book, page }: { book: BookManifest & { pdf: PdfInfo 
   // Go to the page in the URL: on open, and when the contents or the page box sends us there.
   // Scrolling also writes the URL, so only jump when it names a page we're not on.
   const placed = useRef(false)
+  /** The page last opened at or saved. Showing it is no move to save. */
+  const restingPage = useRef(page)
   useLayoutEffect(() => {
     const el = scroller.current
     if (!el || !box.w || !doc) return
     if (placed.current && page === currentRef.current) return
+    const resting = !placed.current || restingPage.current === page
     placed.current = true
     currentRef.current = page
     el.scrollTop = layout.tops[Math.min(page, pages - 1)] - GAP
+    // Near the end, or with short pages, the one that counts as current can be another.
+    if (resting) restingPage.current = pageAt(layout.tops, el.scrollTop, el.clientHeight)
     // layout.tops changes with zoom; zooming keeps the current page via the zoom handler.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [page, box.w > 0 && doc !== null])
@@ -131,14 +145,16 @@ export function PdfReader({ book, page }: { book: BookManifest & { pdf: PdfInfo 
     window.clearTimeout(saveTimer.current)
     saveTimer.current = window.setTimeout(() => {
       const at = currentRef.current
-      void db.positions.put({
-        bookId: book.id,
-        chapterIndex: at,
-        block: 0,
-        offset: 0,
-        percent: pages > 1 ? at / (pages - 1) : 1,
-        updatedAt: Date.now(),
-      })
+      if (at !== restingPage.current)
+        void savePlace({
+          bookId: book.id,
+          chapterIndex: at,
+          block: 0,
+          offset: 0,
+          percent: pages > 1 ? at / (pages - 1) : 1,
+          updatedAt: Date.now(),
+        })
+      restingPage.current = at
       navigate(`/read/${book.id}/${at}`, { replace: true })
     }, 400)
   }
@@ -180,6 +196,15 @@ export function PdfReader({ book, page }: { book: BookManifest & { pdf: PdfInfo 
   const [notice, setNotice] = useState<string | null>(null)
   const cancelBuild = useRef<AbortController | null>(null)
   useEffect(() => () => cancelBuild.current?.abort(), [])
+
+  usePlaceFromElsewhere(book.id, saved, (place) => {
+    // Moving, being read aloud or on its way to the text view: here is where it's being read.
+    if (currentRef.current !== restingPage.current || text.speaking || building) return
+    const at = Math.min(place.chapterIndex, pages - 1)
+    restingPage.current = at
+    navigate(`/read/${book.id}/${at}`, { replace: true })
+  })
+
   const toTextView = async () => {
     const at = currentRef.current
     const controller = new AbortController()
@@ -205,7 +230,7 @@ export function PdfReader({ book, page }: { book: BookManifest & { pdf: PdfInfo 
         percent: reflow.totalWords ? words / reflow.totalWords : 0,
         updatedAt: Date.now(),
       }
-      await db.positions.put(position)
+      await savePlace(position)
       queryClient.setQueryData<BookManifest>(['manifest', book.id], {
         ...manifest,
         pdfView: 'reflow',

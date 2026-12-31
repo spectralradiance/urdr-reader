@@ -5,7 +5,6 @@ import {
   connect as connectRemote,
   connectDrive,
   remoteFor,
-  sync,
   type Connection,
   type DriveKind,
   type OAuthClient,
@@ -16,7 +15,8 @@ import {
 } from '@norn-apps/git-sync'
 import type { Library } from '../library/library.ts'
 import { logSync } from './syncLog.ts'
-import { isLibraryFile, mergeLibraryFile, type SyncConflict } from './mergeRecords.ts'
+import type { SyncConflict } from './mergeRecords.ts'
+import { syncLibrary } from './syncLibrary.ts'
 
 /**
  * Keeps the library in step with the user's Git repository, Dropbox or Google Drive (docs/PLAN.md, phase 4): a sync
@@ -259,13 +259,12 @@ export class SyncController {
     }
     this.setStatus({ state: 'syncing', lastSynced: saved.lastSynced })
     try {
-      const result = await this.library.exclusive(() =>
-        sync<SyncConflict>({
+      const result = await syncLibrary(
+        this.library,
+        {
           remote,
           branch: saved.branch,
           base: saved.base,
-          include: isLibraryFile,
-          merge: mergeLibraryFile,
           message: 'Update library from Urdr',
           onProgress: (done, total) => {
             if (total < SHOWN_FROM || this.saved !== saved) return
@@ -275,18 +274,15 @@ export class SyncController {
               lastSynced: saved.lastSynced,
             })
           },
-          local: {
-            read: () => this.library.readFiles(),
-            apply: async (changes) => {
-              this.applying = true
-              try {
-                await this.library.applyFiles(changes)
-              } finally {
-                this.applying = false
-              }
-            },
-          },
-        }),
+        },
+        async (changes) => {
+          this.applying = true
+          try {
+            await this.library.applyFiles(changes)
+          } finally {
+            this.applying = false
+          }
+        },
       )
       // Disconnected meanwhile: don't bring the settings back.
       if (this.saved !== saved) return

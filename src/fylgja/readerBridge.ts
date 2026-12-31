@@ -1,5 +1,6 @@
 import { liveQuery, type Subscription } from 'dexie'
 import { db, type Quote as ReaderQuote, type ReadingPosition, type ShelfBook } from '../db/db.ts'
+import { FINISHED } from '../features/reader/place.ts'
 import { authorName, displayHeading, shortTitle } from '../lib/format.ts'
 import type { Library } from './library/library.ts'
 import type { Item, Quote } from './model/types.ts'
@@ -19,12 +20,18 @@ interface Known {
   books: string[]
   /** Quote ID to its note then. */
   quotes: Record<string, string>
+  /**
+   * Book ID to the item its quotes were copied to, kept when that is removed. Missing from what was
+   * saved before this was looked after.
+   */
+  items?: Record<string, string>
 }
 
 const KNOWN_KEY = 'library.bridge'
 const DELAY_MS = 1000
 /** Reading moves the place every few seconds; the library, and so the repository, needn't. */
 const PROGRESS_EVERY_MS = 60_000
+const START = { chapterIndex: 0, block: 0, offset: 0 }
 
 const toLibraryQuote = (q: ReaderQuote): Quote => {
   const at = new Date(q.createdAt).toISOString()
@@ -147,6 +154,13 @@ export class ReaderBridge {
         .filter(({ quote }) => quote.passage)
         .map((q) => [q.quote.id, q]),
     )
+    const items = (known.items ??= {})
+    const before = this.library.readable()
+    /** Whether a book's item is the one its quotes were copied to, not one made since that was removed. */
+    const sameItem = (bookId: string) => {
+      const now = this.library.readable().get(bookId)?.id
+      return now !== undefined && now === (items[bookId] ?? before.get(bookId)?.id)
+    }
     for (const q of inReader.values()) {
       const theirs = inLibrary.get(q.id)
       if (theirs) {
@@ -158,10 +172,13 @@ export class ReaderBridge {
           const authors = this.library.creditsOf(theirs.item).map((c) => c.person.name)
           await db.quotes.put(toReaderQuote(theirs.item, authors, theirs.quote))
         }
-      } else if (!(q.id in known.quotes)) {
+      } else if (
+        !(q.id in known.quotes) ||
+        (this.library.readable().has(q.bookId) && !sameItem(q.bookId))
+      ) {
         const itemId = await this.link({ ...q, title: q.bookTitle })
         await this.library.addQuote(itemId, toLibraryQuote(q))
-      } else if (this.library.readable().has(q.bookId)) {
+      } else if (sameItem(q.bookId)) {
         // Copied before and gone from an item that's still there: the user deleted it.
         await db.quotes.delete(q.id)
         delete known.quotes[q.id]
@@ -180,6 +197,11 @@ export class ReaderBridge {
         known.quotes[id] = quote.note ?? ''
       }
     }
+    const readable = this.library.readable()
+    for (const { bookId } of await db.quotes.toArray()) {
+      const item = readable.get(bookId)
+      if (item) items[bookId] = item.id
+    }
   }
 
   private async copyPlaces(positions: ReadingPosition[], now: boolean) {
@@ -188,12 +210,16 @@ export class ReaderBridge {
 
     // From another device: carry on from where that one was.
     for (const [bookId, { progress }] of items) {
-      if (!progress?.place) continue
+      if (!progress) continue
       const updatedAt = Date.parse(progress.updatedAt)
-      if (updatedAt > (local.get(bookId)?.updatedAt ?? 0))
+      const here = local.get(bookId)
+      // Begun again since it was finished here: back to the start, not to the end once more.
+      const again = progress.percent === 0 && here !== undefined && here.percent >= FINISHED
+      const place = progress.place ?? (again ? START : undefined)
+      if (place && updatedAt > (here?.updatedAt ?? 0))
         await db.positions.put({
           bookId,
-          ...progress.place,
+          ...place,
           percent: progress.percent / 100,
           updatedAt,
         })
@@ -208,7 +234,7 @@ export class ReaderBridge {
       )
     })
     if (!moved.length) return
-    const finished = moved.some((p) => p.percent >= 0.99)
+    const finished = moved.some((p) => p.percent >= FINISHED)
     const wait = this.lastProgress + PROGRESS_EVERY_MS - Date.now()
     if (!now && !finished && wait > 0) {
       this.schedule(wait)

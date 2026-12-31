@@ -40,6 +40,7 @@ import type { Segment } from '../tts/segments.ts'
 import { SpeechPlayer } from '../tts/SpeechPlayer.tsx'
 import { useSpeech } from '../tts/useSpeech.ts'
 import { prepareChapter } from './content.ts'
+import { FINISHED, isAtRest, savePlace, usePlaceFromElsewhere, type Rest } from './place.ts'
 import {
   countPages,
   pageOfAnchor,
@@ -104,7 +105,14 @@ export function ReaderPage() {
   }
   if (pdf) {
     const page = Math.min(Math.max(0, Number(chapter) || 0), pdf.pages - 1)
-    return <PdfReader key={manifest.data.id} book={{ ...manifest.data, pdf }} page={page} />
+    return (
+      <PdfReader
+        key={manifest.data.id}
+        book={{ ...manifest.data, pdf }}
+        page={page}
+        saved={saved.position}
+      />
+    )
   }
   const index = Math.min(Math.max(0, Number(chapter) || 0), manifest.data.chapters.length - 1)
   return <Reader book={manifest.data} index={index} saved={saved.position} />
@@ -138,6 +146,8 @@ function Reader({
   useQuoteHighlights(contentRef, book.id, index, html)
   const anchorRef = useRef<Anchor>({ block: 0, offset: 0 })
   const laidOutHtml = useRef('')
+  /** Where the last layout put the text, until the reader moves from there. */
+  const rest = useRef<Rest | null>(null)
   const saveTimer = useRef<number>(undefined)
 
   /** Whether the bars are shown; until it's said, scrolling has them and a full page doesn't. */
@@ -189,7 +199,7 @@ function Reader({
   const pendingSave = useRef<ReadingPosition | null>(null)
   const flushSave = useCallback(() => {
     window.clearTimeout(saveTimer.current)
-    if (pendingSave.current) db.positions.put(pendingSave.current)
+    if (pendingSave.current) void savePlace(pendingSave.current)
     pendingSave.current = null
   }, [])
 
@@ -198,8 +208,9 @@ function Reader({
     [book, index],
   )
 
+  /** Notes what is on the page, and saves it as the place unless the text was only laid out. */
   const capture = useCallback(
-    (currentPage = page, totalPages = pages, at?: Anchor) => {
+    (currentPage = page, totalPages = pages, at?: Anchor, laidOut = false) => {
       const content = contentRef.current
       if (!content || !content.firstElementChild) return
       let fraction: number
@@ -213,12 +224,22 @@ function Reader({
         fraction = max > 0 ? Math.min(1, window.scrollY / max) : 1
       }
       setChapterFraction(fraction)
+      const percent = book.totalWords
+        ? (wordsBefore + fraction * chapter.words) / book.totalWords
+        : 0
+      const now = { ...anchorRef.current, atEnd: fraction > 0.999 }
+      if (laidOut) rest.current = now
+      // Laying the text out also scrolls it, which is no move either. A text that fits on one page
+      // has been read by opening it, though.
+      const readAtOnce = laidOut && !saved && percent >= FINISHED
+      if (!readAtOnce && (laidOut || (!paged && isAtRest(rest.current, now)))) return
+      rest.current = null
       pendingSave.current = {
         bookId: book.id,
         chapterIndex: index,
         block: anchorRef.current.block,
         offset: anchorRef.current.offset,
-        percent: book.totalWords ? (wordsBefore + fraction * chapter.words) / book.totalWords : 0,
+        percent,
         updatedAt: Date.now(),
       }
       window.clearTimeout(saveTimer.current)
@@ -235,6 +256,7 @@ function Reader({
       layout.step,
       layout.width,
       flushSave,
+      saved,
     ],
   )
 
@@ -260,7 +282,14 @@ function Reader({
     const isNewChapter = laidOutHtml.current !== html
     const isFirstLayout = laidOutHtml.current === ''
     laidOutHtml.current = html
-    const state = location.state as NavState
+    const arrival = location.state as NavState
+    // A reload brings back how this chapter was first reached; where it was left since counts more.
+    const outdated =
+      isFirstLayout &&
+      saved !== null &&
+      (arrival?.at !== undefined ||
+        (!!arrival?.restore?.updatedAt && arrival.restore.updatedAt < saved.updatedAt))
+    const state = outdated ? null : arrival
     const hashTarget =
       isNewChapter && location.hash
         ? content.querySelector(`[id="${CSS.escape(location.hash.slice(1))}"]`)
@@ -276,6 +305,12 @@ function Reader({
       else target = { block: 0, offset: 0 }
     }
 
+    // Opening a book, or going where it was read further elsewhere, doesn't make this its latest
+    // place: only going on from here does. Another device's may still be on its way.
+    const laidOut = !isNewChapter || isFirstLayout || !!state?.restore?.updatedAt
+    if (isFirstLayout && saved && saved.chapterIndex !== index)
+      setBack({ chapter: saved.chapterIndex, anchor: saved })
+
     if (paged) {
       const total = countPages(content, layout.columnStep, layout.columns)
       const p =
@@ -287,13 +322,14 @@ function Reader({
       const clamped = Math.min(Math.max(0, p), total - 1)
       setPages(total)
       setPage(clamped)
-      capture(clamped, total, target === 'end' || target instanceof Element ? undefined : target)
+      const at = target === 'end' || target instanceof Element ? undefined : target
+      capture(clamped, total, at, laidOut)
     } else {
       if (target === 'end')
         window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })
       else if (target instanceof Element) scrollToElement(target, headerHeight() + 16)
       else scrollToAnchor(content, target, headerHeight())
-      capture()
+      capture(undefined, undefined, undefined, laidOut)
     }
     // capture/location intentionally excluded: this runs on content or layout changes only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -320,7 +356,7 @@ function Reader({
       if (total === pages && at === page) return
       setPages(total)
       setPage(at)
-      capture(at, total, anchorRef.current)
+      capture(at, total, anchorRef.current, true)
     }
   })
   useEffect(() => {
@@ -431,6 +467,36 @@ function Reader({
       else scrollToAnchor(content, back.anchor, headerHeight())
     } else navigate(`/read/${book.id}/${back.chapter}`, { state: { restore } satisfies NavState })
   }
+
+  usePlaceFromElsewhere(book.id, saved, (there) => {
+    // Moving or being read aloud: here is where it's being read.
+    if (pendingSave.current || speaking) return
+    const from = anchorRef.current
+    const content = contentRef.current
+    const drawn = laidOutHtml.current !== '' && content?.firstElementChild
+    if (drawn) {
+      if (
+        there.chapterIndex === index &&
+        there.block === from.block &&
+        there.offset === from.offset
+      )
+        return
+      setBack({ chapter: index, anchor: from })
+    }
+    if (!drawn || there.chapterIndex !== index)
+      return void navigate(`/read/${book.id}/${there.chapterIndex}`, {
+        replace: true,
+        state: { restore: there } satisfies NavState,
+      })
+    if (paged) {
+      const p = pageOfAnchor(content, there, layout.step)
+      setPage(p)
+      capture(p, pages, { block: there.block, offset: there.offset }, true)
+    } else {
+      scrollToAnchor(content, there, headerHeight())
+      capture(undefined, undefined, undefined, true)
+    }
+  })
 
   const onContentClick = (e: MouseEvent) => {
     const link = (e.target as Element).closest('a')
@@ -599,7 +665,7 @@ function Reader({
     speech.close()
     await setPdfView(book.id, 'page')
     const total = queryClient.getQueryData<BookManifest>(['manifest', book.id])?.pdf?.pages ?? 1
-    await db.positions.put({
+    await savePlace({
       bookId: book.id,
       chapterIndex: pdfPage,
       block: 0,

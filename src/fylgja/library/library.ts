@@ -445,6 +445,12 @@ export class Library {
     return out
   }
 
+  /** Whether these files still are as `readFiles` found them. Use inside `exclusive`. */
+  async isUnchanged(read: Map<string, string>, paths: string[]): Promise<boolean> {
+    const texts = await this.readAll(paths)
+    return paths.every((path, i) => texts[i] === (read.get(path) ?? null))
+  }
+
   /**
    * Writes files that came from elsewhere (a sync) and brings the index up to date. Use
    * inside `exclusive`. A file that can't be read is still written, and listed in `problems`.
@@ -940,17 +946,21 @@ export class Library {
     this.putItem(item)
   }
 
-  /** Tidies chosen options, spells them as the field does, and adds new ones to the field. */
+  /**
+   * Tidies chosen options, spells them as the field does, and adds new ones to the field. Those of
+   * a field whose file can't be read are kept as they are, for when it can.
+   */
   private async settleFields(values: FieldValues | undefined): Promise<FieldValues | undefined> {
-    const tidy = mapFields(values, (id, chosen) =>
-      // A field deleted on another device: nothing to choose from any more.
-      (this.fieldFiles.has(id) ? chosen : []).map((v) => {
-        const known = this.fieldFiles.get(id)?.options
-        return known?.find((o) => fold(o) === fold(cleanName(v))) ?? v
-      }),
-    )
+    const unread = new Set(this.problems.map((p) => p.path))
+    const tidy = mapFields(values, (id, chosen) => {
+      const field = this.fieldFiles.get(id)
+      // Without a file, it was deleted on another device: nothing to choose from any more.
+      if (!field) return unread.has(fieldPath(id)) ? chosen : []
+      return chosen.map((v) => field.options.find((o) => fold(o) === fold(cleanName(v))) ?? v)
+    })
     for (const [id, chosen] of Object.entries(tidy ?? {})) {
-      const field = this.fieldFiles.get(id)!
+      const field = this.fieldFiles.get(id)
+      if (!field) continue
       const added = chosen.filter((v) => !field.options.includes(v))
       if (added.length)
         await this.writeField({
@@ -1123,9 +1133,7 @@ export class Library {
     }
     await this.writePerson({ ...this.personFiles.get(id)!, quotes })
     // Someone who was only here for that quote goes with it.
-    const { best, categories, genres } = this.personFiles.get(id)!
-    if (!quotes && !best && !categories && !genres)
-      await this.dropUncredited([{ personId: id, role: 'author' }])
+    if (!quotes) await this.dropUncredited([{ personId: id, role: 'author' }])
   }
 
   saveQuote(owner: string | QuoteOwner, draft: QuoteDraft): Promise<void> {
@@ -1578,8 +1586,12 @@ export class Library {
       next.status = patch.status
       if (patch.status === 'in-progress') {
         if (!open) next.reads = [...(old.reads ?? []), { id: this.newId(), started: today }]
-        // Reading it again starts from the beginning.
-        if (old.status === 'done') next.progress = undefined
+        // Reading it again starts from the beginning. For a book in the reader that is dated, so
+        // that the end it was last left at is known to be older (readerBridge.ts).
+        if (old.status === 'done')
+          next.progress = old.externalIds.urdr
+            ? { percent: 0, updatedAt: this.now().toISOString() }
+            : undefined
       }
       // With no read under way there's no telling when it was finished, so no date is made up.
       if (patch.status === 'done' && open) next.reads = this.closeRead(old.reads, today)
@@ -1682,21 +1694,21 @@ export class Library {
     })
   }
 
-  /** Deletes the files of any of these people whom no item credits now, unless they have quotes or genres. */
+  /**
+   * Deletes the files of any of these people whom no item credits now, unless the user has given
+   * them something of their own: a like, categories, genres or quotes.
+   */
   private async dropUncredited(credits: Item['credits']) {
     const stillCredited = new Set(
       [...this.itemFiles.values()].flatMap((i) => i.credits.map((c) => c.personId)),
     )
-    for (const { personId } of credits)
-      if (
-        !stillCredited.has(personId) &&
-        this.personFiles.has(personId) &&
-        !this.personFiles.get(personId)!.quotes &&
-        !this.personFiles.get(personId)!.genres
-      ) {
-        await this.fs.remove(personPath(personId))
-        this.personFiles.delete(personId)
-        this.index.removePerson(personId)
-      }
+    for (const { personId } of credits) {
+      const person = this.personFiles.get(personId)
+      if (!person || stillCredited.has(personId)) continue
+      if (person.best || person.categories || person.genres || person.quotes) continue
+      await this.fs.remove(personPath(personId))
+      this.personFiles.delete(personId)
+      this.index.removePerson(personId)
+    }
   }
 }

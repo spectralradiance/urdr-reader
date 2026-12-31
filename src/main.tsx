@@ -66,10 +66,10 @@ async function start() {
         </QueryClientProvider>
       </StrictMode>,
     )
-    // The first sync comes before the bridge, so a new device meets the books already in the
-    // repository instead of making its own copies of them.
-    await Promise.race([sync.start(), new Promise((done) => setTimeout(done, 20_000))])
-    new ReaderBridge(library).start()
+    // The first sync comes before the bridge, however long it takes, so a new device meets the
+    // books already in the repository instead of making its own copies of them.
+    const synced = sync.start().then(() => new ReaderBridge(library).start())
+    await Promise.race([synced, new Promise((done) => setTimeout(done, 20_000))])
     books.start()
   } catch (e) {
     console.error(e)

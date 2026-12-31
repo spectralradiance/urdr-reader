@@ -59,7 +59,7 @@ export function MusicBar({ always }: { always: boolean }) {
   }, [visible])
 
   if (!visible) return null
-  if (track && !bandcamp) return <NowPlaying />
+  if (track && !bandcamp) return <NowPlaying onMusic={always} />
   return (
     <div role="region" aria-label="Music" className="border-t border-border">
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 text-sm">

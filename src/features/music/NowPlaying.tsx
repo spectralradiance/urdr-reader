@@ -1,6 +1,7 @@
 import {
   AudioLines,
   Disc3,
+  ListMusic,
   Pause,
   Play,
   Repeat,
@@ -14,15 +15,37 @@ import {
 import { useState, type ReactNode } from 'react'
 import { clock, coverUrl } from './collection.ts'
 import { useCoverVersion } from './coverVersion.ts'
+import { QueuePanel } from './QueuePanel.tsx'
 import { player, usePlayer, usePlayerTime } from './player.ts'
 import { changesSound, useSound } from './sound.ts'
 import { SoundPanel } from './SoundPanel.tsx'
 import type { Track } from './types.ts'
 import { Visualizer } from './Visualizer.tsx'
 
+const SONGS = 'urdr.music-songs'
+
+/**
+ * Whether the album and its songs are open under the bar, remembered apart for the Music page. They
+ * begin open elsewhere; there, the page itself usually shows them.
+ */
+function useSongs(onMusic: boolean): [boolean, () => void] {
+  const place = onMusic ? 'music' : 'elsewhere'
+  const [open, setOpen] = useState(() => {
+    const read = (at: string, usual: boolean) =>
+      (localStorage.getItem(`${SONGS}.${at}`) ?? (usual ? '1' : '0')) === '1'
+    return { music: read('music', false), elsewhere: read('elsewhere', true) }
+  })
+  const toggle = () => {
+    localStorage.setItem(`${SONGS}.${place}`, open[place] ? '0' : '1')
+    setOpen({ ...open, [place]: !open[place] })
+  }
+  return [open[place], toggle]
+}
+
 /** The full controls, for the bar under the main menu. What they open is below them. */
-export function NowPlaying() {
+export function NowPlaying({ onMusic }: { onMusic: boolean }) {
   const { queue, at, playing, shuffle, repeat, volume } = usePlayer()
+  const [songs, toggleSongs] = useSongs(onMusic)
   const [sounds, setSounds] = useState(false)
   const [pictures, setPictures] = useState(false)
   const settings = useSound()
@@ -106,11 +129,21 @@ export function NowPlaying() {
         </label>
         <button
           type="button"
+          onClick={toggleSongs}
+          aria-expanded={songs}
+          aria-label="Album art and songs"
+          title="Album art and songs"
+          className={`${button} ${songs ? 'text-accent' : 'text-muted'}`}
+        >
+          <ListMusic className="size-4" aria-hidden />
+        </button>
+        <button
+          type="button"
           onClick={() => setPictures(!pictures)}
           aria-expanded={pictures}
           aria-label="Visualization"
           title="Visualization"
-          className={`${button} ${pictures ? 'text-accent' : 'text-muted'}`}
+          className={`${button} max-sm:hidden ${pictures ? 'text-accent' : 'text-muted'}`}
         >
           <AudioLines className="size-4" aria-hidden />
         </button>
@@ -134,6 +167,11 @@ export function NowPlaying() {
           <X className="size-4" aria-hidden />
         </button>
       </div>
+      {songs && (
+        <div className="border-t border-border">
+          <QueuePanel />
+        </div>
+      )}
       {pictures && (
         <div className="border-t border-border">
           <Visualizer

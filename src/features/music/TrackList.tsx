@@ -4,6 +4,7 @@ import { DoneButton, Dialog } from '../../fylgja/ui/Dialog.tsx'
 import { fieldClass } from '../../fylgja/ui/controls.tsx'
 import { clock } from './collection.ts'
 import { player, usePlayer } from './player.ts'
+import { RowScope } from './RowScope.tsx'
 import { addToPlaylist, newPlaylist, toggleFavorite, useSaved } from './saved.ts'
 import type { Track } from './types.ts'
 
@@ -59,7 +60,7 @@ export function TrackList({
             <li
               key={t.path}
               aria-current={on || undefined}
-              className={`group flex items-center gap-1 rounded-md px-1 ${
+              className={`flex items-center gap-1 rounded-md px-1 ${
                 on
                   ? 'bg-accent/12 shadow-[inset_3px_0_0_var(--accent)] hover:bg-accent/18'
                   : 'hover:bg-surface'
@@ -75,28 +76,28 @@ export function TrackList({
                 <span
                   className={`grid w-7 shrink-0 place-items-center text-xs tabular-nums ${on ? 'text-accent' : 'text-muted'}`}
                 >
-                  {on ? (
-                    <>
-                      <PlayingBars moving={playing} className="group-hover:hidden" />
-                      <span className="hidden group-hover:block">
-                        {playing ? (
-                          <Pause className="size-3.5" aria-hidden />
-                        ) : (
-                          <Play className="size-3.5" aria-hidden />
-                        )}
-                      </span>
-                    </>
-                  ) : numbered && t.track ? (
+                  {on && playing ? (
+                    <Pause className="size-3.5" aria-hidden />
+                  ) : numbered && t.track && !on ? (
                     t.track
                   ) : (
                     <Play className="size-3.5" aria-hidden />
                   )}
                 </span>
-                <span className="min-w-0 flex-2">
-                  <span className={`block truncate text-sm ${on ? 'font-medium text-accent' : ''}`}>
-                    {t.title}
+                <span className="flex h-full min-w-0 flex-2 items-center gap-4">
+                  <span className="min-w-0">
+                    <span
+                      className={`block truncate text-sm ${on ? 'font-medium text-accent' : ''}`}
+                    >
+                      {t.title}
+                    </span>
+                    <span className="block truncate text-xs text-muted">{t.artist}</span>
                   </span>
-                  <span className="block truncate text-xs text-muted">{t.artist}</span>
+                  {on && (
+                    <span className="hidden h-10 min-w-0 flex-1 sm:block">
+                      <RowScope playing={playing} />
+                    </span>
+                  )}
                 </span>
                 {!numbered && (
                   <span className="hidden min-w-0 flex-1 truncate text-xs text-muted sm:block">
@@ -147,25 +148,6 @@ export function TrackList({
       </ul>
       {adding && <AddDialog tracks={[adding]} onClose={() => setAdding(null)} />}
     </div>
-  )
-}
-
-/** Bars that rise and fall while the song plays, and rest when it's paused. */
-function PlayingBars({ moving, className }: { moving: boolean; className: string }) {
-  return (
-    <span aria-hidden className={`flex h-3.5 items-end gap-0.5 ${className}`}>
-      {['0.9s', '0.7s', '1.1s', '0.8s'].map((duration, i) => (
-        <span
-          key={duration}
-          className="playing-bar h-full w-[3px] rounded-full bg-accent"
-          style={{
-            animationDuration: duration,
-            animationDelay: `${i * -0.35}s`,
-            animationPlayState: moving ? 'running' : 'paused',
-          }}
-        />
-      ))}
-    </span>
   )
 }
 

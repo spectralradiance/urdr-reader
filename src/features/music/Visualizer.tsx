@@ -10,8 +10,8 @@ import {
   sun,
   vortex,
 } from './pictures.ts'
-import { sound } from './sound.ts'
 import { height, HIGHEST, loudness, LOWEST, slices, steady } from './spectrum.ts'
+import { usePicture } from './usePicture.ts'
 
 const KINDS = {
   sun: 'Sun',
@@ -42,55 +42,7 @@ export function Visualizer({ playing, caption }: { playing: boolean; caption: st
   const canvas = useRef<HTMLCanvasElement>(null)
 
   const [still, setStill] = useState(false)
-  const run = useRef<(on: boolean) => void>(() => {})
-  const on = useRef(playing)
-
-  useEffect(() => {
-    const { scopes, stop } = sound.watch()
-    const c = canvas.current
-    let draw: ((now: number) => void) | undefined
-    try {
-      if (scopes && c) draw = PAINTERS[kind](c, scopes)
-    } catch (e) {
-      console.warn(`${KINDS[kind]} can’t be drawn here.`, e)
-    }
-    if (!draw || !c) {
-      setFailed(true)
-      return stop
-    }
-    let frame = 0
-    let rest: ReturnType<typeof setTimeout> | undefined
-    const next = (now: number) => {
-      draw(now)
-      frame = requestAnimationFrame(next)
-    }
-    run.current = (going) => {
-      clearTimeout(rest)
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(next)
-      // Paused, it settles and then rests.
-      if (!going) rest = setTimeout(() => cancelAnimationFrame(frame), 1500)
-    }
-    const watcher = new ResizeObserver(() => {
-      const scale = window.devicePixelRatio
-      c.width = Math.max(1, Math.round(c.clientWidth * scale))
-      c.height = Math.max(1, Math.round(c.clientHeight * scale))
-      run.current(on.current)
-    })
-    watcher.observe(c)
-    return () => {
-      run.current = () => {}
-      clearTimeout(rest)
-      cancelAnimationFrame(frame)
-      watcher.disconnect()
-      stop()
-    }
-  }, [kind])
-
-  useEffect(() => {
-    on.current = playing
-    run.current(playing)
-  }, [playing])
+  usePicture(canvas, PAINTERS[kind], playing, () => setFailed(true))
 
   // On a full screen the buttons and the pointer go away until the mouse moves.
   useEffect(() => {

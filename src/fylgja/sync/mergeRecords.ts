@@ -1,6 +1,23 @@
 import type { MergeInput, MergeOutput } from '@norn-apps/git-sync'
-import type { FieldValues, Item, Person, Progress, Quote, ReadDates } from '../model/types.ts'
-import { parseField, parseGoal, parseItem, parsePerson, toFileText } from '../storage/files.ts'
+import type {
+  ArticleSource,
+  FieldValues,
+  Item,
+  Person,
+  Progress,
+  Quote,
+  ReadDates,
+  Reading,
+} from '../model/types.ts'
+import {
+  parseArticle,
+  parseField,
+  parseGoal,
+  parseItem,
+  parsePerson,
+  parseReading,
+  toFileText,
+} from '../storage/files.ts'
 
 /**
  * Merging an item or person file edited on two devices (docs/PLAN.md, "Storage and sync").
@@ -324,12 +341,114 @@ export function mergeGoalFiles(input: MergeInput): MergeOutput<SyncConflict> {
   }
 }
 
+/** Sources match by ID. One removed on one device stays removed, unless the other changed it. */
+function mergeSources(
+  base: ArticleSource[],
+  ours: ArticleSource[],
+  theirs: ArticleSource[],
+  oursWins: boolean,
+): ArticleSource[] {
+  const find = (list: ArticleSource[], id: string) => list.find((s) => s.id === id)
+  const out: ArticleSource[] = []
+  for (const id of new Set([...ours, ...theirs].map((s) => s.id))) {
+    const [was, mine, other] = [find(base, id), find(ours, id), find(theirs, id)]
+    if (mine && other) {
+      const merged = mergeFields(
+        { ...was },
+        { ...mine },
+        { ...other },
+        oursWins,
+        new Set(),
+        () => {},
+      )
+      out.push(merged as unknown as ArticleSource)
+    } else if (!was || !same(was, mine ?? other)) out.push((mine ?? other)!)
+  }
+  return out
+}
+
+/**
+ * An article to write merges without asking: the later edit wins, except that what it's to
+ * cover keeps both wordings, since that can be a paragraph of the user's.
+ */
+export function mergeArticleFiles(input: MergeInput): MergeOutput<SyncConflict> {
+  if (input.ours === null || input.theirs === null)
+    return { content: input.ours ?? input.theirs, conflicts: [] }
+  try {
+    const ours = parseArticle(input.ours)
+    const theirs = parseArticle(input.theirs)
+    const base = input.base === null ? null : parseArticle(input.base)
+    const oursWins = ours.updatedAt >= theirs.updatedAt
+    const later = oursWins ? ours : theirs
+    const merged = mergeFields(
+      { ...base },
+      { ...ours },
+      { ...theirs },
+      oursWins,
+      new Set(['sources', 'updatedAt']),
+      () => {},
+    )
+    const reworded = ![ours.about, theirs.about].some((a) => !a || a === base?.about)
+    if (reworded && ours.about !== theirs.about)
+      merged.about = `${later.about}\n\n${(oursWins ? theirs : ours).about}`
+    return {
+      content: toFileText({
+        ...later,
+        about: undefined,
+        ...merged,
+        sources: mergeSources(base?.sources ?? [], ours.sources, theirs.sources, oursWins),
+      }),
+      conflicts: [],
+    }
+  } catch {
+    return { content: input.ours, conflicts: [] }
+  }
+}
+
+/** Merges as an article does: the later edit wins, but both accounts of what it says are kept. */
+export function mergeReadingFiles(input: MergeInput): MergeOutput<SyncConflict> {
+  if (input.ours === null || input.theirs === null)
+    return { content: input.ours ?? input.theirs, conflicts: [] }
+  try {
+    const ours = parseReading(input.ours)
+    const theirs = parseReading(input.theirs)
+    const base = input.base === null ? null : parseReading(input.base)
+    const oursWins = ours.updatedAt >= theirs.updatedAt
+    const [later, earlier] = oursWins ? [ours, theirs] : [theirs, ours]
+    const merged = mergeFields(
+      { ...base },
+      { ...ours },
+      { ...theirs },
+      oursWins,
+      new Set(['v', 'id', 'fields', 'createdAt', 'updatedAt']),
+      () => {},
+    )
+    const reworded = ![ours.about, theirs.about].some((a) => !a || a === base?.about)
+    if (reworded && ours.about !== theirs.about) merged.about = `${later.about}\n\n${earlier.about}`
+    return {
+      content: toFileText({
+        ...(merged as unknown as Reading),
+        v: 1,
+        id: later.id,
+        fields: mergeFieldValues(base?.fields, ours.fields, theirs.fields),
+        createdAt: later.createdAt,
+        updatedAt: later.updatedAt,
+      }),
+      conflicts: [],
+    }
+  } catch {
+    return { content: input.ours, conflicts: [] }
+  }
+}
+
 export function mergeLibraryFile(input: MergeInput): MergeOutput<SyncConflict> {
   if (input.path.startsWith('fields/')) return mergeFieldFiles(input)
   if (input.path.startsWith('goals/')) return mergeGoalFiles(input)
+  if (input.path.startsWith('articles/')) return mergeArticleFiles(input)
+  if (input.path.startsWith('readings/')) return mergeReadingFiles(input)
   return input.path.startsWith('people/') ? mergePersonFiles(input) : mergeItemFiles(input)
 }
 
 /** The files the library syncs; anything else in the repository is left alone. */
 export const isLibraryFile = (path: string) =>
-  /^(items|people|fields|goals)\/[^/]+\.json$/.test(path)
+  /^(items|people|fields|goals|articles|readings)\/[^/]+\.json$/.test(path)

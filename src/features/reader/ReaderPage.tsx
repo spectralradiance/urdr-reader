@@ -25,10 +25,16 @@ import {
 } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { useBookImages, useChapterHtml, useManifest } from '../../books/hosted.ts'
+import { isSavedCopy } from '../../books/saved.ts'
 import type { BookManifest } from '../../books/types.ts'
+import { useCopyNamed } from '../../fylgja/features/topics/useCopyNamed.ts'
 import { db, type Quote, type ReadingPosition } from '../../db/db.ts'
 import { displayHeading, knownLanguage, readingTime, shortTitle } from '../../lib/format.ts'
 import { ErrorNote, Spinner } from '../../ui/AppShell.tsx'
+import { listener, useListener } from '../listen/listener.ts'
+import { ListenPill } from '../listen/ListenPlayer.tsx'
+import { useRecordingOf } from '../listen/recorded.ts'
+import { useFollowing } from '../listen/useFollowing.ts'
 import { MiniPlayer } from '../music/MiniPlayer.tsx'
 import { NewTabButton, TabStrip } from '../../ui/TabStrip.tsx'
 import { tabsHeight, useTabsHeight, useTabTitle } from '../../ui/tabs.ts'
@@ -39,6 +45,7 @@ import { offsetsToRange, rangeToOffsets } from '../quotes/quotes.ts'
 import type { Segment } from '../tts/segments.ts'
 import { SpeechPlayer } from '../tts/SpeechPlayer.tsx'
 import { useSpeech } from '../tts/useSpeech.ts'
+import { bookHome } from './bookHome.ts'
 import { prepareChapter } from './content.ts'
 import { FINISHED, isAtRest, savePlace, usePlaceFromElsewhere, type Rest } from './place.ts'
 import {
@@ -78,7 +85,8 @@ export function ReaderPage() {
   const { id, chapter } = useParams()
   const navigate = useNavigate()
   const manifest = useManifest(id)
-  useTabTitle(manifest.data && shortTitle(manifest.data.title))
+  const book = useCopyNamed(manifest.data)
+  useTabTitle(book && shortTitle(book.title))
   // Saved position as of opening the book (null = never read). Loaded once, not live.
   const [saved, setSaved] = useState<{ id: string; position: ReadingPosition | null } | null>(null)
 
@@ -96,26 +104,19 @@ export function ReaderPage() {
   if (manifest.error) return <ErrorNote error={manifest.error} />
   if (manifest.isLoading || (manifest.data && (chapter === undefined || saved?.id !== id)))
     return <Spinner label="Opening book…" />
-  if (!manifest.data || !saved) return <ErrorNote error="Book not found" />
-  const { pdf, reflow } = manifest.data
-  if (pdf && reflow && manifest.data.pdfView === 'reflow') {
-    const book = reflowManifest({ ...manifest.data, reflow })
-    const index = Math.min(Math.max(0, Number(chapter) || 0), book.chapters.length - 1)
-    return <Reader key={`${book.id}-reflow`} book={book} index={index} saved={saved.position} />
+  if (!book || !saved) return <ErrorNote error="Book not found" />
+  const { pdf, reflow } = book
+  if (pdf && reflow && book.pdfView === 'reflow') {
+    const text = reflowManifest({ ...book, reflow })
+    const index = Math.min(Math.max(0, Number(chapter) || 0), text.chapters.length - 1)
+    return <Reader key={`${book.id}-reflow`} book={text} index={index} saved={saved.position} />
   }
   if (pdf) {
     const page = Math.min(Math.max(0, Number(chapter) || 0), pdf.pages - 1)
-    return (
-      <PdfReader
-        key={manifest.data.id}
-        book={{ ...manifest.data, pdf }}
-        page={page}
-        saved={saved.position}
-      />
-    )
+    return <PdfReader key={book.id} book={{ ...book, pdf }} page={page} saved={saved.position} />
   }
-  const index = Math.min(Math.max(0, Number(chapter) || 0), manifest.data.chapters.length - 1)
-  return <Reader book={manifest.data} index={index} saved={saved.position} />
+  const index = Math.min(Math.max(0, Number(chapter) || 0), book.chapters.length - 1)
+  return <Reader book={book} index={index} saved={saved.position} />
 }
 
 function Reader({
@@ -172,10 +173,14 @@ function Reader({
   const speechBottom = !fullPage || bars ? footerHeight() + 12 : (hasFoot ? footLine() : 0) + 8
   // Drawn again when the tabs come or go, which moves the page.
   useTabsHeight()
-  const layout = pagedLayout(settings, viewport.w, viewport.h, speaking)
+  /** Set when this text has a recording, which is then listened to instead of a voice. */
+  const recorded = useRecordingOf(book)
+  const listening = useListener().recording?.id === book.id
+  const layout = pagedLayout(settings, viewport.w, viewport.h, speaking || listening)
 
-  // Keep the book on the shelf once opened.
+  // Keep the book on the shelf once opened. A saved copy stays with its topic.
   useEffect(() => {
+    if (isSavedCopy(book.id)) return
     db.shelf.get(book.id).then((s) => {
       if (!s)
         db.shelf.put({
@@ -470,7 +475,7 @@ function Reader({
 
   usePlaceFromElsewhere(book.id, saved, (there) => {
     // Moving or being read aloud: here is where it's being read.
-    if (pendingSave.current || speaking) return
+    if (pendingSave.current || speaking || listening) return
     const from = anchorRef.current
     const content = contentRef.current
     const drawn = laidOutHtml.current !== '' && content?.firstElementChild
@@ -639,7 +644,15 @@ function Reader({
     },
   })
 
+  const following = useFollowing(contentRef, html, {
+    ...recorded,
+    lang,
+    onSentence: follow,
+    onLeave: (way) => goChapter(index + way),
+  })
+
   const readFrom = (at: Quote['start']) => {
+    if (recorded.recording) return following.playFrom(at)
     setSpeaking(true)
     speech.playFrom(at)
   }
@@ -651,7 +664,8 @@ function Reader({
       text: () => text,
       source: chapter.title,
       place: () => ({ chapterIndex: index, chapterTitle: chapter.title, ...offsets }),
-      readAloud: speech.supported ? () => readFrom(offsets.start) : undefined,
+      readAloud: recorded.recording || speech.supported ? () => readFrom(offsets.start) : undefined,
+      recorded: recorded.recording !== null,
     }
   }
 
@@ -681,7 +695,10 @@ function Reader({
   }
 
   const toggleSpeech = () => {
-    if (speaking) {
+    if (recorded.recording) {
+      if (listening) listener.stop()
+      else following.playFrom(anchorRef.current)
+    } else if (speaking) {
       speech.close()
       setSpeaking(false)
     } else {
@@ -722,9 +739,9 @@ function Reader({
       >
         <div className="flex h-14 items-center gap-2 px-2">
           <Link
-            to={`/book/${book.id}`}
+            to={bookHome(book.id)}
             className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
-            aria-label="Back to book"
+            aria-label="Back"
           >
             <ArrowLeft className="size-5" aria-hidden />
           </Link>
@@ -750,10 +767,18 @@ function Reader({
           <button
             type="button"
             onClick={toggleSpeech}
-            className={`grid size-10 place-items-center rounded-full hover:bg-surface-2 ${speaking ? 'text-accent' : ''}`}
-            aria-label={speaking ? 'Stop reading aloud' : 'Read aloud'}
-            aria-pressed={speaking}
-            title="Read aloud"
+            className={`grid size-10 place-items-center rounded-full hover:bg-surface-2 ${speaking || listening ? 'text-accent' : ''}`}
+            aria-label={
+              recorded.recording
+                ? listening
+                  ? 'Stop the recording'
+                  : 'Listen to the recording'
+                : speaking
+                  ? 'Stop reading aloud'
+                  : 'Read aloud'
+            }
+            aria-pressed={speaking || listening}
+            title={recorded.recording ? 'Listen to the recording' : 'Read aloud'}
           >
             <Headphones className="size-5" aria-hidden />
           </button>
@@ -878,10 +903,10 @@ function Reader({
               </button>
             ) : (
               <Link
-                to={`/book/${book.id}`}
+                to={bookHome(book.id)}
                 className="rounded-full bg-accent px-5 py-2 font-medium text-accent-fg"
               >
-                Finished · back to book
+                {isSavedCopy(book.id) ? 'Finished · back' : 'Finished · back to book'}
               </Link>
             )}
           </nav>
@@ -935,7 +960,14 @@ function Reader({
         />
       )}
 
-      {fullPage && !foundBars && !showChrome && !speaking && !back && html && (
+      {listening && (
+        <ListenPill
+          onHere={() => following.playFrom(anchorRef.current)}
+          style={{ bottom: speechBottom, left: viewport.w / 2, maxWidth: viewport.w - 16 }}
+        />
+      )}
+
+      {fullPage && !foundBars && !showChrome && !speaking && !listening && !back && html && (
         <button
           type="button"
           onClick={toggleBars}
@@ -948,7 +980,7 @@ function Reader({
         </button>
       )}
 
-      {back && !speaking && (
+      {back && !speaking && !listening && (
         // Two sibling buttons: a control nested inside a <button> can't be reached by keyboard.
         <div
           className="fixed bottom-20 z-30 flex -translate-x-1/2 items-center rounded-full border border-border bg-surface text-sm shadow-lg"

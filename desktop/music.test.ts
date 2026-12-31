@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { MusicStatus, Track } from '../src/features/music/types.ts'
-import { byteRange, Music } from './music.ts'
+import { byteRange } from './media.ts'
+import { Music } from './music.ts'
 import { matching, pickFront } from './pictures.ts'
 
 /** A short, silent WAV with no tags. */

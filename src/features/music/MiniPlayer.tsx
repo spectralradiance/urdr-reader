@@ -1,5 +1,6 @@
 import { Disc3, Pause, Play, SkipForward } from 'lucide-react'
 import { Link } from 'react-router'
+import { ListenMini } from '../listen/ListenPlayer.tsx'
 import { player, usePlayer } from './player.ts'
 
 const button = 'grid size-6 shrink-0 place-items-center rounded hover:bg-bg/60'
@@ -8,7 +9,7 @@ const button = 'grid size-6 shrink-0 place-items-center rounded hover:bg-bg/60'
 export function MiniPlayer() {
   const { queue, at, playing, bandcamp } = usePlayer()
   const track = queue[at]
-  if (!track && !bandcamp) return null
+  if (!track && !bandcamp) return <ListenMini />
   return (
     <div
       role="region"

@@ -1,0 +1,49 @@
+// Copies of essays, talks and the like in the library's `resources` folder, which the desktop app
+// serves. The reader opens them where they are: they aren't on the shelf, or sent anywhere.
+
+import type { FileSource } from './types.ts'
+
+const PREFIX = 'saved-'
+
+/** The kinds the reader shows itself. Anything else opens in the user's own program for it. */
+const KINDS: Record<string, FileSource['name']> = { pdf: 'PDF', md: 'Markdown', txt: 'Text' }
+
+export const kindOfCopy = (name: string): FileSource['name'] | undefined =>
+  KINDS[name.split('.').pop()!.toLowerCase()]
+
+/** The reader's ID for a copy: its file name, spelled so that it can be part of an address. */
+export const savedCopyId = (name: string) =>
+  PREFIX +
+  btoa(String.fromCharCode(...new TextEncoder().encode(name)))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replace(/=+$/, '')
+
+export const isSavedCopy = (id: string) => id.startsWith(PREFIX)
+
+export function savedCopyName(id: string): string {
+  const letters = atob(id.slice(PREFIX.length).replaceAll('-', '+').replaceAll('_', '/'))
+  return new TextDecoder().decode(Uint8Array.from(letters, (c) => c.charCodeAt(0)))
+}
+
+async function ask(id: string, method: string) {
+  const name = savedCopyName(id)
+  const response = await fetch(`/resources/${encodeURIComponent(name)}`, {
+    method,
+    headers: { 'x-urdr': '1' },
+  })
+  if (response.ok) return response
+  throw new Error(
+    response.status === 404
+      ? `“${name}” isn’t in the library’s resources folder`
+      : `“${name}” couldn’t be opened (${response.status})`,
+  )
+}
+
+export const savedCopyFile = async (id: string) => (await ask(id, 'GET')).blob()
+
+/** Changes when the file does, so a copy replaced by a better one is read again. */
+export async function savedCopyStamp(id: string): Promise<string> {
+  const { headers } = await ask(id, 'HEAD')
+  return `${headers.get('content-length')} ${headers.get('last-modified')}`
+}

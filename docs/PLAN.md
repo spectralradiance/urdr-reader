@@ -34,6 +34,8 @@ works.
   in-app with the reader's typography, in full when the feed carries the whole article
   (Substack does, apart from paywalled posts). Tags, filter rules and OPML import/export
   on `/feeds/manage`, plus following everything a Substack profile lists under Reads.
+- **Podcasts (Dec 31):** followed as feeds, played in the app, with transcripts to follow word
+  by word: the show's own, or made on this computer in the desktop app. See Listening.
 - **Hosting:** a Cloudflare Worker serves the app and library as static assets, with an
   `/proxy/*`: a feed-only relay for the web build, and Gutendex.
 
@@ -378,6 +380,13 @@ stop-and-remember, which works on every engine. The sentence is painted with the
 Highlight API, the page follows it, the reader continues into the next chapter, and speed
 and voice are saved in reader settings. Media Session handles lock-screen and headset keys.
 
+Recordings (Dec 31): `src/features/listen/`. One player for episodes and for resources with a
+recording. Words said (`timings.ts`) are matched to the words on the page (`align.ts`): runs of
+four words that occur once in both, in the longest order that agrees, then the gaps between them.
+That stands corrections, speakers' names and a page holding only one chapter. Shows' own times are
+for lines, so only the sentence is marked; ones made here mark each word. Those play from the copy
+they were made from, because shows change the advertisements between downloads.
+
 ### Quick lookup
 
 Select or long-press a word for a short definition popover. It's a definition only; a
@@ -436,6 +445,7 @@ Your note, if any.
 | Done | Your own EPUB library | Import, DRM refusal, search/filter/sort, download, delete |
 | Done | Markdown and text import | Chapters from headings; Gutenberg .txt cleaned up |
 | Done | Text-to-speech for chapters and articles | Web Speech API; native plugin on mobile later |
+| Done | Podcasts, and recordings followed word by word | Transcripts are made in the desktop app only |
 | Next | Grid and magazine layouts | |
 | Next | Readability fallback for excerpt-only feeds | Needs a page relay on the web build |
 | v1 | Offline reading | Service worker + IndexedDB; native storage on mobile |

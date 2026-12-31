@@ -1,7 +1,9 @@
 /**
  * The library's data model (docs/PLAN.md, "Data model"). In the user's Git repo each item and
  * person is one JSON file, `items/<id>.json` and `people/<id>.json`, and so is each field the
- * user makes, `fields/<id>.json`, and each yearly reading goal, `goals/<year>.json`; the local SQLite index
+ * user makes, `fields/<id>.json`, and each yearly reading goal, `goals/<year>.json`, and
+ * each article to write, `articles/<id>.json`, and each essay, poem or talk kept by topic,
+ * `readings/<id>.json`; the local SQLite index
  * mirrors this shape and is rebuilt from those files, never synced.
  */
 
@@ -64,6 +66,57 @@ export interface Goal {
   v: 1
   id: string
   books: number
+  updatedAt: string
+}
+
+export const ARTICLE_STAGES = ['idea', 'writing', 'written'] as const
+export type ArticleStage = (typeof ARTICLE_STAGES)[number]
+
+/** Something an article is to draw on: a book in the library, or anything with a title. */
+export interface ArticleSource {
+  id: string
+  title: string
+  by?: string
+  link?: string
+  /** A copy the user saved, by its name in the library's `resources` folder. */
+  file?: string
+  itemId?: string
+  /** Whether the article draws on it yet. */
+  used?: boolean
+}
+
+/** An article the user means to write: a topic, and what to draw on for it. */
+export interface ArticleGoal {
+  v: 1
+  id: string
+  title: string
+  /** What it's to cover. */
+  about?: string
+  stage: ArticleStage
+  sources: ArticleSource[]
+  createdAt: string
+  updatedAt: string
+}
+
+/**
+ * An essay, poem, talk or anything else that isn't a book, album or film of the library's own.
+ * Its topics are categories in the user's groups, as a book's are.
+ */
+export interface Reading {
+  v: 1
+  id: string
+  title: string
+  by?: string
+  /** What it is, in a word: "Essay", "Poem", "Podcast". */
+  kind?: string
+  link?: string
+  /** A copy the user saved, by its name in the library's `resources` folder. */
+  file?: string
+  /** What it says, in short. */
+  about?: string
+  /** Left out when empty. */
+  fields?: FieldValues
+  createdAt: string
   updatedAt: string
 }
 

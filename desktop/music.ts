@@ -1,25 +1,13 @@
-import { createReadStream } from 'node:fs'
 import { appendFile, mkdir, readdir, readFile, stat } from 'node:fs/promises'
 import { basename, dirname, extname, join, relative } from 'node:path'
-import { Readable } from 'node:stream'
 import { parseFile } from 'music-metadata'
 import { toAlbums, type Album } from '../src/features/music/collection.ts'
 import type { Listen, MusicStatus, SavedMusic, Track } from '../src/features/music/types.ts'
 import { replace } from './library.ts'
+import { playFile, TYPES } from './media.ts'
 import { mendNames } from './names.ts'
 import { CoverFinder, IMAGES, pictureIn, pictureNear } from './pictures.ts'
 
-/** What Chromium can play. */
-const TYPES: Record<string, string> = {
-  '.aac': 'audio/aac',
-  '.flac': 'audio/flac',
-  '.m4a': 'audio/mp4',
-  '.mp3': 'audio/mpeg',
-  '.oga': 'audio/ogg',
-  '.ogg': 'audio/ogg',
-  '.opus': 'audio/ogg',
-  '.wav': 'audio/wav',
-}
 const UNPLAYABLE = new Set(['.aif', '.aiff', '.ape', '.dsf', '.mpc', '.wma', '.wv'])
 const LISTENS = 'listening.jsonl'
 /** Files whose tags are read at once. */
@@ -104,7 +92,9 @@ export class Music {
       if (media) {
         const track = this.byPath.get(decodeURIComponent(media[2]))
         if (!track || method !== 'GET') return new Response('Not found', { status: 404 })
-        return media[1] === 'file' ? await this.play(track, request) : await this.cover(track)
+        return media[1] === 'file'
+          ? await playFile(join(this.folder, track.path), request)
+          : await this.cover(track)
       }
       if (request.headers.get('x-urdr') !== '1') return new Response('Forbidden', { status: 403 })
       switch (`${method} ${pathname}`) {
@@ -264,23 +254,6 @@ export class Music {
     return [...found.values()].toSorted((a, b) => (a.at < b.at ? -1 : 1))
   }
 
-  private async play(track: Track, request: Request): Promise<Response> {
-    const path = join(this.folder, track.path)
-    const { size } = await stat(path)
-    const headers: Record<string, string> = {
-      'Content-Type': TYPES[extname(path).toLowerCase()],
-      'Accept-Ranges': 'bytes',
-    }
-    const part = byteRange(request.headers.get('range'), size)
-    if (part === 'invalid')
-      return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } })
-    const { start, end } = part ?? { start: 0, end: size - 1 }
-    headers['Content-Length'] = String(end - start + 1)
-    if (part) headers['Content-Range'] = `bytes ${start}-${end}/${size}`
-    const body = Readable.toWeb(createReadStream(path, { start, end })) as ReadableStream
-    return new Response(body, { status: part ? 206 : 200, headers })
-  }
-
   private async cover(track: Track): Promise<Response> {
     const album = this.albumOf(track)
     let picture = this.pictures.get(album.key)
@@ -357,18 +330,6 @@ async function insidePicture(path: string) {
   } catch {
     return undefined
   }
-}
-
-/** A single `bytes=` range, null when there's none, or 'invalid' when it's outside the file. */
-export function byteRange(
-  header: string | null,
-  size: number,
-): { start: number; end: number } | 'invalid' | null {
-  const m = /^bytes=(\d*)-(\d*)$/.exec(header ?? '')
-  if (!m || (!m[1] && !m[2])) return null
-  const start = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]))
-  const end = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1
-  return start > end || start >= size ? 'invalid' : { start, end }
 }
 
 function isListen(value: unknown): value is Listen {

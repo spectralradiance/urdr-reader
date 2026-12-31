@@ -8,6 +8,7 @@ import { chooseMeta } from './fileNames.ts'
 import { detectDrm } from './parse/drm.ts'
 import { EPUB_READER, parseEpub, type DomParserLike, type ParsedEpub } from './parse/epub.ts'
 import { inspectPdf, openPdf, PdfPasswordError } from './pdf.ts'
+import { isSavedCopy, kindOfCopy, savedCopyFile, savedCopyName, savedCopyStamp } from './saved.ts'
 import { chapterize, decodeText, markdownBlocks, textBlocks } from './textBook.ts'
 import type { BookManifest, BookSource, FileSource } from './types.ts'
 
@@ -117,7 +118,16 @@ export async function updateLocalBook(id: string, changes: { title: string; auth
 export async function importPdf(file: NamedFile): Promise<ImportResult> {
   const { data, id, existing } = await readFile(file, 'pdf')
   if (existing) return { status: 'exists', id, title: existing.manifest.title }
+  const { manifest, cover } = await pdfBook(id, file.name, data)
+  const files: BookFile[] = [
+    { bookId: id, path: 'original.pdf', blob: new Blob([data], { type: 'application/pdf' }) },
+  ]
+  if (cover) files.push({ bookId: id, path: 'cover.jpg', blob: cover })
+  await storeBook(manifest, files)
+  return { status: 'added', id, title: manifest.title, warnings: [] }
+}
 
+async function pdfBook(id: string, fileName: string, data: ArrayBuffer) {
   let details
   try {
     const doc = await openPdf(data)
@@ -133,7 +143,7 @@ export async function importPdf(file: NamedFile): Promise<ImportResult> {
   }
   if (!details.pages) throw new ImportError('This PDF has no pages.')
 
-  const { title, authors } = chooseMeta(file.name, details)
+  const { title, authors } = chooseMeta(fileName, details)
   const manifest: BookManifest = {
     id,
     title,
@@ -142,7 +152,7 @@ export async function importPdf(file: NamedFile): Promise<ImportResult> {
     subjects: details.subjects,
     collections: [],
     cover: details.cover ? 'cover.jpg' : undefined,
-    source: { name: 'PDF', fileName: file.name, size: file.size, imported: today() },
+    source: { name: 'PDF', fileName, size: data.byteLength, imported: today() },
     toc: details.toc,
     chapters: [],
     anchors: {},
@@ -150,26 +160,27 @@ export async function importPdf(file: NamedFile): Promise<ImportResult> {
     hasLicense: false,
     pdf: { pages: details.pages, sizes: details.sizes },
   }
-  const files: BookFile[] = [
-    { bookId: id, path: 'original.pdf', blob: new Blob([data], { type: 'application/pdf' }) },
-  ]
-  if (details.cover) files.push({ bookId: id, path: 'cover.jpg', blob: details.cover })
-  await storeBook(manifest, files)
-  return { status: 'added', id, title: manifest.title, warnings: [] }
+  return { manifest, cover: details.cover }
 }
 
 /** Markdown or plain text, split into chapters at its headings. */
 export async function importText(file: NamedFile, kind: 'md' | 'txt'): Promise<ImportResult> {
   const { data, id, existing } = await readFile(file, kind)
   if (existing) return { status: 'exists', id, title: existing.manifest.title }
+  const { manifest, files } = textBook(id, file.name, data, kind)
+  const blob = new Blob([data], { type: kind === 'md' ? 'text/markdown' : 'text/plain' })
+  await storeBook(manifest, [...files, { bookId: id, path: ORIGINALS[kind], blob }])
+  return { status: 'added', id, title: manifest.title, warnings: [] }
+}
 
+function textBook(id: string, fileName: string, data: ArrayBuffer, kind: 'md' | 'txt') {
   const text = decodeText(data)
   const { blocks, meta } = kind === 'md' ? markdownBlocks(text) : textBlocks(text)
   const { chapters, toc, anchors } = chapterize(blocks)
   const totalWords = chapters.reduce((n, ch) => n + ch.words, 0)
   if (!totalWords) throw new ImportError('This file has no text in it.')
 
-  const { title, authors } = chooseMeta(file.name, meta)
+  const { title, authors } = chooseMeta(fileName, meta)
   const manifest: BookManifest = {
     id,
     title,
@@ -179,8 +190,8 @@ export async function importText(file: NamedFile, kind: 'md' | 'txt'): Promise<I
     collections: [],
     source: {
       name: kind === 'md' ? 'Markdown' : 'Text',
-      fileName: file.name,
-      size: file.size,
+      fileName,
+      size: data.byteLength,
       imported: today(),
     },
     toc,
@@ -194,16 +205,33 @@ export async function importText(file: NamedFile, kind: 'md' | 'txt'): Promise<I
     totalWords,
     hasLicense: false,
   }
-  const files: BookFile[] = [
-    ...chapters.map((ch, i) => ({ bookId: id, path: `ch-${i}.html`, text: ch.html })),
-    {
-      bookId: id,
-      path: ORIGINALS[kind],
-      blob: new Blob([data], { type: kind === 'md' ? 'text/markdown' : 'text/plain' }),
-    },
-  ]
-  await storeBook(manifest, files)
-  return { status: 'added', id, title, warnings: [] }
+  const files: BookFile[] = chapters.map((ch, i) => ({
+    bookId: id,
+    path: `ch-${i}.html`,
+    text: ch.html,
+  }))
+  return { manifest, files }
+}
+
+/** A saved copy as a book the reader can open, worked out again only when its file changes. */
+async function savedManifest(id: string): Promise<BookManifest> {
+  const stamp = await savedCopyStamp(id)
+  const known = await db.savedCopies.get(id)
+  if (known?.stamp === stamp) return known.manifest
+  const name = savedCopyName(id)
+  const kind = kindOfCopy(name)
+  if (!kind) throw new Error(`Urdr can’t show “${name}” itself`)
+  const data = await (await savedCopyFile(id)).arrayBuffer()
+  const { manifest, files } =
+    kind === 'PDF'
+      ? { manifest: { ...(await pdfBook(id, name, data)).manifest, cover: undefined }, files: [] }
+      : textBook(id, name, data, kind === 'Markdown' ? 'md' : 'txt')
+  await db.transaction('rw', [db.savedCopies, db.bookFiles], async () => {
+    await db.bookFiles.where('bookId').equals(id).delete()
+    await db.bookFiles.bulkPut(files)
+    await db.savedCopies.put({ id, manifest, stamp, addedAt: Date.now() })
+  })
+  return manifest
 }
 
 const IMAGE_TYPES: Record<string, string> = {
@@ -310,6 +338,7 @@ const epubFiles = (id: string, parsed: ParsedEpub): BookFile[] => [
 const rereading = new Map<string, Promise<BookManifest>>()
 
 export async function localManifest(id: string, parser?: DomParserLike): Promise<BookManifest> {
+  if (isSavedCopy(id)) return savedManifest(id)
   const book = await db.localBooks.get(id)
   if (!book) throw new Error('This book is no longer on this device')
   if (!id.startsWith('epub-') || (book.manifest.reader ?? 1) >= EPUB_READER) return book.manifest
@@ -410,6 +439,7 @@ export async function localFileUrl(id: string, path: string): Promise<string | n
 
 /** The original file, as imported. */
 export async function originalFile(id: string): Promise<Blob | undefined> {
+  if (isSavedCopy(id)) return savedCopyFile(id)
   const path = ORIGINALS[id.split('-')[0]]
   return path ? (await db.bookFiles.get([id, path]))?.blob : undefined
 }

@@ -1,6 +1,6 @@
 import { Plus } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import {
   useFields,
   useItems,
@@ -16,6 +16,7 @@ import {
   type FieldDef,
 } from '../../model/types.ts'
 import { MEDIA_LABELS } from '../../sources/index.ts'
+import { isIn, resourcesIn, topicTree } from '../topics/topics.ts'
 import { OWNERSHIP_LABEL, STATUS_LABEL, STATUS_LABEL_ANY } from '../../ui/labels.ts'
 
 interface Entry {
@@ -80,6 +81,9 @@ export function Sidebar({
     const counts = fieldCounts(f.id)
     return f.options.map((o) => ({ value: o, label: o, count: counts.get(o) ?? 0 }))
   }
+  // Groups that hold more than the books here: these are browsed on the Topics page.
+  const readings = library.readings()
+  const isTopics = (f: FieldDef) => readings.some((r) => r.fields?.[f.id]?.length)
   const flagged = fields.find((f) => f.id === FLAGGED_GROUP)
 
   return (
@@ -122,16 +126,20 @@ export function Sidebar({
       />
       {fields
         .filter((f) => f !== flagged)
-        .map((f) => (
-          <Group
-            key={f.id}
-            title={f.name}
-            param={`f.${f.id}`}
-            open={!folded && f.showInList}
-            entries={options(f)}
-            empty="No categories yet."
-          />
-        ))}
+        .map((f) =>
+          isTopics(f) ? (
+            <Topics key={f.id} field={f} open={!folded} />
+          ) : (
+            <Group
+              key={f.id}
+              title={f.name}
+              param={`f.${f.id}`}
+              open={!folded && f.showInList}
+              entries={options(f)}
+              empty="No categories yet."
+            />
+          ),
+        )}
       <Group
         title={onlyBooks ? 'Read status' : 'Status'}
         param="status"
@@ -167,6 +175,33 @@ export function Sidebar({
         />
       )}
     </nav>
+  )
+}
+
+/** A group with essays, poems or talks in it. Its topics open where those are, with the books. */
+function Topics({ field, open }: { field: FieldDef; open: boolean }) {
+  const all = resourcesIn(useLibrary(), field.id)
+  return (
+    <details open={open} className="mb-3 break-inside-avoid">
+      <summary className="cursor-pointer rounded-md py-1 text-xs font-medium text-[var(--muted)] hover:text-[var(--fg)]">
+        {field.name}
+      </summary>
+      <ul>
+        {[{ name: '' }, ...topicTree(field.options)].map(({ name }) => (
+          <li key={name}>
+            <Link
+              to={`/topics?${new URLSearchParams({ group: field.id, ...(name && { topic: name }) })}`}
+              className="flex items-baseline gap-2 rounded-md px-2 py-1 hover:bg-[var(--surface-2)] touch:items-center"
+            >
+              <span className="min-w-0 flex-1">{name || 'All topics'}</span>
+              <span className="text-xs opacity-70">
+                {name ? all.filter((r) => isIn(r, name)).length : all.length}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </details>
   )
 }
 

@@ -4,7 +4,7 @@ import type { FileStore } from './fileStore.ts'
 export const inDesktopApp = () => location.protocol === 'urdr:'
 
 const MOVED = 'urdr.libraryInFolder'
-const DIRS = ['fields', 'goals', 'people', 'items']
+const DIRS = ['fields', 'goals', 'articles', 'readings', 'people', 'items']
 
 async function ask(path: string, init?: RequestInit) {
   const response = await fetch(path, { ...init, headers: { 'x-urdr': '1' } })
@@ -85,6 +85,11 @@ export const libraryFolder = async () => (await place()).folder
 
 export async function showLibraryFolder() {
   await ask('/show-library', { method: 'POST' })
+}
+
+/** Opens a copy the user saved in the library's `resources` folder, in the program for it. */
+export async function openResource(name: string) {
+  await ask(`/resources/${encodeURIComponent(name)}`, { method: 'POST' })
 }
 
 export async function showBooksFolder() {

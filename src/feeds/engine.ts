@@ -9,6 +9,7 @@ import { hashId, httpUrl } from './text.ts'
 
 /** Articles kept per source; older ones are dropped on refresh. */
 const KEEP_PER_SOURCE = 200
+const KEEP_EPISODES = 2000
 /** A source isn't refetched more often than this unless the reader asks. */
 export const STALE_MS = 15 * 60_000
 
@@ -78,10 +79,11 @@ export async function addSource(input: string): Promise<Source> {
     lastFetchedAt: Date.now(),
     etag: fetched.etag,
     lastModified: fetched.lastModified,
+    podcast: isPodcast(feed),
   }
   await db.transaction('rw', db.sources, db.articles, async () => {
     await db.sources.put(source)
-    await storeArticles(source.id, feed)
+    await storeArticles(source, feed)
   })
   return source
 }
@@ -116,8 +118,9 @@ export async function refreshSource(source: Source): Promise<void> {
         icon: source.icon ?? feed.icon ?? undefined,
         description: source.description ?? feed.description ?? undefined,
         siteUrl: source.siteUrl ?? feed.siteUrl ?? undefined,
+        podcast: isPodcast(feed),
       })
-      await storeArticles(source.id, feed)
+      await storeArticles(source, feed)
     })
   } catch (err) {
     await db.sources.update(source.id, {
@@ -164,9 +167,17 @@ async function refreshDue(force: boolean): Promise<void> {
   await Promise.all(Array.from({ length: Math.min(4, queue.length) }, worker))
 }
 
+/** Episodes this much older than the following of their show are still new to the user. */
+const FRESH_MS = 14 * 24 * 60 * 60_000
+
+const isPodcast = (feed: ParsedFeed) =>
+  feed.items.filter((i) => i.audio).length > feed.items.length / 2
+
 /** Upsert a feed's articles, keeping read state, then trim the oldest. */
-async function storeArticles(sourceId: string, feed: ParsedFeed): Promise<void> {
+async function storeArticles(source: Source, feed: ParsedFeed): Promise<void> {
+  const sourceId = source.id
   const now = Date.now()
+  const podcast = isPodcast(feed)
   const rows: Article[] = feed.items.map((item) => ({
     id: hashId(`${sourceId} ${item.guid}`),
     sourceId,
@@ -178,6 +189,8 @@ async function storeArticles(sourceId: string, feed: ParsedFeed): Promise<void> 
     contentHtml: item.contentHtml ?? undefined,
     fullText: item.fullText,
     image: item.image ?? undefined,
+    ...(item.audio && { audio: item.audio }),
+    ...(item.transcripts.length && { transcripts: item.transcripts }),
     categories: item.categories,
     publishedAt: item.publishedAt,
     fetchedAt: now,
@@ -185,7 +198,11 @@ async function storeArticles(sourceId: string, feed: ParsedFeed): Promise<void> 
   const existing = await db.articles.bulkGet(rows.map((r) => r.id))
   rows.forEach((row, i) => {
     const old = existing[i]
-    if (!old) return
+    if (!old) {
+      // A show's years of back episodes aren't news: only what comes from now on is.
+      if (podcast && row.publishedAt < source.addedAt - FRESH_MS) row.readAt = source.addedAt
+      return
+    }
     row.readAt = old.readAt
     // Keep the first-seen date when a feed has no dates and we filled in "now".
     row.publishedAt = Math.min(row.publishedAt, old.publishedAt)
@@ -197,7 +214,7 @@ async function storeArticles(sourceId: string, feed: ParsedFeed): Promise<void> 
     .between([sourceId, -Infinity], [sourceId, Infinity])
     // oxlint-disable-next-line unicorn/no-array-reverse -- Dexie's Collection.reverse() sets the query order; it isn't Array#reverse
     .reverse()
-    .offset(KEEP_PER_SOURCE)
+    .offset(podcast ? KEEP_EPISODES : KEEP_PER_SOURCE)
     .primaryKeys()
   if (extra.length) await db.articles.bulkDelete(extra)
 }

@@ -7,8 +7,9 @@
 // `discover=1`, an HTML page is searched for its feed (<link rel="alternate"> or common
 // paths), and that feed is returned instead.
 
-const MAX_BYTES = 5_000_000
-const TIMEOUT_MS = 15_000
+/** Podcasts with a thousand episodes and their notes come to several megabytes. */
+const MAX_BYTES = 25_000_000
+const TIMEOUT_MS = 20_000
 const MAX_REDIRECTS = 5
 const USER_AGENT = 'UrdrReader/0.1 (feed reader; +https://github.com/spectralradiance/urdr-reader)'
 const FEED_ACCEPT = 'application/rss+xml, application/atom+xml, application/xml;q=0.9, */*;q=0.5'
@@ -30,6 +31,18 @@ export async function relayFeed(req: RelayRequest, checkHost: HostCheck): Promis
     start = new URL(req.url ?? '')
   } catch {
     return plain(400, 'Missing or invalid ?url=')
+  }
+  if (req.discover && /(^|\.)spotify\.com$/.test(start.hostname))
+    return plain(
+      422,
+      'Spotify doesn’t say where a show’s feed is. Paste the show’s own site or its Apple Podcasts link instead.',
+    )
+  if (req.discover) {
+    try {
+      start = (await showFeed(start, checkHost)) ?? start
+    } catch (err) {
+      return plain(502, (err as Error).message)
+    }
   }
 
   let first: Fetched
@@ -56,6 +69,22 @@ export async function relayFeed(req: RelayRequest, checkHost: HostCheck): Promis
     }
   }
   return plain(422, 'No RSS or Atom feed found at that address')
+}
+
+/** The feed behind a show's page on Apple Podcasts, which Apple's directory gives for its number. */
+async function showFeed(page: URL, checkHost: HostCheck): Promise<URL | null> {
+  if (!/^(podcasts|itunes)\.apple\.com$/.test(page.hostname)) return null
+  const id = /\/id(\d+)/.exec(page.pathname)?.[1]
+  if (!id) return null
+  const found = await fetchPublic(
+    new URL(`https://itunes.apple.com/lookup?entity=podcast&id=${id}`),
+    checkHost,
+    { accept: 'application/json' },
+  )
+  const { results } = JSON.parse(found.body) as { results?: { feedUrl?: string }[] }
+  const feed = results?.find((r) => r.feedUrl)?.feedUrl
+  if (!feed) throw new Error('Apple Podcasts gives no feed for that show')
+  return new URL(feed)
 }
 
 type Fetched = { status: number; url: URL; headers: Headers; body: string }

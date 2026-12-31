@@ -53,6 +53,11 @@
   }
 }
 
+/* What sticks to the top of a page sits below these bars, which say how tall they are while open. */
+:root {
+  --music: calc(var(--music-bar, 0px) + var(--listen-bar, 0px));
+}
+
 /* Theme tokens. The reading theme drives the whole app, so chrome and page always match. */
 :root,
 [data-theme='light'] {

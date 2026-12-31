@@ -49,6 +49,8 @@ export type Source = {
   etag?: string
   lastModified?: string
   lastError?: string
+  /** Its articles are mostly episodes to listen to. */
+  podcast?: boolean
 }
 
 /** One article from a source. Kept on the device, never sent anywhere. */
@@ -65,6 +67,10 @@ export type Article = {
   contentHtml?: string
   fullText: boolean
   image?: string
+  /** An episode's recording. */
+  audio?: { url: string; seconds?: number }
+  /** Transcripts the show offers, in any of several kinds of file. */
+  transcripts?: { url: string; type: string }[]
   categories: string[]
   publishedAt: number
   fetchedAt: number
@@ -114,6 +120,9 @@ export type LocalBook = {
   addedAt: number
 }
 
+/** What the reader worked out about a file in `resources`, until the file changes. */
+export type SavedCopy = LocalBook & { stamp: string }
+
 /**
  * One file of an imported book: `ch-N.html` (text), `images/NAME`, the cover, and
  * `original.epub` so the book can be downloaded again or re-parsed by a better parser.
@@ -123,6 +132,19 @@ export type BookFile = {
   path: string
   text?: string
   blob?: Blob
+}
+
+/** How far into an episode or a recording the user has listened. */
+export type Heard = {
+  /** An article's ID, or a saved copy's. */
+  id: string
+  /** Which recording, when a text covers several. */
+  track: number
+  seconds: number
+  /** Of that recording. */
+  length: number
+  done: boolean
+  updatedAt: number
 }
 
 export const db = new Dexie('urdr') as Dexie & {
@@ -135,6 +157,8 @@ export const db = new Dexie('urdr') as Dexie & {
   quotes: EntityTable<Quote, 'id'>
   localBooks: EntityTable<LocalBook, 'id'>
   bookFiles: Table<BookFile, [string, string]>
+  savedCopies: EntityTable<SavedCopy, 'id'>
+  heard: EntityTable<Heard, 'id'>
 }
 
 db.version(1).stores({
@@ -190,6 +214,24 @@ db.version(6).stores({
   localBooks: 'id, addedAt',
   bookFiles: '[bookId+path], bookId',
 })
+
+// Copies of essays and talks, read where they are.
+db.version(7).stores({ savedCopies: 'id' })
+
+// Listening to podcasts and recordings. Feeds are read in full once more, for the episodes'
+// recordings, which weren't kept before.
+db.version(8)
+  .stores({ heard: 'id, updatedAt' })
+  .upgrade((tx) =>
+    tx
+      .table('sources')
+      .toCollection()
+      .modify((s: Source) => {
+        delete s.etag
+        delete s.lastModified
+        delete s.lastFetchedAt
+      }),
+  )
 
 /** The database's name before the app was renamed from Echtra to Urdr. */
 export const LEGACY_DB_NAME = 'echtra'

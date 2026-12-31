@@ -29,6 +29,8 @@ const NAMES: Record<string, string> = {
   files: 'Read here',
   people: 'Authors',
   stats: 'Year in books',
+  topics: 'Topics',
+  writing: 'Writing',
   search: 'Find books',
   quotes: 'Quotes',
   settings: 'Settings',

@@ -1,6 +1,8 @@
 import type { SqlJsStatic } from 'sql.js'
 import {
   FLAGGED_GROUP,
+  type ArticleGoal,
+  type ArticleSource,
   type ExternalIds,
   type FieldDef,
   type FieldValues,
@@ -13,6 +15,7 @@ import {
   type Quote,
   type QuoteOwner,
   type ReadDates,
+  type Reading,
   type RefreshableField,
   type Role,
   type Series,
@@ -20,18 +23,24 @@ import {
 import type { ResultDetails } from '../sources/provider.ts'
 import type { FileStore } from '../storage/fileStore.ts'
 import {
+  ARTICLES_DIR,
   FIELDS_DIR,
   GOALS_DIR,
   ITEMS_DIR,
   PEOPLE_DIR,
+  READINGS_DIR,
+  articlePath,
   fieldPath,
   goalPath,
   itemPath,
+  parseArticle,
   parseField,
   parseGoal,
   parseItem,
   parsePerson,
+  parseReading,
   personPath,
+  readingPath,
   toFileText,
 } from '../storage/files.ts'
 import { SqlIndex, type ItemFilter, type ItemRow, type TagCount } from './sqlIndex.ts'
@@ -46,6 +55,16 @@ export interface LibraryOptions {
   now?: () => Date
   newId?: () => string
 }
+
+/** What the user can change on an article to write. A new source has an empty ID. */
+export type ArticlePatch = Partial<Pick<ArticleGoal, 'title' | 'about' | 'stage'>> & {
+  sources?: ArticleSource[]
+}
+
+/** What the user can change on an essay, poem or talk. Empty text clears a field. */
+export type ReadingPatch = Partial<
+  Pick<Reading, 'title' | 'by' | 'kind' | 'link' | 'file' | 'about' | 'fields'>
+>
 
 /** What the user can change on an item. `null` clears an optional field. */
 export interface ItemPatch {
@@ -322,6 +341,8 @@ export class Library {
   private readonly personFiles = new Map<string, Person>()
   private readonly fieldFiles = new Map<string, FieldDef>()
   private readonly goalFiles = new Map<string, Goal>()
+  private readonly articleFiles = new Map<string, ArticleGoal>()
+  private readonly readingFiles = new Map<string, Reading>()
   private fieldsCache: FieldDef[] | null = null
   private categoriesCache: TagCount[] | null = null
   private peopleCache: PersonRow[] | null = null
@@ -344,6 +365,8 @@ export class Library {
     const library = new Library(fs, SqlIndex.create(SQL), options)
     await library.load(FIELDS_DIR, parseField, (f) => library.fieldFiles.set(f.id, f))
     await library.load(GOALS_DIR, parseGoal, (g) => library.goalFiles.set(g.id, g))
+    await library.load(ARTICLES_DIR, parseArticle, (a) => library.articleFiles.set(a.id, a))
+    await library.load(READINGS_DIR, parseReading, (r) => library.readingFiles.set(r.id, r))
     await library.load(PEOPLE_DIR, parsePerson, (p) => library.putPerson(p))
     await library.load(ITEMS_DIR, parseItem, (i) => library.putItem(i))
     return library
@@ -433,7 +456,7 @@ export class Library {
   /** Every library file and its text, as stored. Use inside `exclusive`. */
   async readFiles(): Promise<Map<string, string>> {
     const out = new Map<string, string>()
-    for (const dir of [FIELDS_DIR, GOALS_DIR, PEOPLE_DIR, ITEMS_DIR]) {
+    for (const dir of [FIELDS_DIR, GOALS_DIR, ARTICLES_DIR, READINGS_DIR, PEOPLE_DIR, ITEMS_DIR]) {
       const names = (await this.fs.list(dir)).filter((n) => n.endsWith('.json'))
       const paths = names.map((n) => `${dir}/${n}`)
       for (const [i, text] of (await this.readAll(paths)).entries()) {
@@ -478,6 +501,20 @@ export class Library {
             const goal = parseGoal(content)
             if (goal.id !== id) throw new Error(`its id is "${goal.id}"`)
             this.goalFiles.set(id, goal)
+          }
+        } else if (dir === ARTICLES_DIR) {
+          if (content === null) this.articleFiles.delete(id)
+          else {
+            const article = parseArticle(content)
+            if (article.id !== id) throw new Error(`its id is "${article.id}"`)
+            this.articleFiles.set(id, article)
+          }
+        } else if (dir === READINGS_DIR) {
+          if (content === null) this.readingFiles.delete(id)
+          else {
+            const reading = parseReading(content)
+            if (reading.id !== id) throw new Error(`its id is "${reading.id}"`)
+            this.readingFiles.set(id, reading)
           }
         } else if (dir === PEOPLE_DIR) {
           if (content === null) {
@@ -697,6 +734,103 @@ export class Library {
       }
       this.changed()
     })
+  }
+
+  /** The articles the user means to write, by title. */
+  articles = (): ArticleGoal[] =>
+    [...this.articleFiles.values()].toSorted((a, b) => a.title.localeCompare(b.title))
+
+  /** Starts an article (no ID) or changes one. Returns its ID. */
+  saveArticle(id: string | null, patch: ArticlePatch): Promise<string> {
+    return this.serial(async () => {
+      const now = this.now().toISOString()
+      const old = id === null ? undefined : this.articleFiles.get(id)
+      if (id !== null && !old) throw new ValidationError('That article is no longer here.')
+      const article: ArticleGoal = {
+        ...(old ?? {
+          v: 1,
+          id: this.newId(),
+          title: '',
+          stage: 'idea',
+          sources: [],
+          createdAt: now,
+        }),
+        ...patch,
+        updatedAt: now,
+      }
+      article.title = article.title.trim()
+      article.about = article.about?.trim() || undefined
+      if (!article.title) throw new ValidationError('Give the article a topic.')
+      article.sources = article.sources.map((s) => {
+        const title = s.title.trim()
+        const link = s.link?.trim() || undefined
+        if (!title) throw new ValidationError('A resource needs a title.')
+        if (link && !/^https?:\/\//i.test(link))
+          throw new ValidationError('A link starts with http:// or https://.')
+        return { ...s, title, by: s.by?.trim() || undefined, link, id: s.id || this.newId() }
+      })
+      await this.fs.write(articlePath(article.id), toFileText(article))
+      this.articleFiles.set(article.id, article)
+      this.changed()
+      return article.id
+    })
+  }
+
+  removeArticle(id: string): Promise<void> {
+    return this.serial(async () => {
+      await this.fs.remove(articlePath(id))
+      this.articleFiles.delete(id)
+      this.changed()
+    })
+  }
+
+  /** Essays, poems, talks and the like, by title. */
+  readings = (): Reading[] =>
+    [...this.readingFiles.values()].toSorted((a, b) => a.title.localeCompare(b.title))
+
+  /** Every item of the library with something chosen in a group. */
+  itemsIn = (fieldId: string): Item[] =>
+    [...this.itemFiles.values()].filter((i) => i.fields?.[fieldId]?.length)
+
+  /** Adds an essay, poem or talk (no ID) or changes one. Returns its ID. */
+  saveReading(id: string | null, patch: ReadingPatch): Promise<string> {
+    return this.serial(async () => {
+      const now = this.now().toISOString()
+      const old = id === null ? undefined : this.readingFiles.get(id)
+      if (id !== null && !old) throw new ValidationError('That is no longer here.')
+      const { title, by, kind, link, about, fields, ...rest } = {
+        ...(old ?? { v: 1 as const, id: this.newId(), title: '', createdAt: now }),
+        ...patch,
+      }
+      if (!title.trim()) throw new ValidationError('It needs a title.')
+      checkUrl(link?.trim(), 'The link')
+      const reading: Reading = {
+        ...rest,
+        title: title.trim(),
+        by: by?.trim() || undefined,
+        kind: kind?.trim() || undefined,
+        link: link?.trim() || undefined,
+        about: about?.trim() || undefined,
+        fields: await this.settleFields(fields),
+        updatedAt: now,
+      }
+      await this.writeReading(reading)
+      this.changed()
+      return reading.id
+    })
+  }
+
+  removeReading(id: string): Promise<void> {
+    return this.serial(async () => {
+      await this.fs.remove(readingPath(id))
+      this.readingFiles.delete(id)
+      this.changed()
+    })
+  }
+
+  private async writeReading(reading: Reading) {
+    await this.fs.write(readingPath(reading.id), toFileText(reading))
+    this.readingFiles.set(reading.id, reading)
   }
 
   /** Items linked to a book in the reader, by the reader's ID. */
@@ -1062,7 +1196,7 @@ export class Library {
     })
   }
 
-  /** Applies a change to one field's choices on every item and quote that uses it. */
+  /** Applies a change to one field's choices on everything that uses it. */
   private async rewriteField(fieldId: string, change: (values: string[]) => string[]) {
     const one = (id: string, values: string[]) => (id === fieldId ? change(values) : values)
     const stamp = this.now().toISOString()
@@ -1077,6 +1211,13 @@ export class Library {
         updatedAt: stamp,
       })
     }
+    for (const reading of this.readingFiles.values())
+      if (reading.fields?.[fieldId])
+        await this.writeReading({
+          ...reading,
+          fields: mapFields(reading.fields, one),
+          updatedAt: stamp,
+        })
     for (const person of this.personFiles.values()) {
       if (!person.quotes?.some((q) => q.fields?.[fieldId])) continue
       await this.writePerson({
@@ -1088,12 +1229,14 @@ export class Library {
     }
   }
 
-  /** How many items or quotes use each of a field's options. */
+  /** How many items, readings or quotes use each of a field's options. */
   optionCounts(fieldId: string): Map<string, number> {
     const counts = new Map<string, number>()
     for (const item of this.itemFiles.values())
       for (const fields of [item.fields, ...(item.quotes ?? []).map((q) => q.fields)])
         for (const v of fields?.[fieldId] ?? []) counts.set(v, (counts.get(v) ?? 0) + 1)
+    for (const reading of this.readingFiles.values())
+      for (const v of reading.fields?.[fieldId] ?? []) counts.set(v, (counts.get(v) ?? 0) + 1)
     for (const person of this.personFiles.values())
       for (const q of person.quotes ?? [])
         for (const v of q.fields?.[fieldId] ?? []) counts.set(v, (counts.get(v) ?? 0) + 1)
@@ -1488,8 +1631,8 @@ export class Library {
   }
 
   /**
-   * Renames a category, moves it to another group (or out of its group), or both, on every book
-   * and quote in it. It never joins another category: that couldn't be undone.
+   * Renames a category, moves it to another group (or out of its group), or both, on every book,
+   * reading and quote in it. It never joins another category: that couldn't be undone.
    */
   editCategory(from: CategoryRef, to: CategoryRef): Promise<CategoryRef> {
     return this.serial(async () => {
@@ -1513,6 +1656,13 @@ export class Library {
       if (!to.fieldId && quotes.length)
         throw new ValidationError(
           `${quotes.length === 1 ? 'A quote is' : `${quotes.length} quotes are`} in this category, and quotes can only be in categories that belong to a group.`,
+        )
+      const readings = this.readings().filter(
+        (r) => from.fieldId !== undefined && r.fields?.[from.fieldId]?.some(is),
+      )
+      if (!to.fieldId && readings.length)
+        throw new ValidationError(
+          'There are essays, poems or talks in this category, and those can only be in categories that belong to a group.',
         )
 
       const stamp = this.now().toISOString()
@@ -1553,6 +1703,8 @@ export class Library {
             updatedAt: stamp,
           })
         }
+        for (const reading of readings)
+          await this.writeReading({ ...reading, fields: refile(reading.fields), updatedAt: stamp })
         for (const person of this.personFiles.values())
           if (person.quotes?.some(quoted))
             await this.writePerson({

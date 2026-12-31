@@ -16,6 +16,8 @@ export type Selected = {
   place: () => Place | Promise<Place>
   /** Reads on from where the selection starts; left out where nothing can speak. */
   readAloud?: () => void
+  /** There's a recording, and it's what `readAloud` plays. */
+  recorded?: boolean
 }
 type Place = Pick<Quote, 'chapterIndex' | 'chapterTitle' | 'start' | 'end'>
 
@@ -179,8 +181,8 @@ export function SelectionToolbar({
               type="button"
               onClick={leave(selected.readAloud)}
               className="grid size-8 place-items-center rounded-full hover:bg-surface-2"
-              aria-label="Read selection aloud"
-              title="Read aloud"
+              aria-label={selected.recorded ? 'Listen from here' : 'Read selection aloud'}
+              title={selected.recorded ? 'Listen from here' : 'Read aloud'}
             >
               <Headphones className="size-4" aria-hidden />
             </button>

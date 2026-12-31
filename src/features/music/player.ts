@@ -107,6 +107,10 @@ class Player {
     }
   }
 
+  pause() {
+    this.audio?.pause()
+  }
+
   /** Previous goes back to the start of the song first, as players do. */
   skip(by: 1 | -1) {
     const { at, queue, repeat } = this.state

@@ -11,6 +11,7 @@ import { FONTS, useSettings } from '../reader/settings.ts'
 import type { Segment } from '../tts/segments.ts'
 import { SpeechPlayer } from '../tts/SpeechPlayer.tsx'
 import { useSpeech } from '../tts/useSpeech.ts'
+import { Episode } from './Episode.tsx'
 
 /** One article, read in-app with the reader's typography. */
 export function ArticlePage() {
@@ -87,7 +88,7 @@ export function ArticlePage() {
       </Link>
 
       <article className="mt-6">
-        <header className="mb-8 border-b border-border pb-6">
+        <header className={article.audio ? 'mb-5' : 'mb-8 border-b border-border pb-6'}>
           <h1 className="font-serif text-3xl leading-tight font-semibold sm:text-4xl">
             {article.title ?? 'Untitled'}
           </h1>
@@ -98,7 +99,7 @@ export function ArticlePage() {
               {published.toLocaleDateString(undefined, { dateStyle: 'long' })}
             </time>
           </p>
-          {html && (
+          {html && !article.audio && (
             <button
               type="button"
               onClick={toggleSpeech}
@@ -111,14 +112,16 @@ export function ArticlePage() {
           )}
         </header>
 
-        {!article.fullText && (
+        {article.audio && <Episode article={article} source={source} notes={html} />}
+
+        {!article.audio && !article.fullText && (
           <p className="mb-6 rounded-lg border border-border bg-surface p-3 text-sm text-muted">
             This feed only includes {html ? 'the start of the article' : 'a link'}. Fetching the
             full text is coming; until then, the rest is on the original page.
           </p>
         )}
 
-        {html ? (
+        {article.audio ? null : html ? (
           <div
             ref={contentRef}
             className="reader-content article-content"

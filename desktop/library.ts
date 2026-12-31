@@ -1,7 +1,7 @@
 import { mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 
-const DIRS = ['items', 'people', 'fields', 'goals']
+const DIRS = ['items', 'people', 'fields', 'goals', 'articles', 'readings']
 const NAME = /^[\w-]+\.json$/
 
 /**
@@ -11,7 +11,7 @@ const NAME = /^[\w-]+\.json$/
  * - GET /files/items gives every file in `items`, by name.
  * - PUT and DELETE /files/items/<name> write and remove one.
  *
- * Returns null for a path that isn't one of these. Nothing outside those four folders can be
+ * Returns null for a path that isn't one of these. Nothing outside those folders can be
  * reached.
  */
 export async function serveLibrary(folder: string, request: Request): Promise<Response | null> {

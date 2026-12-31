@@ -44,6 +44,19 @@ describe('relayFeed', () => {
     expect(found.headers.get('x-feed-url')).toBe('https://b.example.com/posts.rss')
   })
 
+  it('finds a podcast’s feed from its page on Apple Podcasts, and says why Spotify can’t', async () => {
+    mockFetch({
+      'https://itunes.apple.com/lookup?entity=podcast&id=42': () =>
+        Response.json({ results: [{ feedUrl: 'https://show.example.com/rss' }] }),
+      'https://show.example.com/rss': () => new Response(RSS),
+    })
+    const ask = (url: string) => relayFeed({ url, discover: true }, checkHostName)
+    const found = await ask('https://podcasts.apple.com/us/podcast/a-show/id42?i=1000')
+    expect(found.headers.get('x-feed-url')).toBe('https://show.example.com/rss')
+    const not = await ask('https://open.spotify.com/show/abc')
+    expect([not.status, await not.text()]).toEqual([422, expect.stringMatching(/Apple Podcasts/)])
+  })
+
   it('follows redirects, checking each hop', async () => {
     mockFetch({
       'https://c.example.com/feed': () =>

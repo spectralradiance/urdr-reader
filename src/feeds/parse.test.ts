@@ -162,3 +162,54 @@ describe('text helpers', () => {
     expect(hashId('a').length).toBeLessThanOrEqual(11)
   })
 })
+
+describe('podcasts', () => {
+  const show = (items: string) => `<rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"
+    xmlns:podcast="https://podcastindex.org/namespace/1.0" version="2.0"><channel>
+    <title>Example Show</title><link>https://show.example.org</link>
+    <itunes:image href="https://show.example.org/art.jpg"/>${items}</channel></rss>`
+  const episode = (n: number, more = '') => `<item><title>Episode ${n}</title><guid>e${n}</guid>
+    <pubDate>Fri, 13 Nov 2026 12:00:00 GMT</pubDate><itunes:duration>01:45:26</itunes:duration>
+    <enclosure url="http://cdn.example.org/${n}.mp3?a=1" length="9" type="audio/mpeg"/>${more}</item>`
+
+  it('reads an episode’s recording, length and transcripts', () => {
+    const feed = parseFeed(
+      show(
+        episode(
+          1,
+          '<itunes:image href="https://show.example.org/1.jpg"/><podcast:transcript url="https://show.example.org/1.vtt" type="text/vtt"/>',
+        ),
+      ),
+      parser,
+      'https://show.example.org/feed',
+    )
+    expect(feed.icon).toBe('https://show.example.org/art.jpg')
+    expect(feed.items[0]).toMatchObject({
+      audio: { url: 'https://cdn.example.org/1.mp3?a=1', seconds: 6326 },
+      transcripts: [{ url: 'https://show.example.org/1.vtt', type: 'text/vtt' }],
+      image: 'https://show.example.org/1.jpg',
+    })
+  })
+
+  it('keeps the old episodes of a show, though not all of a blog’s posts', () => {
+    const many = (item: (n: number) => string) =>
+      parseFeed(
+        show(Array.from({ length: 150 }, (_, i) => item(i)).join('')),
+        parser,
+        'https://show.example.org/feed',
+      ).items.length
+    expect(many((n) => episode(n))).toBe(150)
+    expect(many((n) => `<item><title>Post ${n}</title><guid>p${n}</guid></item>`)).toBe(100)
+  })
+
+  it('has no recording for a picture or a film', () => {
+    const feed = parseFeed(
+      show(
+        '<item><guid>a</guid><enclosure url="https://e.org/a.jpg" type="image/jpeg"/></item><item><guid>b</guid><enclosure url="https://e.org/b.mp4" type="video/mp4"/></item>',
+      ),
+      parser,
+      'https://e.org/feed',
+    )
+    expect(feed.items.map((i) => i.audio)).toEqual([null, null])
+  })
+})

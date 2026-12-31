@@ -61,13 +61,55 @@ shows this as `copyright: false`).
 ## Your library and sync
 
 The library is a folder of JSON files in the browser's private storage: `items/`, `people/`,
-`fields/` (your category groups) and `goals/`. With a private repository and an access token
+`fields/` (your category groups), `goals/`, `articles/` (what you mean to write) and `readings/`
+(essays, poems, talks and films kept by topic). With a private repository and an access token
 (Settings), those files sync through [git-sync](../norns-kit/packages/git-sync), as Verdandi's do:
 on opening the app, shortly after a change, every five minutes, on returning, on leaving and when
 the network is back. Edits to different things merge; two edits to the same thing are listed so
 you can choose. Reading progress and quotes sync. Feeds don't. Nor do music playlists and favourites, which the
 desktop app keeps in `music.json` in the library folder, or what you've listened to, which it adds to
 `listening.jsonl` there; Bandcamp albums are library items, and do.
+
+### Topics
+
+**Topics** shows everything about a subject together: books in your library, and essays, poems, talks
+and films that aren't library items. Topics are the categories of one of your groups, and a category
+named `Water › Salt Water` is shown within `Water`.
+
+In the desktop app a resource can have a copy in the `resources` folder in the library folder. PDF,
+Markdown and text copies open in the reader; other kinds open in your own program for them. They
+aren't added to your books unless you save a quote or notes from one, which need a page to be kept on.
+
+### Podcasts and recordings
+
+Podcasts are feeds, so they're followed on the Feeds page: paste a show's site, its feed or its Apple
+Podcasts link. Episodes play in a bar that stays while you go elsewhere in the app, and each keeps the
+place you reached (on this device; it doesn't sync). The episodes a show published more than two weeks
+before you followed it count as read.
+
+A transcript the show publishes with its times (WebVTT, SubRip or the Podcast Namespace's JSON) can be
+followed while you listen, and clicking a word plays from there. In the desktop app, **Make a
+transcript** writes one down on your own computer (`desktop/transcribe.py`, run by
+[uv](https://docs.astral.sh/uv/), with Whisper large-v3). It needs uv, and the first time it downloads
+a speech model of 3 GB to `~/.cache/urdr/whisper-large-v3`. An NVIDIA graphics card makes it many
+times faster. The transcript and the copy of the episode it was made from are in `episodes` in the
+app's data folder until you remove them.
+
+**Save to your library** adds the episode under topics, as three files in `resources`:
+
+- `X.mp3`, the recording
+- `X - transcript.md`, the text, which you can correct in any editor
+- `X - transcript.md.words.json`, when each word is said:
+  `{"v": 1, "exact": true, "parts": [{"audio": "X.mp3", "words": [[" Hello", 0.4, 0.7]]}]}`
+
+Any resource with those files can be listened to in the reader. The words said are matched to the
+words on the page, so the text may be corrected, or be a published one that differs a little.
+
+### Writing
+
+**Writing** lists the articles you mean to write. Each has a topic and the resources it's to draw on:
+books in your library, or anything with a title and a link. In the desktop app a resource can also
+open its saved copy, as in Topics. Those copies don't sync.
 
 ### Ebooks
 
@@ -134,7 +176,7 @@ scripts/build-library/   EPUB → static library (Node)
 src/books/               shared types, EPUB parser + serializer (Node and browser), hosted-library hooks
 src/db/                  Dexie (IndexedDB): positions, shelf, quotes, followed feeds, settings
 src/feeds/               feed engine: RSS/Atom parsing, sources and articles in Dexie, article cleanup
-src/features/            discover, files, reader, quotes, feeds
+src/features/            discover, files, reader, quotes, feeds, listen (recordings and their words)
 src/features/music/      the music pages and player (the folder itself is read by desktop/music.ts)
 src/features/notes/      notes beside the page
 src/ui/tabs.ts           the desktop app's tabs

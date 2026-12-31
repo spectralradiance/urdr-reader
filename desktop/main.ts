@@ -6,7 +6,9 @@ import { serveFile } from './files.ts'
 import { serveGoogleSignIn } from './googleSignIn.ts'
 import { serveLibrary } from './library.ts'
 import { Music } from './music.ts'
-import { localRelay } from './relay.ts'
+import { checkHost, localRelay } from './relay.ts'
+import { openResource } from './resources.ts'
+import { Speech } from './speech.ts'
 
 /**
  * The desktop app: the same web app in a window of its own. The window has no more reach into
@@ -37,6 +39,8 @@ const libraryFolder = process.env.URDR_USER_DATA
   : join(app.getPath('documents'), 'Urdr')
 /** Every ebook, copied here whatever folder it was added from. */
 const booksFolder = join(libraryFolder, 'books')
+/** Copies of articles and papers the user saved to write from. */
+const resourcesFolder = join(libraryFolder, 'resources')
 const boundsFile = join(app.getPath('userData'), 'window.json')
 
 protocol.registerSchemesAsPrivileged([
@@ -69,6 +73,17 @@ const music = new Music({
   },
 })
 
+const speech = new Speech({
+  folder: join(app.getPath('userData'), 'episodes'),
+  modelFolder:
+    process.env.URDR_SPEECH_MODEL ??
+    join(app.getPath('home'), '.cache', 'urdr', 'whisper-large-v3'),
+  script: join(import.meta.dirname, '..', 'desktop', 'transcribe.py'),
+  resourcesFolder,
+  checkHost,
+})
+app.on('will-quit', () => speech.close())
+
 // Two copies can't share one library.
 if (app.requestSingleInstanceLock()) {
   app.on('second-instance', () => {
@@ -95,8 +110,10 @@ if (app.requestSingleInstanceLock()) {
       return (
         (await serveLibrary(libraryFolder, request)) ??
         (await serveBooks(booksFolder, request, (path) => shell.trashItem(path))) ??
+        (await openResource(resourcesFolder, request, (path) => shell.openPath(path))) ??
         (await serveGoogleSignIn(request, (url) => shell.openExternal(url))) ??
         (await music.serve(request)) ??
+        (await speech.serve(request)) ??
         (await localRelay(request)) ??
         serveFile(root, pathname)
       )

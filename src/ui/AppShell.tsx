@@ -4,6 +4,7 @@ import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-rou
 import { useLibrary, useLibraryVersion } from '../fylgja/library/LibraryContext.tsx'
 import { SyncIndicator } from '../fylgja/ui/SyncIndicator.tsx'
 import { BandcampDock } from '../features/music/BandcampDock.tsx'
+import { ListenBar } from '../features/listen/ListenPlayer.tsx'
 import { MusicBar, MusicButton } from '../features/music/MusicBar.tsx'
 import { useAppDark, useSettings } from '../features/reader/settings.ts'
 import { SectionNav } from './SectionNav.tsx'
@@ -97,6 +98,7 @@ export function AppShell() {
         </div>
         <TabStrip />
         {hasMusic && <MusicBar always={onMusic} />}
+        <ListenBar />
       </header>
 
       <SectionNav section={section} />

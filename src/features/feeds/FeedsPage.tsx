@@ -1,7 +1,7 @@
-import { Hash, Plus, RefreshCw, Rss, Settings2 } from 'lucide-react'
+import { Hash, Pause, Play, Plus, RefreshCw, Rss, Settings2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import type { Article, Source } from '../../db/db.ts'
+import type { Article, Heard, Source } from '../../db/db.ts'
 import { addSource } from '../../feeds/engine.ts'
 import { parseProfileHandle } from '../../feeds/substackProfile.ts'
 import {
@@ -13,13 +13,31 @@ import {
 } from '../../feeds/hooks.ts'
 import { timeAgo } from '../../lib/format.ts'
 import { Spinner } from '../../ui/AppShell.tsx'
+import { listener, useListener } from '../listen/listener.ts'
+import { lengthOf, recordingOf, useHeard } from './episodes.ts'
+
+/** How many articles are shown at first, and added by "Show older". */
+const MANY = 300
+const KINDS = [
+  [undefined, 'Everything'],
+  ['read', 'To read'],
+  ['hear', 'To hear'],
+] as const
 
 export function FeedsPage() {
   const [params, setParams] = useSearchParams()
   const sourceId = params.get('source') ?? undefined
   const tag = sourceId ? undefined : (params.get('tag') ?? undefined)
   const sources = useSources()
-  const result = useArticles({ sourceId, tag })
+  const show = params.get('show')
+  const podcasts = sources?.some((s) => s.podcast) ?? false
+  const kind = !sourceId && (show === 'hear' || show === 'read') ? show : undefined
+  const find = params.get('q') ?? ''
+  const view = [sourceId, tag, kind, find].join()
+  const [more, setMore] = useState({ view, limit: MANY })
+  const limit = more.view === view ? more.limit : MANY
+  const result = useArticles({ sourceId, tag, kind, find }, limit)
+  const heard = useHeard()
   const { refreshing, refreshNow } = useAutoRefresh()
 
   const byId = new Map(sources?.map((s) => [s.id, s]))
@@ -35,7 +53,7 @@ export function FeedsPage() {
       : 'Newest first, from everything you follow. No algorithm.'
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-8 px-4 py-8 lg:grid-cols-[1fr_300px]">
+    <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 py-8 lg:grid-cols-[1fr_300px]">
       <section className="min-w-0">
         <div className="mb-5 flex items-center justify-between gap-4">
           <div className="min-w-0">
@@ -55,6 +73,42 @@ export function FeedsPage() {
             </button>
           )}
         </div>
+
+        {podcasts && !sourceId && (
+          <div className="mb-3 flex gap-1.5" role="group" aria-label="Show">
+            {KINDS.map(([value, label]) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={kind === value}
+                onClick={() => {
+                  const next = new URLSearchParams(params)
+                  if (value) next.set('show', value)
+                  else next.delete('show')
+                  setParams(next)
+                }}
+                className={`rounded-full border px-3 py-1 text-sm ${kind === value ? 'border-fg bg-fg text-bg' : 'border-border hover:bg-surface-2'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        {current?.podcast && (
+          <input
+            type="search"
+            value={find}
+            onChange={(e) =>
+              setParams(
+                { source: current.id, ...(e.target.value && { q: e.target.value }) },
+                { replace: true },
+              )
+            }
+            placeholder="Find an episode"
+            aria-label="Find an episode"
+            className="mb-3 w-full rounded-md border border-border bg-bg px-3 py-2 text-sm focus:border-accent focus:outline-none"
+          />
+        )}
 
         {failing.map((s) => (
           <p key={s.id} className="mb-3 rounded border border-border p-3 text-sm text-muted">
@@ -87,18 +141,30 @@ export function FeedsPage() {
             </p>
           </div>
         ) : result.articles.length === 0 ? (
-          <p className="text-sm text-muted">{refreshing ? 'Fetching…' : 'Nothing here yet.'}</p>
+          <p className="text-sm text-muted">
+            {find ? 'No episode has that in it.' : refreshing ? 'Fetching…' : 'Nothing here yet.'}
+          </p>
         ) : (
           <ul className="divide-y divide-border">
             {result.articles.map((a) => (
               <ArticleRow
                 key={a.id}
                 article={a}
+                heard={heard?.get(a.id)}
                 source={byId.get(a.sourceId)}
                 showSource={!sourceId}
               />
             ))}
           </ul>
+        )}
+        {result?.articles.length === limit && (
+          <button
+            type="button"
+            onClick={() => setMore({ view, limit: limit + MANY })}
+            className="mt-4 text-sm text-muted underline hover:text-fg"
+          >
+            Show older
+          </button>
         )}
       </section>
 
@@ -115,17 +181,20 @@ export function FeedsPage() {
 
 function ArticleRow({
   article: a,
+  heard,
   source,
   showSource,
 }: {
   article: Article
+  heard?: Heard
   source?: Source
   showSource: boolean
 }) {
   const unread = !a.readAt
+  const length = a.audio && lengthOf(a, heard)
   return (
-    <li>
-      <Link to={`/feeds/${a.id}`} className="group flex gap-4 py-4">
+    <li className="flex items-center gap-4">
+      <Link to={`/feeds/${a.id}`} className="group flex min-w-0 flex-1 gap-4 py-4">
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-1.5 text-xs text-muted">
             {unread && <span className="size-1.5 rounded-full bg-accent" aria-label="Unread" />}
@@ -133,9 +202,10 @@ function ArticleRow({
             {showSource && source && <span aria-hidden>·</span>}
             {a.author && !showSource && <span className="truncate">{a.author}</span>}
             {a.author && !showSource && <span aria-hidden>·</span>}
-            <time dateTime={new Date(a.publishedAt).toISOString()}>
+            <time dateTime={new Date(a.publishedAt).toISOString()} className="shrink-0">
               {timeAgo(new Date(a.publishedAt).toISOString())}
             </time>
+            {length && <span className="shrink-0">· {length}</span>}
           </p>
           <h3
             className={`mt-1 font-serif text-lg leading-snug group-hover:underline ${unread ? 'font-semibold' : 'text-muted'}`}
@@ -144,7 +214,7 @@ function ArticleRow({
           </h3>
           {a.summary && <p className="mt-1 line-clamp-2 text-sm text-muted">{a.summary}</p>}
         </div>
-        {a.image && (
+        {a.image && !a.audio && (
           <img
             src={a.image}
             alt=""
@@ -153,7 +223,30 @@ function ArticleRow({
           />
         )}
       </Link>
+      {a.audio && <ListenButton article={a} source={source} />}
     </li>
+  )
+}
+
+function ListenButton({ article, source }: { article: Article; source?: Source }) {
+  const { recording, playing } = useListener()
+  const on = playing && recording?.id === article.id
+  const Icon = on ? Pause : Play
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        if (on) return listener.pause()
+        // The page may already have it from the copy its transcript was made from.
+        const here = recording?.id === article.id ? recording : recordingOf(article, source)
+        if (here) void listener.play(here)
+      }}
+      aria-label={`${on ? 'Pause' : 'Listen to'} ${article.title ?? 'this episode'}`}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-sm hover:bg-surface-2 ${on ? 'text-accent' : ''}`}
+    >
+      <Icon className="size-4" aria-hidden />{' '}
+      <span className="max-sm:hidden">{on ? 'Pause' : 'Listen'}</span>
+    </button>
   )
 }
 
@@ -204,6 +297,14 @@ function Sidebar({
     }
   }
 
+  const shows = (sources ?? []).filter((s) => s.podcast)
+  const others = (sources ?? []).filter((s) => !s.podcast)
+  const groups = (
+    [
+      ['Podcasts', shows],
+      [shows.length ? 'To read' : 'Sources', others],
+    ] as const
+  ).filter(([, list]) => list.length)
   const total = [...(unread?.values() ?? [])].reduce((a, b) => a + b, 0)
   const tagCount = (tag: string) =>
     (sources ?? [])
@@ -216,8 +317,8 @@ function Sidebar({
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Site, feed or Substack name"
-          aria-label="Site, feed address or Substack name"
+          placeholder="Site, feed or podcast link"
+          aria-label="Site, feed address, Apple Podcasts link or Substack name"
           className="min-w-0 flex-1 rounded-md border border-border bg-bg px-3 py-2 text-sm focus:border-accent focus:outline-none"
         />
         <button
@@ -236,7 +337,7 @@ function Sidebar({
       {error && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{error}</p>}
       <p className="mt-2 text-xs text-muted">
         Paste a site's address and Urdr finds its feed. A bare name like <code>astralcodexten</code>{' '}
-        means a Substack.
+        means a Substack. For a podcast, its Apple Podcasts link works too.
       </p>
 
       {sources && sources.length > 0 && (
@@ -273,35 +374,37 @@ function Sidebar({
             </div>
           )}
 
-          <div>
-            <h2 className="mb-1 px-2 text-xs font-medium tracking-wide text-muted uppercase">
-              Sources
-            </h2>
-            <ul className="space-y-0.5">
-              {sources.map((s) => (
-                <li key={s.id}>
-                  <button
-                    type="button"
-                    onClick={() => onSelect({ source: s.id })}
-                    className={rowClass(selected.source === s.id)}
-                  >
-                    {s.icon ? (
-                      <img
-                        src={s.icon}
-                        alt=""
-                        className="size-4 shrink-0 rounded-sm"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <Rss className="size-4 shrink-0 text-muted" aria-hidden />
-                    )}
-                    <span className="min-w-0 flex-1 truncate">{s.title}</span>
-                    <Count n={unread?.get(s.id)} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
+          {groups.map(([name, list]) => (
+            <div key={name}>
+              <h2 className="mb-1 px-2 text-xs font-medium tracking-wide text-muted uppercase">
+                {name}
+              </h2>
+              <ul className="space-y-0.5">
+                {list.map((s) => (
+                  <li key={s.id}>
+                    <button
+                      type="button"
+                      onClick={() => onSelect({ source: s.id })}
+                      className={rowClass(selected.source === s.id)}
+                    >
+                      {s.icon ? (
+                        <img
+                          src={s.icon}
+                          alt=""
+                          className="size-4 shrink-0 rounded-sm"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <Rss className="size-4 shrink-0 text-muted" aria-hidden />
+                      )}
+                      <span className="min-w-0 flex-1 truncate">{s.title}</span>
+                      <Count n={unread?.get(s.id)} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </nav>
       )}
 

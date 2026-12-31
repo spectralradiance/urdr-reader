@@ -16,6 +16,9 @@ export type ParsedItem = {
   /** Whether `contentHtml` looks like the whole article rather than an excerpt. */
   fullText: boolean
   image: string | null
+  /** An episode's recording. */
+  audio: { url: string; seconds?: number } | null
+  transcripts: { url: string; type: string }[]
   categories: string[]
   publishedAt: number
 }
@@ -29,6 +32,12 @@ export type ParsedFeed = {
 }
 
 const MAX_ITEMS = 100
+/** People go back to old episodes more than to old news. */
+const MAX_EPISODES = 2000
+
+/** RSS writes an author as "mail@example.com (Name)": only the name is wanted. */
+const nameOf = (author: string | null) =>
+  author && (/^\S+@\S+\s+\((.+)\)$/.exec(author)?.[1] ?? (/^\S+@\S+$/.test(author) ? null : author))
 
 export function parseFeed(xml: string, parser: DomParserLike, feedUrl: string): ParsedFeed {
   let doc = parser.parseFromString(xml, 'application/xml')
@@ -50,12 +59,15 @@ function parseRss(doc: Document, feedUrl: string): ParsedFeed {
   if (!channel) throw new Error('That feed has no channel')
   const siteUrl = httpUrl(text(child(channel, 'link')), feedUrl)
   const image = child(channel, 'image')
-  const items = [...doc.getElementsByTagName('item')].slice(0, MAX_ITEMS)
+  const all = [...doc.getElementsByTagName('item')]
+  const items = all.slice(0, all.slice(0, 10).some(recordingOf) ? MAX_EPISODES : MAX_ITEMS)
   return {
     title: toPlainText(text(child(channel, 'title')), 200),
     siteUrl,
     description: toPlainText(text(child(channel, 'description')), 400),
-    icon: httpUrl(text(image && child(image, 'url')), feedUrl),
+    icon:
+      httpUrl(text(image && child(image, 'url')), feedUrl) ??
+      httpUrl(child(channel, 'itunes:image')?.getAttribute('href'), feedUrl),
     items: items.flatMap((item) => {
       const base = siteUrl ?? feedUrl
       const url =
@@ -79,11 +91,19 @@ function parseRss(doc: Document, feedUrl: string): ParsedFeed {
           guid,
           url,
           title: toPlainText(text(child(item, 'title')), 300),
-          author: toPlainText(text(child(item, 'dc:creator') ?? child(item, 'author')), 200),
+          author: nameOf(
+            toPlainText(text(child(item, 'dc:creator') ?? child(item, 'author')), 200),
+          ),
+          audio: recordingOf(item),
+          transcripts: transcriptsOf(item),
           summary: summaryOf(description, encoded),
           contentHtml,
           fullText: looksFull(encoded, description),
-          image: mediaImage(item) ?? enclosureImage ?? firstImage(contentHtml),
+          image:
+            mediaImage(item) ??
+            enclosureImage ??
+            httpUrl(child(item, 'itunes:image')?.getAttribute('href')) ??
+            firstImage(contentHtml),
           categories: categories(item),
           publishedAt: date(text(child(item, 'pubDate') ?? child(item, 'dc:date'))),
         },
@@ -119,6 +139,8 @@ function parseAtom(feed: Element, feedUrl: string): ParsedFeed {
           contentHtml: content || summary,
           fullText: looksFull(content, summary),
           image: mediaImage(entry) ?? firstImage(content || summary),
+          audio: linkedRecording(entry),
+          transcripts: [],
           categories: categories(entry),
           publishedAt: date(text(child(entry, 'published') ?? child(entry, 'updated'))),
         },
@@ -142,6 +164,42 @@ function atomText(el: Element | undefined): string | null {
   }
   return text(el)
 }
+
+// ---- Podcasts ----------------------------------------------------------------------------
+
+const AUDIO = /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac)(\?|$)/i
+/** A page that's secure may only play what's sent securely; hosts of podcasts all can. */
+const secure = (url: string) => url.replace(/^http:/i, 'https:')
+
+function recordingOf(item: Element): ParsedItem['audio'] {
+  for (const e of children(item, 'enclosure')) {
+    const url = httpUrl(e.getAttribute('url'))
+    const type = e.getAttribute('type') ?? ''
+    if (!url || !(type.startsWith('audio/') || (!/^(image|video)\//.test(type) && AUDIO.test(url))))
+      continue
+    // "3178", "58:28" or "01:45:26".
+    const length = (text(child(item, 'itunes:duration')) ?? '')
+      .split(':')
+      .reduce((sum, part) => sum * 60 + Number(part), 0)
+    return { url: secure(url), ...(length > 0 && { seconds: Math.round(length) }) }
+  }
+  return null
+}
+
+function linkedRecording(entry: Element): ParsedItem['audio'] {
+  const link = children(entry, 'link').find(
+    (l) => l.getAttribute('rel') === 'enclosure' && l.getAttribute('type')?.startsWith('audio/'),
+  )
+  const url = httpUrl(link?.getAttribute('href'))
+  return url ? { url: secure(url) } : null
+}
+
+/** What the show itself wrote down, as the Podcast Namespace has it. */
+const transcriptsOf = (item: Element): ParsedItem['transcripts'] =>
+  children(item, 'podcast:transcript').flatMap((t) => {
+    const url = httpUrl(t.getAttribute('url'))
+    return url ? [{ url: secure(url), type: t.getAttribute('type') ?? '' }] : []
+  })
 
 // ---- Shared ------------------------------------------------------------------------------
 

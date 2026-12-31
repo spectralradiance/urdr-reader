@@ -54,8 +54,8 @@ export function MusicBar({ always }: { always: boolean }) {
   useLayoutEffect(() => {
     if (!visible) return
     const root = document.documentElement.style
-    root.setProperty('--music', `${scaled(HEIGHT)}px`)
-    return () => void root.removeProperty('--music')
+    root.setProperty('--music-bar', `${scaled(HEIGHT)}px`)
+    return () => void root.removeProperty('--music-bar')
   }, [visible])
 
   if (!visible) return null

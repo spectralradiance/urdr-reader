@@ -1,9 +1,12 @@
 import {
+  ARTICLE_STAGES,
   FLAGGED_GROUP,
   MEDIA_TYPES,
   OWNERSHIPS,
   ROLES,
   STATUSES,
+  type ArticleGoal,
+  type ArticleSource,
   type ExternalIds,
   type FieldDef,
   type FieldValues,
@@ -13,6 +16,7 @@ import {
   type Place,
   type Progress,
   type Quote,
+  type Reading,
   type ReadDates,
   type RefreshableField,
   type Series,
@@ -23,16 +27,22 @@ export const ITEMS_DIR = 'items'
 export const PEOPLE_DIR = 'people'
 export const FIELDS_DIR = 'fields'
 export const GOALS_DIR = 'goals'
+export const ARTICLES_DIR = 'articles'
+export const READINGS_DIR = 'readings'
 export const itemPath = (id: string) => `${ITEMS_DIR}/${id}.json`
 export const personPath = (id: string) => `${PEOPLE_DIR}/${id}.json`
 export const fieldPath = (id: string) => `${FIELDS_DIR}/${id}.json`
 export const goalPath = (id: string) => `${GOALS_DIR}/${id}.json`
+export const articlePath = (id: string) => `${ARTICLES_DIR}/${id}.json`
+export const readingPath = (id: string) => `${READINGS_DIR}/${id}.json`
 
 /**
  * Two-space JSON with a final newline, one field per line, so Git diffs and merges stay
  * readable and edits to different fields of one item rarely collide.
  */
-export function toFileText(record: Item | Person | FieldDef | Goal): string {
+export function toFileText(
+  record: Item | Person | FieldDef | Goal | ArticleGoal | Reading,
+): string {
   return `${JSON.stringify(record, null, 2)}\n`
 }
 
@@ -269,6 +279,52 @@ export function parseField(text: string): FieldDef {
 export function parseGoal(text: string): Goal {
   const o = object(text)
   return { v: 1, id: str(o, 'id'), books: num(o, 'books'), updatedAt: str(o, 'updatedAt') }
+}
+
+function articleSource(v: unknown): ArticleSource {
+  if (!isObject(v)) fail('"sources" must be a list of objects')
+  return {
+    id: str(v, 'id'),
+    title: str(v, 'title'),
+    by: optStr(v, 'by'),
+    link: optStr(v, 'link'),
+    file: optStr(v, 'file'),
+    itemId: optStr(v, 'itemId'),
+    used: v.used === true || undefined,
+  }
+}
+
+export function parseArticle(text: string): ArticleGoal {
+  const o = object(text)
+  const sources = o.sources ?? []
+  if (!Array.isArray(sources)) fail('"sources" must be a list')
+  return {
+    v: 1,
+    id: str(o, 'id'),
+    title: str(o, 'title'),
+    about: optStr(o, 'about'),
+    stage: oneOf(o, 'stage', ARTICLE_STAGES),
+    sources: sources.map(articleSource),
+    createdAt: str(o, 'createdAt'),
+    updatedAt: str(o, 'updatedAt'),
+  }
+}
+
+export function parseReading(text: string): Reading {
+  const o = object(text)
+  return {
+    v: 1,
+    id: str(o, 'id'),
+    title: str(o, 'title'),
+    by: optStr(o, 'by'),
+    kind: optStr(o, 'kind'),
+    link: optStr(o, 'link'),
+    file: optStr(o, 'file'),
+    about: optStr(o, 'about'),
+    fields: fieldValues(o),
+    createdAt: str(o, 'createdAt'),
+    updatedAt: str(o, 'updatedAt'),
+  }
 }
 
 export function parsePerson(text: string): Person {

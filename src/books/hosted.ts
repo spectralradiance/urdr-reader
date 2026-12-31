@@ -1,6 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { isLocalBook, localFileUrl, localImageUrls, localManifest, localText } from './local.ts'
+import { isSavedCopy } from './saved.ts'
 import type { BookManifest, Catalog } from './types.ts'
+
+/** Kept on this computer, rather than with the app. */
+const isHere = (id: string) => isLocalBook(id) || isSavedCopy(id)
 
 /** Hosted library root. Served with the app in dev and prod; override to point at R2 later. */
 export const LIBRARY_URL = (import.meta.env.VITE_LIBRARY_URL ?? '/library').replace(/\/$/, '')
@@ -28,7 +32,7 @@ export function useCatalog() {
 }
 
 export function loadManifest(id: string): Promise<BookManifest> {
-  return isLocalBook(id) ? localManifest(id) : getJson<BookManifest>(bookUrl(id, 'manifest.json'))
+  return isHere(id) ? localManifest(id) : getJson<BookManifest>(bookUrl(id, 'manifest.json'))
 }
 
 export function useManifest(id: string | undefined) {
@@ -41,7 +45,7 @@ export function useManifest(id: string | undefined) {
 }
 
 export function fetchChapter(id: string, file: string) {
-  return isLocalBook(id) ? localText(id, file) : getText(bookUrl(id, file))
+  return isHere(id) ? localText(id, file) : getText(bookUrl(id, file))
 }
 
 /**
@@ -51,7 +55,7 @@ export function fetchChapter(id: string, file: string) {
 export function useBookImages(id: string) {
   return useQuery({
     queryKey: ['book-images', id],
-    queryFn: () => (isLocalBook(id) ? localImageUrls(id) : null),
+    queryFn: () => (isHere(id) ? localImageUrls(id) : null),
     staleTime: Infinity,
     gcTime: Infinity,
   })
@@ -59,7 +63,7 @@ export function useBookImages(id: string) {
 
 /** The cover's URL: in the hosted folder, or an object URL for an imported book. */
 export function useCoverSrc(id: string, cover: string | undefined) {
-  const local = isLocalBook(id)
+  const local = isHere(id)
   const query = useQuery({
     queryKey: ['cover', id, cover],
     queryFn: () => localFileUrl(id, cover!),

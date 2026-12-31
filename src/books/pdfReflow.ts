@@ -5,6 +5,8 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { TextItem } from 'pdfjs-dist/types/src/display/api'
 import { db, type BookFile } from '../db/db.ts'
+import { originalFile } from './local.ts'
+import { isSavedCopy } from './saved.ts'
 import { repairLigatures } from './ligatures.ts'
 import { loadPdfjs, openPdf } from './pdf.ts'
 import { analysePages, type Block, type PageText } from './pdfText.ts'
@@ -196,19 +198,23 @@ export function reflowManifest(m: BookManifest & { reflow: ReflowInfo }): BookMa
   }
 }
 
+/** Where a PDF's manifest is: imported, or a saved copy read from its own folder. */
+const tableOf = (id: string) =>
+  isSavedCopy(id) ? (db.savedCopies as unknown as typeof db.localBooks) : db.localBooks
+
 /** Build and store the reflow view, unless it exists. Returns the updated manifest. */
 export async function ensureReflow(
   id: string,
   onProgress?: (done: number, total: number) => void,
   signal?: AbortSignal,
 ): Promise<BookManifest> {
-  const book = await db.localBooks.get(id)
+  const book = await tableOf(id).get(id)
   if (!book) throw new Error('This PDF is no longer on this device')
   if (book.manifest.reflow) return book.manifest
-  const original = await db.bookFiles.get([id, 'original.pdf'])
-  if (!original?.blob) throw new Error('The PDF file is missing')
+  const original = await originalFile(id)
+  if (!original) throw new Error('The PDF file is missing')
 
-  const doc = await openPdf(await original.blob.arrayBuffer())
+  const doc = await openPdf(await original.arrayBuffer())
   let pages: PageText[]
   try {
     pages = await extractPages(doc, onProgress, signal)
@@ -245,15 +251,15 @@ export async function ensureReflow(
     text: c.html,
   }))
   const manifest = { ...book.manifest, reflow }
-  await db.transaction('rw', [db.localBooks, db.bookFiles], async () => {
+  await db.transaction('rw', [tableOf(id), db.bookFiles], async () => {
     await db.bookFiles.bulkPut(files)
-    await db.localBooks.put({ ...book, manifest })
+    await tableOf(id).put({ ...book, manifest })
   })
   return manifest
 }
 
 /** Remember which view a PDF opens in. */
 export async function setPdfView(id: string, view: 'page' | 'reflow') {
-  const book = await db.localBooks.get(id)
-  if (book) await db.localBooks.put({ ...book, manifest: { ...book.manifest, pdfView: view } })
+  const book = await tableOf(id).get(id)
+  if (book) await tableOf(id).put({ ...book, manifest: { ...book.manifest, pdfView: view } })
 }

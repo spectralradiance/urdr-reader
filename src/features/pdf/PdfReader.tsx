@@ -24,6 +24,7 @@ import { MiniPlayer } from '../music/MiniPlayer.tsx'
 import { NewTabButton, TabStrip } from '../../ui/TabStrip.tsx'
 import { NotesPanel } from '../notes/NotesPanel.tsx'
 import { notesPanel, passageNote, useNotesPanel, useNotesWidth } from '../notes/panel.ts'
+import { bookHome } from '../reader/bookHome.ts'
 import { savePlace, usePlaceFromElsewhere } from '../reader/place.ts'
 import { SelectionToolbar } from '../reader/SelectionToolbar.tsx'
 import { switchPdfTheme, useAppDark, useSettings, type Palette } from '../reader/settings.ts'
@@ -258,9 +259,9 @@ export function PdfReader({
       {/* On a phone the buttons have a row of their own. */}
       <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-border bg-bg px-2 max-sm:flex-wrap max-sm:py-1">
         <Link
-          to={`/book/${book.id}`}
+          to={bookHome(book.id)}
           className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
-          aria-label="Back to book"
+          aria-label="Back"
         >
           <ArrowLeft className="size-5" aria-hidden />
         </Link>

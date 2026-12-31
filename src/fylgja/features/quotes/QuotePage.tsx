@@ -2,7 +2,9 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, BookOpen, Copy, Link2, Pencil, Trash2 } from 'lucide-react'
 import { useState, type MouseEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { loadManifest } from '../../../books/hosted.ts'
 import { ensureReflow, setPdfView } from '../../../books/pdfReflow.ts'
+import { isSavedCopy, kindOfCopy, savedCopyName } from '../../../books/saved.ts'
 import { useTabTitle } from '../../../ui/tabs.ts'
 import type { SavedQuote } from '../../library/library.ts'
 import { useFields, useLibrary, useLibraryVersion } from '../../library/LibraryContext.tsx'
@@ -163,6 +165,9 @@ function QuoteView({ saved }: { saved: SavedQuote }) {
   )
 }
 
+const isPdf = (id: string) =>
+  isSavedCopy(id) ? kindOfCopy(savedCopyName(id)) === 'PDF' : id.startsWith('pdf-')
+
 /** Opens the reader at a quote's line. */
 function PassageLink({ passage: p }: { passage: NonNullable<Quote['passage']> }) {
   const navigate = useNavigate()
@@ -174,6 +179,8 @@ function PassageLink({ passage: p }: { passage: NonNullable<Quote['passage']> })
   const openPdf = async (e: MouseEvent) => {
     e.preventDefault()
     try {
+      // A saved copy may have changed, or not been opened on this computer.
+      await loadManifest(p.bookId)
       await ensureReflow(p.bookId)
       await setPdfView(p.bookId, 'reflow')
       queryClient.removeQueries({ queryKey: ['manifest', p.bookId] })
@@ -187,7 +194,7 @@ function PassageLink({ passage: p }: { passage: NonNullable<Quote['passage']> })
       <Link
         to={to}
         state={state}
-        onClick={p.bookId.startsWith('pdf-') ? (e) => void openPdf(e) : undefined}
+        onClick={isPdf(p.bookId) ? (e) => void openPdf(e) : undefined}
         className={BUTTON}
       >
         <BookOpen aria-hidden size={14} />

@@ -26,7 +26,11 @@ export class PdfPasswordError extends Error {}
 export async function openPdf(data: ArrayBuffer): Promise<PDFDocumentProxy> {
   const lib = await loadPdfjs()
   try {
-    return await lib.getDocument({ data: new Uint8Array(data.slice(0)) }).promise
+    return await lib.getDocument({
+      data: new Uint8Array(data.slice(0)),
+      // The decoders for scans' images, put there by pwa/pdfAssets.ts.
+      wasmUrl: new URL('/pdfjs/', location.href).href,
+    }).promise
   } catch (e) {
     if ((e as Error).name === 'PasswordException') throw new PdfPasswordError()
     throw e

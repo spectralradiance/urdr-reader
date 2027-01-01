@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Compass, Search } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { isLocalBook } from '../../books/local.ts'
 import { useCatalog } from '../../books/hosted.ts'
 import { db, type ShelfBook } from '../../db/db.ts'
@@ -15,12 +15,12 @@ const FORMAT_LABELS: Record<string, string> = { epub: 'EPUB', pdf: 'PDF', md: 'M
 
 const VIEW_KEY = 'urdr.library.view'
 
-function savedView(): { filter: LibraryFilter; sort: LibrarySort } {
+function savedSort(): LibrarySort {
   try {
-    const v = JSON.parse(localStorage.getItem(VIEW_KEY) ?? '{}')
-    return { filter: v.filter ?? 'all', sort: v.sort ?? 'recent' }
+    const { sort } = JSON.parse(localStorage.getItem(VIEW_KEY) ?? '{}')
+    return SORTS.some((s) => s.id === sort) ? sort : 'recent'
   } catch {
-    return { filter: 'all', sort: 'recent' }
+    return 'recent'
   }
 }
 
@@ -30,15 +30,19 @@ export function FilesPage() {
   const positions = useLiveQuery(() => db.positions.toArray(), [])
   const progress = new Map(positions?.map((p) => [p.bookId, p]) ?? [])
 
-  const [view, setView] = useState(savedView)
+  // Which books are shown goes in the address: going back to it finds them again, and the menu opens
+  // it on all of them. Remembered, it would hide most of the user's books with little to say why.
+  const [params, setParams] = useSearchParams()
+  const { search } = useLocation()
+  const filter: LibraryFilter = FILTERS.find((f) => f.id === params.get('show'))?.id ?? 'all'
+  const [sort, setSort] = useState(savedSort)
   const [query, setQuery] = useState('')
-  const changeView = (next: Partial<typeof view>) => {
-    const v = { ...view, ...next }
-    setView(v)
+  const changeSort = (next: LibrarySort) => {
+    setSort(next)
     try {
-      localStorage.setItem(VIEW_KEY, JSON.stringify(v))
+      localStorage.setItem(VIEW_KEY, JSON.stringify({ sort: next }))
     } catch {
-      // Private mode: the view just isn't remembered.
+      // Private mode: the order just isn't remembered.
     }
   }
   // A book goes by its title in the library, which may have been put right there.
@@ -53,7 +57,7 @@ export function FilesPage() {
     ...b,
     title: pages.get(b.bookId)?.title ?? b.title,
   }))
-  const books = arrangeShelf(titled, progress, { ...view, query })
+  const books = arrangeShelf(titled, progress, { filter, sort, query })
 
   return (
     // Files dropped here are added on the page for it, which shows how they get on.
@@ -94,17 +98,17 @@ export function FilesPage() {
               <button
                 key={f.id}
                 type="button"
-                aria-pressed={view.filter === f.id}
-                onClick={() => changeView({ filter: f.id })}
-                className={`rounded-full px-3 py-1 text-sm ${view.filter === f.id ? 'bg-fg text-bg' : 'text-muted hover:bg-surface-2 hover:text-fg'}`}
+                aria-pressed={filter === f.id}
+                onClick={() => setParams(f.id === 'all' ? {} : { show: f.id }, { replace: true })}
+                className={`rounded-full px-3 py-1 text-sm ${filter === f.id ? 'bg-fg text-bg' : 'text-muted hover:bg-surface-2 hover:text-fg'}`}
               >
                 {f.label}
               </button>
             ))}
           </div>
           <select
-            value={view.sort}
-            onChange={(e) => changeView({ sort: e.target.value as LibrarySort })}
+            value={sort}
+            onChange={(e) => changeSort(e.target.value as LibrarySort)}
             aria-label="Sort by"
             className="ml-auto rounded-md border border-border bg-bg px-2 py-1 text-sm"
           >
@@ -138,7 +142,7 @@ export function FilesPage() {
               {/* The cover opens the book where it was left; the title, all there is about it. */}
               <Link
                 to={progress.has(b.bookId) ? `/read/${b.bookId}` : `/book/${b.bookId}`}
-                state={{ from: '/files' }}
+                state={{ from: `/files${search}` }}
                 aria-label={progress.has(b.bookId) ? `Continue ${b.title}` : b.title}
                 className="block"
               >
@@ -149,7 +153,7 @@ export function FilesPage() {
               <h2 className="mt-3 text-sm font-medium">
                 <Link
                   to={`/book/${b.bookId}`}
-                  state={{ from: '/files' }}
+                  state={{ from: `/files${search}` }}
                   className="line-clamp-2 hover:underline"
                 >
                   {shortTitle(b.title)}

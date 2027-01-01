@@ -80,43 +80,25 @@ async function likeAlbum(library: Library, album: Entry, liked: boolean) {
   ])
 }
 
-export function LikeAlbum({ album, small }: { album: Entry; small?: boolean }) {
+export function LikeAlbum({ album }: { album: Entry }) {
   const library = useLibrary()
   return (
-    <LikeButton
-      name={album.title}
-      on={album.kept?.liked ?? false}
-      onSet={(on) => likeAlbum(library, album, on)}
-      small={small}
-    />
+    <LikeButton on={album.kept?.liked ?? false} onSet={(on) => likeAlbum(library, album, on)} />
   )
 }
 
 export function LikeArtist({ name, liked = false }: { name: string; liked?: boolean }) {
   const library = useLibrary()
-  return <LikeButton name={name} on={liked} onSet={(on) => library.likeByName(name, on)} />
+  return <LikeButton on={liked} onSet={(on) => library.likeByName(name, on)} />
 }
 
-function LikeButton({
-  name,
-  on,
-  onSet,
-  small = false,
-}: {
-  name: string
-  on: boolean
-  onSet: (on: boolean) => Promise<unknown>
-  /** Just the heart, to go on a cover. */
-  small?: boolean
-}) {
+function LikeButton({ on, onSet }: { on: boolean; onSet: (on: boolean) => Promise<unknown> }) {
   const [state, setState] = useState<'busy' | 'failed' | null>(null)
   const label = state === 'failed' ? 'That couldn’t be saved' : on ? 'Liked' : 'Like'
   return (
     <button
       type="button"
       aria-pressed={on}
-      aria-label={small ? `Like ${name}` : undefined}
-      title={small ? label : undefined}
       disabled={state === 'busy'}
       onClick={() => {
         setState('busy')
@@ -125,14 +107,10 @@ function LikeButton({
           () => setState('failed'),
         )
       }}
-      className={`flex items-center gap-1.5 border text-sm ${
-        small
-          ? 'rounded-md bg-surface p-1.5 hover:border-accent'
-          : 'rounded-full px-4 py-1.5 hover:bg-surface-2'
-      } ${on ? 'border-accent text-accent' : 'border-border'}`}
+      className={`flex items-center gap-1.5 rounded-full border px-4 py-1.5 text-sm hover:bg-surface-2 ${on ? 'border-accent text-accent' : 'border-border'}`}
     >
       <Heart className="size-4" fill={on ? 'currentColor' : 'none'} aria-hidden />
-      {!small && label}
+      {label}
     </button>
   )
 }

@@ -33,6 +33,7 @@ import { listeningTotals } from './listening.ts'
 import { isMetal } from './links.ts'
 import { has, LikeAlbum, LikeArtist, useKept } from './marks.tsx'
 import { mergeAlbums, nameKey, type Entry } from './merge.ts'
+import { lastPlayed, mixed, recentFirst } from './order.ts'
 import { Art } from './NowPlaying.tsx'
 import { player, usePlayer } from './player.ts'
 import { PlayOnBandcamp } from './PlayOnBandcamp.tsx'
@@ -161,6 +162,9 @@ function Collection({
   )
   const kept = useKept()
   const show = params.get('show') ?? ''
+  const byArtists = params.get('by') === 'artist'
+  /** In the address, so that coming back from an album shows the same assortment. */
+  const mix = params.get('mix')
   /** Everything in the folder and the library, before any narrowing. */
   const merged = useMemo(() => mergeAlbums(toAlbums(every), kept.albums), [every, kept.albums])
   const chosenGenres = useMemo(
@@ -391,32 +395,57 @@ function Collection({
               />
             ) : (
               <>
-                {!params.get('genre') && (
-                  <div
-                    role="group"
-                    aria-label="Group albums by"
-                    className="mb-6 flex gap-1 text-sm"
-                  >
-                    {[
-                      { by: null, label: 'By artist' },
-                      { by: 'genre', label: 'By genre' },
-                    ].map(({ by, label }) => {
-                      const on = (params.get('by') === 'genre') === (by === 'genre')
-                      return (
-                        <button
-                          key={label}
-                          type="button"
-                          aria-pressed={on}
-                          onClick={() => go({ by })}
-                          className={`rounded-full px-3 py-1 ${on ? 'bg-surface-2 text-fg' : 'text-muted hover:text-fg'}`}
-                        >
-                          {label}
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
-                {!params.get('genre') && params.get('by') !== 'genre' ? (
+                <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
+                  {!params.get('genre') && (
+                    <div role="group" aria-label="Group albums by" className="flex gap-1 text-sm">
+                      {[
+                        { by: null, label: 'By genre' },
+                        { by: 'artist', label: 'By artist' },
+                      ].map(({ by, label }) => {
+                        const on = byArtists === (by === 'artist')
+                        return (
+                          <button
+                            key={label}
+                            type="button"
+                            aria-pressed={on}
+                            onClick={() => go({ by })}
+                            className={`rounded-full px-3 py-1 ${on ? 'bg-surface-2 text-fg' : 'text-muted hover:text-fg'}`}
+                          >
+                            {label}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+                  {(params.get('genre') || !byArtists) && (
+                    <div
+                      role="group"
+                      aria-label="Order of the albums"
+                      className="ml-auto flex gap-1 text-sm"
+                    >
+                      <button
+                        type="button"
+                        aria-pressed={!mix}
+                        onClick={() => go({ mix: null }, true)}
+                        className={`rounded-full px-3 py-1 ${mix ? 'text-muted hover:text-fg' : 'bg-surface-2 text-fg'}`}
+                      >
+                        Recently played
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={Boolean(mix)}
+                        onClick={() =>
+                          go({ mix: String(Math.floor(Math.random() * 1e9) + 1) }, true)
+                        }
+                        title="Shows a random assortment; again for another"
+                        className={`flex items-center gap-1.5 rounded-full px-3 py-1 ${mix ? 'bg-surface-2 text-fg' : 'text-muted hover:text-fg'}`}
+                      >
+                        <Shuffle className="size-3.5" aria-hidden /> Shuffle
+                      </button>
+                    </div>
+                  )}
+                </div>
+                {!params.get('genre') && byArtists ? (
                   <ByArtist
                     albums={albums}
                     onOpen={(key) => go({ album: key })}
@@ -428,7 +457,9 @@ function Collection({
                     genres={genres}
                     hidden={hiddenGenres}
                     chosen={params.get('genre')}
-                    onChoose={(genre) => go({ genre, by: 'genre' })}
+                    mix={mix}
+                    whole={query.trim() !== ''}
+                    onChoose={(genre) => go({ genre, by: null })}
                     onOpen={(key) => go({ album: key })}
                     onArtists={(genre) => go({ view: 'artists', genre, artist: null })}
                   />
@@ -476,16 +507,20 @@ function playsMetal(albums: Entry[], artist: string): boolean | undefined {
   return songs.length ? isMetal(songs) : undefined
 }
 
-/** How much has been heard so far, to show that it's being kept. */
-function Listened() {
-  // Counted again after each song.
+/** Everything heard here, read again after each song. */
+function useListens() {
   const { at, playing } = usePlayer()
-  const { data } = useQuery({
+  return useQuery({
     queryKey: ['music-listens', at, playing],
     queryFn: allListens,
     staleTime: 0,
     placeholderData: (old) => old,
   })
+}
+
+/** How much has been heard so far, to show that it's being kept. */
+function Listened() {
+  const { data } = useListens()
   if (!data?.length) return null
   const { seconds, plays, since } = listeningTotals(data)
   const minutes = Math.round(seconds / 60)
@@ -605,8 +640,21 @@ function AlbumArt({ album, className }: { album: Entry; className: string }) {
   return <Art track={album.tracks[0]} className={className} otherwise={drawn} />
 }
 
-/** How many albums a genre shows until it's opened: whole rows at every width of the grid. */
-const SHOWN = 12
+/** A genre shows one row until it's opened: as many albums as the grid has columns at each width. */
+const ROW = 6
+const ONE_ROW =
+  'max-sm:[&>:nth-child(n+3)]:hidden max-md:[&>:nth-child(n+4)]:hidden max-lg:[&>:nth-child(n+5)]:hidden'
+/** Hides what opens the rest where the row already has every album. */
+const ifMore = (albums: number) =>
+  albums > ROW
+    ? ''
+    : albums > 4
+      ? 'lg:hidden'
+      : albums > 3
+        ? 'md:hidden'
+        : albums > 2
+          ? 'sm:hidden'
+          : 'hidden'
 
 /** A few albums of every genre, or all of one. */
 function Genres({
@@ -614,6 +662,8 @@ function Genres({
   genres,
   hidden,
   chosen,
+  mix,
+  whole,
   onChoose,
   onOpen,
   onArtists,
@@ -623,12 +673,31 @@ function Genres({
   genres: ReadonlyMap<string, string>
   hidden: readonly string[]
   chosen: string | null
+  /** Shuffled by this; otherwise the last played come first. */
+  mix: string | null
+  /** Show every album, as when searching, instead of a row of each genre. */
+  whole: boolean
   onChoose: (genre: string | null) => void
   onOpen: (key: string) => void
   /** Shows who plays a genre. */
   onArtists: (genre: string) => void
 }) {
-  const shelves = useMemo(() => byGenre(albums, genres), [albums, genres])
+  const listens = useListens()
+  const { queue, at } = usePlayer()
+  const playing: Track | undefined = queue[at]
+  const shelves = useMemo(() => {
+    const last = lastPlayed(albums, [
+      ...(listens.data ?? []),
+      // What's on now is only written down when it ends.
+      ...(playing ? [{ ...playing, at: '9999' }] : []),
+    ])
+    return byGenre(albums, genres).map((s) => ({
+      ...s,
+      albums: mix ? mixed(s.albums, mix) : recentFirst(s.albums, last),
+    }))
+  }, [albums, genres, listens.data, playing, mix])
+  // Or the albums would change places a moment later.
+  if (listens.isLoading) return <Spinner />
   if (chosen)
     return (
       <>
@@ -696,38 +765,46 @@ function Genres({
               >
                 Hide
               </button>
-              {s.albums.length > SHOWN && (
+              {!whole && (
                 <button
                   type="button"
                   onClick={() => onChoose(s.name)}
                   aria-label={`See all ${s.albums.length} albums in ${s.name}`}
-                  className="hover:text-fg"
+                  className={`hover:text-fg ${ifMore(s.albums.length)}`}
                 >
                   See all {s.albums.length.toLocaleString()}
                 </button>
               )}
             </span>
           </div>
-          <AlbumGrid albums={likedFirst(s.albums).slice(0, SHOWN)} onOpen={onOpen} />
+          <AlbumGrid
+            albums={whole ? s.albums : s.albums.slice(0, ROW)}
+            onOpen={onOpen}
+            oneRow={!whole}
+          />
         </section>
       ))}
     </>
   )
 }
 
-const likedFirst = (albums: Entry[]) =>
-  albums.toSorted((a, b) => Number(b.kept?.liked ?? false) - Number(a.kept?.liked ?? false))
-
-function AlbumGrid({ albums, onOpen }: { albums: Entry[]; onOpen: (key: string) => void }) {
+function AlbumGrid({
+  albums,
+  onOpen,
+  oneRow = false,
+}: {
+  albums: Entry[]
+  onOpen: (key: string) => void
+  oneRow?: boolean
+}) {
   if (!albums.length) return <Empty />
   return (
-    <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+    <ul
+      className={`grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 ${oneRow ? ONE_ROW : ''}`}
+    >
       {albums.map((a) => (
         // Albums off the screen are left undrawn until they're scrolled to.
-        <li
-          key={a.key}
-          className="relative [contain-intrinsic-size:auto_210px] [content-visibility:auto]"
-        >
+        <li key={a.key} className="[contain-intrinsic-size:auto_210px] [content-visibility:auto]">
           <AlbumCard album={a} onOpen={onOpen} />
         </li>
       ))}
@@ -746,29 +823,24 @@ function AlbumCard({
   underArtist?: boolean
 }) {
   return (
-    <>
-      <button
-        type="button"
-        onClick={() => onOpen(a.key)}
-        className="block w-full text-left hover:opacity-85"
-      >
-        <AlbumArt album={a} className="aspect-square w-full rounded-sm" />
-        <span className="mt-2 block truncate text-sm font-medium" title={a.title}>
-          {a.title}
+    <button
+      type="button"
+      onClick={() => onOpen(a.key)}
+      className="block w-full text-left hover:opacity-85"
+    >
+      <AlbumArt album={a} className="aspect-square w-full rounded-sm" />
+      <span className="mt-2 block truncate text-sm font-medium" title={a.title}>
+        {a.title}
+      </span>
+      <span className="block truncate text-xs text-muted">
+        {underArtist ? (a.year ?? '\u00a0') : a.artist}
+      </span>
+      {!a.tracks.length && (
+        <span className="block truncate text-xs text-accent">
+          {a.kept?.bandcamp ? 'On Bandcamp' : 'Not in your folder'}
         </span>
-        <span className="block truncate text-xs text-muted">
-          {underArtist ? (a.year ?? '\u00a0') : a.artist}
-        </span>
-        {!a.tracks.length && (
-          <span className="block truncate text-xs text-accent">
-            {a.kept?.bandcamp ? 'On Bandcamp' : 'Not in your folder'}
-          </span>
-        )}
-      </button>
-      <div className="absolute top-1.5 right-1.5">
-        <LikeAlbum album={a} small />
-      </div>
-    </>
+      )}
+    </button>
   )
 }
 
@@ -790,7 +862,7 @@ const span = (n: number) => {
   ].join(' ')
 }
 
-/** The home page of the music: every album, under who made it. Small artists share a row. */
+/** Every album, under who made it. Small artists share a row. */
 function ByArtist({
   albums,
   onOpen,
@@ -849,7 +921,7 @@ function ByArtist({
             </h2>
             <ul className="col-span-full grid grid-cols-subgrid gap-y-6">
               {a.albums.map((album) => (
-                <li key={album.key} className="relative">
+                <li key={album.key}>
                   <AlbumCard album={album} onOpen={onOpen} underArtist />
                 </li>
               ))}

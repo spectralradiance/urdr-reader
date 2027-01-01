@@ -6,26 +6,77 @@ export type Anchor = { block: number; offset: number }
 const textLength = (el: Element) => Math.max(1, (el.textContent ?? '').length)
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
 
+/** Where an element is drawn. One without a box of its own is where its contents are. */
+function rectsOf(el: Element): DOMRect[] {
+  const own = [...el.getClientRects()]
+  if (own.length > 0) return own
+  const range = document.createRange()
+  range.selectNodeContents(el)
+  return [...range.getClientRects()]
+}
+
+/** From the top of an element to its foot, or undefined when it isn't drawn. */
+function extent(el: Element): { top: number; bottom: number } | undefined {
+  const rects = rectsOf(el)
+  if (rects.length === 0) return undefined
+  return {
+    top: Math.min(...rects.map((r) => r.top)),
+    bottom: Math.max(...rects.map((r) => r.bottom)),
+  }
+}
+
 // ---- Scroll mode (window scrolls) --------------------------------------------------------------
+
+/** A paragraph, a heading or a row of a table, and where its text starts in the block it's in. */
+type Piece = { el: Element; start: number }
+
+const STACKED =
+  /^(block|flow-root|list-item|flex|grid|contents|table|table-(row|header|footer)-group|table-row)$/
+
+/** A block may hold a whole chapter: what it's made of, from the top down. */
+function piecesOf(el: Element, start = 0): Piece[] {
+  const pieces: Piece[] = []
+  let at = start
+  for (const node of el.childNodes) {
+    if (node.nodeType === 1 && STACKED.test(getComputedStyle(node as Element).display))
+      pieces.push(...piecesOf(node as Element, at))
+    at += (node.textContent ?? '').length
+  }
+  return pieces.length > 0 ? pieces : [{ el, start }]
+}
 
 export function readScrollAnchor(content: HTMLElement, topInset: number): Anchor {
   const blocks = content.children
   for (let i = 0; i < blocks.length; i++) {
-    const r = blocks[i].getBoundingClientRect()
-    if (r.bottom > topInset) {
-      const fraction = r.height > 0 ? clamp((topInset - r.top) / r.height, 0, 1) : 0
-      return { block: i, offset: Math.round(fraction * textLength(blocks[i])) }
+    const whole = extent(blocks[i])
+    if (!whole || whole.bottom <= topInset) continue
+    if (whole.top >= topInset) return { block: i, offset: 0 }
+    for (const { el, start } of piecesOf(blocks[i])) {
+      const r = extent(el)
+      if (!r || r.bottom <= topInset) continue
+      const fraction = clamp((topInset - r.top) / (r.bottom - r.top), 0, 1)
+      return { block: i, offset: start + Math.round(fraction * textLength(el)) }
     }
+    return { block: i, offset: textLength(blocks[i]) }
   }
   return { block: Math.max(0, blocks.length - 1), offset: 0 }
 }
 
 export function scrollToAnchor(content: HTMLElement, anchor: Anchor, topInset: number) {
-  const el = content.children[anchor.block]
-  if (!el) return window.scrollTo({ top: 0, behavior: 'instant' })
-  const r = el.getBoundingClientRect()
-  const y = window.scrollY + r.top + (anchor.offset / textLength(el)) * r.height - topInset
-  window.scrollTo({ top: Math.max(0, y), behavior: 'instant' })
+  const block = content.children[anchor.block]
+  const whole = block && extent(block)
+  if (!whole) return window.scrollTo({ top: 0, behavior: 'instant' })
+  let top = whole.top
+  if (anchor.offset > 0) {
+    const drawn = piecesOf(block).filter((p) => extent(p.el))
+    const piece = drawn.findLast((p) => p.start <= anchor.offset) ?? drawn[0]
+    const r = piece && extent(piece.el)
+    if (r) {
+      const fraction = clamp((anchor.offset - piece.start) / textLength(piece.el), 0, 1)
+      top = r.top + fraction * (r.bottom - r.top)
+    }
+  }
+  window.scrollTo({ top: Math.max(0, window.scrollY + top - topInset), behavior: 'instant' })
 }
 
 export function scrollToElement(el: Element, topInset: number) {
@@ -48,7 +99,7 @@ export function readPagedAnchor(
   const end = start + width
   const blocks = content.children
   for (let i = 0; i < blocks.length; i++) {
-    const rects = [...blocks[i].getClientRects()]
+    const rects = rectsOf(blocks[i])
     const visible = rects.findIndex(
       (r) => r.right - origin > start + 1 && r.left - origin < end - 1 && r.height > 0,
     )
@@ -72,7 +123,7 @@ export function readPagedAnchor(
 export function pageOfAnchor(content: HTMLElement, anchor: Anchor, step: number): number {
   const el = content.children[anchor.block]
   if (!el) return 0
-  const rects = el.getClientRects()
+  const rects = rectsOf(el)
   if (rects.length === 0) return 0
   const rect = anchor.offset > 0 ? characters(el)(anchor.offset) : rects[0]
   return pageOfRect(content, rect ?? rects[rects.length - 1], step)
@@ -118,8 +169,8 @@ export function countPages(
   columnsPerPage: number,
 ): number {
   let last = content.lastElementChild
-  while (last && !last.getClientRects().length) last = last.previousElementSibling
-  const rects = last ? [...last.getClientRects()] : []
+  while (last && !rectsOf(last).length) last = last.previousElementSibling
+  const rects = last ? rectsOf(last) : []
   if (rects.length === 0) return 1
   const left = rects[rects.length - 1].left - content.getBoundingClientRect().left
   const columns = Math.floor((left + 2) / columnStep) + 1

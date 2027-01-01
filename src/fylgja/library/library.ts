@@ -16,6 +16,7 @@ import {
   type QuoteOwner,
   type ReadDates,
   type Reading,
+  type ReadingList,
   type RefreshableField,
   type Role,
   type Series,
@@ -29,6 +30,7 @@ import {
   ITEMS_DIR,
   PEOPLE_DIR,
   READINGS_DIR,
+  LISTS_DIR,
   articlePath,
   fieldPath,
   goalPath,
@@ -39,8 +41,10 @@ import {
   parseItem,
   parsePerson,
   parseReading,
+  parseList,
   personPath,
   readingPath,
+  listPath,
   toFileText,
 } from '../storage/files.ts'
 import { SqlIndex, type ItemFilter, type ItemRow, type TagCount } from './sqlIndex.ts'
@@ -62,6 +66,9 @@ export type ArticlePatch = Partial<Pick<ArticleGoal, 'title' | 'about' | 'stage'
 }
 
 /** What the user can change on an essay, poem or talk. Empty text clears a field. */
+/** What the user can change on a reading list. A new section or entry has an empty ID. */
+export type ListPatch = Partial<Pick<ReadingList, 'title' | 'about' | 'sections' | 'entries'>>
+
 export type ReadingPatch = Partial<
   Pick<Reading, 'title' | 'by' | 'kind' | 'link' | 'file' | 'about' | 'fields'>
 >
@@ -343,6 +350,7 @@ export class Library {
   private readonly goalFiles = new Map<string, Goal>()
   private readonly articleFiles = new Map<string, ArticleGoal>()
   private readonly readingFiles = new Map<string, Reading>()
+  private readonly listFiles = new Map<string, ReadingList>()
   private fieldsCache: FieldDef[] | null = null
   private categoriesCache: TagCount[] | null = null
   private peopleCache: PersonRow[] | null = null
@@ -367,6 +375,7 @@ export class Library {
     await library.load(GOALS_DIR, parseGoal, (g) => library.goalFiles.set(g.id, g))
     await library.load(ARTICLES_DIR, parseArticle, (a) => library.articleFiles.set(a.id, a))
     await library.load(READINGS_DIR, parseReading, (r) => library.readingFiles.set(r.id, r))
+    await library.load(LISTS_DIR, parseList, (l) => library.listFiles.set(l.id, l))
     await library.load(PEOPLE_DIR, parsePerson, (p) => library.putPerson(p))
     await library.load(ITEMS_DIR, parseItem, (i) => library.putItem(i))
     return library
@@ -456,7 +465,15 @@ export class Library {
   /** Every library file and its text, as stored. Use inside `exclusive`. */
   async readFiles(): Promise<Map<string, string>> {
     const out = new Map<string, string>()
-    for (const dir of [FIELDS_DIR, GOALS_DIR, ARTICLES_DIR, READINGS_DIR, PEOPLE_DIR, ITEMS_DIR]) {
+    for (const dir of [
+      FIELDS_DIR,
+      GOALS_DIR,
+      ARTICLES_DIR,
+      READINGS_DIR,
+      LISTS_DIR,
+      PEOPLE_DIR,
+      ITEMS_DIR,
+    ]) {
       const names = (await this.fs.list(dir)).filter((n) => n.endsWith('.json'))
       const paths = names.map((n) => `${dir}/${n}`)
       for (const [i, text] of (await this.readAll(paths)).entries()) {
@@ -515,6 +532,13 @@ export class Library {
             const reading = parseReading(content)
             if (reading.id !== id) throw new Error(`its id is "${reading.id}"`)
             this.readingFiles.set(id, reading)
+          }
+        } else if (dir === LISTS_DIR) {
+          if (content === null) this.listFiles.delete(id)
+          else {
+            const list = parseList(content)
+            if (list.id !== id) throw new Error(`its id is "${list.id}"`)
+            this.listFiles.set(id, list)
           }
         } else if (dir === PEOPLE_DIR) {
           if (content === null) {
@@ -831,6 +855,67 @@ export class Library {
   private async writeReading(reading: Reading) {
     await this.fs.write(readingPath(reading.id), toFileText(reading))
     this.readingFiles.set(reading.id, reading)
+  }
+
+  /** Reading lists, by title. */
+  lists = (): ReadingList[] =>
+    [...this.listFiles.values()].toSorted((a, b) => a.title.localeCompare(b.title))
+
+  /**
+   * Starts a reading list (no ID) or changes one. Returns its ID. A change worked out from the
+   * list is given as a function, so that two in quick succession both hold.
+   */
+  saveList(id: string | null, change: ListPatch | ((list: ReadingList) => ListPatch)) {
+    return this.serial(async (): Promise<string> => {
+      const now = this.now().toISOString()
+      const old = id === null ? undefined : this.listFiles.get(id)
+      if (id !== null && !old) throw new ValidationError('That list is no longer here.')
+      const was: ReadingList = old ?? {
+        v: 1,
+        id: this.newId(),
+        title: '',
+        sections: [],
+        entries: [],
+        createdAt: now,
+        updatedAt: now,
+      }
+      const list = { ...was, ...(typeof change === 'function' ? change(was) : change) }
+      list.updatedAt = now
+      list.title = list.title.trim()
+      list.about = list.about?.trim() || undefined
+      if (!list.title) throw new ValidationError('Give the list a name.')
+      list.sections = list.sections.map((s) => {
+        const name = s.name.trim()
+        if (!name) throw new ValidationError('A section needs a name.')
+        return { ...s, id: s.id || this.newId(), name, about: s.about?.trim() || undefined }
+      })
+      const sections = new Set(list.sections.map((s) => s.id))
+      list.entries = list.entries.map((e) => {
+        const title = e.title.trim()
+        if (!title) throw new ValidationError('What’s on a list needs a title.')
+        return {
+          ...e,
+          id: e.id || this.newId(),
+          title,
+          by: e.by?.trim() || undefined,
+          note: e.note?.trim() || undefined,
+          // What was in a section that's gone stays on the list.
+          section: e.section && sections.has(e.section) ? e.section : undefined,
+        }
+      })
+      await this.fs.write(listPath(list.id), toFileText(list))
+      this.listFiles.set(list.id, list)
+      this.changed()
+      return list.id
+    })
+  }
+
+  removeList(id: string): Promise<void> {
+    return this.serial(async () => {
+      await this.fs.remove(listPath(id))
+      this.listFiles.delete(id)
+      this.changed()
+    })
   }
 
   /** Items linked to a book in the reader, by the reader's ID. */

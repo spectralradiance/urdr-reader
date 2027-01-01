@@ -1,7 +1,7 @@
 import { mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 
-const DIRS = ['items', 'people', 'fields', 'goals', 'articles', 'readings']
+const DIRS = ['items', 'people', 'fields', 'goals', 'articles', 'readings', 'lists']
 const NAME = /^[\w-]+\.json$/
 
 /**

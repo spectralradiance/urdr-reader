@@ -1,6 +1,5 @@
 import type { MergeInput, MergeOutput } from '@norn-apps/git-sync'
 import type {
-  ArticleSource,
   FieldValues,
   Item,
   Person,
@@ -14,6 +13,7 @@ import {
   parseField,
   parseGoal,
   parseItem,
+  parseList,
   parsePerson,
   parseReading,
   toFileText,
@@ -341,15 +341,15 @@ export function mergeGoalFiles(input: MergeInput): MergeOutput<SyncConflict> {
   }
 }
 
-/** Sources match by ID. One removed on one device stays removed, unless the other changed it. */
-function mergeSources(
-  base: ArticleSource[],
-  ours: ArticleSource[],
-  theirs: ArticleSource[],
+/** Parts of a record match by ID. One removed on one device stays removed, unless the other changed it. */
+function mergeById<T extends { id: string }>(
+  base: T[],
+  ours: T[],
+  theirs: T[],
   oursWins: boolean,
-): ArticleSource[] {
-  const find = (list: ArticleSource[], id: string) => list.find((s) => s.id === id)
-  const out: ArticleSource[] = []
+): T[] {
+  const find = (list: T[], id: string) => list.find((s) => s.id === id)
+  const out: T[] = []
   for (const id of new Set([...ours, ...theirs].map((s) => s.id))) {
     const [was, mine, other] = [find(base, id), find(ours, id), find(theirs, id)]
     if (mine && other) {
@@ -361,7 +361,7 @@ function mergeSources(
         new Set(),
         () => {},
       )
-      out.push(merged as unknown as ArticleSource)
+      out.push(merged as unknown as T)
     } else if (!was || !same(was, mine ?? other)) out.push((mine ?? other)!)
   }
   return out
@@ -396,7 +396,54 @@ export function mergeArticleFiles(input: MergeInput): MergeOutput<SyncConflict> 
         ...later,
         about: undefined,
         ...merged,
-        sources: mergeSources(base?.sources ?? [], ours.sources, theirs.sources, oursWins),
+        sources: mergeById(base?.sources ?? [], ours.sources, theirs.sources, oursWins),
+      }),
+      conflicts: [],
+    }
+  } catch {
+    return { content: input.ours, conflicts: [] }
+  }
+}
+
+/** As `mergeById`, in the order of the device that changed it, or of ours if both did. */
+function mergeInOrder<T extends { id: string }>(
+  base: T[],
+  ours: T[],
+  theirs: T[],
+  oursWins: boolean,
+): T[] {
+  const order = (list: T[]) => list.map((e) => e.id)
+  return same(order(ours), order(base))
+    ? mergeById(base, theirs, ours, !oursWins)
+    : mergeById(base, ours, theirs, oursWins)
+}
+
+/** A reading list merges without asking, entry by entry, so ticks and additions on both are kept. */
+export function mergeListFiles(input: MergeInput): MergeOutput<SyncConflict> {
+  if (input.ours === null || input.theirs === null)
+    return { content: input.ours ?? input.theirs, conflicts: [] }
+  try {
+    const ours = parseList(input.ours)
+    const theirs = parseList(input.theirs)
+    const base = input.base === null ? null : parseList(input.base)
+    const oursWins = ours.updatedAt >= theirs.updatedAt
+    const later = oursWins ? ours : theirs
+    const sections = mergeInOrder(base?.sections ?? [], ours.sections, theirs.sections, oursWins)
+    const merged = mergeFields(
+      { ...base },
+      { ...ours },
+      { ...theirs },
+      oursWins,
+      new Set(['sections', 'entries', 'updatedAt']),
+      () => {},
+    )
+    return {
+      content: toFileText({
+        ...later,
+        about: undefined,
+        ...merged,
+        sections,
+        entries: mergeInOrder(base?.entries ?? [], ours.entries, theirs.entries, oursWins),
       }),
       conflicts: [],
     }
@@ -446,9 +493,10 @@ export function mergeLibraryFile(input: MergeInput): MergeOutput<SyncConflict> {
   if (input.path.startsWith('goals/')) return mergeGoalFiles(input)
   if (input.path.startsWith('articles/')) return mergeArticleFiles(input)
   if (input.path.startsWith('readings/')) return mergeReadingFiles(input)
+  if (input.path.startsWith('lists/')) return mergeListFiles(input)
   return input.path.startsWith('people/') ? mergePersonFiles(input) : mergeItemFiles(input)
 }
 
 /** The files the library syncs; anything else in the repository is left alone. */
 export const isLibraryFile = (path: string) =>
-  /^(items|people|fields|goals|articles|readings)\/[^/]+\.json$/.test(path)
+  /^(items|people|fields|goals|articles|readings|lists)\/[^/]+\.json$/.test(path)

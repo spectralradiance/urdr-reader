@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, ExternalLink, FolderPlus, Pencil, Trash2 } from 'lucide-react'
+import { ArrowLeft, Check, ExternalLink, FolderPlus, ListPlus, Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { AlbumLinks } from '../../../features/music/AlbumLinks.tsx'
@@ -11,6 +11,7 @@ import { CREATOR_ROLE, type ItemPatch, type Library } from '../../library/librar
 import { useFields, useLibrary, useLibraryVersion } from '../../library/LibraryContext.tsx'
 import { OWNERSHIPS, ROLES, type ExternalIds, type Item, type Role } from '../../model/types.ts'
 import { CategoryPicker } from '../categories/CategoryPicker.tsx'
+import { AddToList } from '../lists/AddToList.tsx'
 import { RatingInput, StatusPicker, fieldClass } from '../../ui/controls.tsx'
 import { OWNERSHIP_LABEL, ROLE_LABEL, TYPE_LABEL } from '../../ui/labels.ts'
 import { categoryUrl } from '../categories/categoryUrl.ts'
@@ -70,6 +71,7 @@ function ItemView({ item }: { item: Item }) {
   const library = useLibrary()
   const navigate = useNavigate()
   const [filing, setFiling] = useState(false)
+  const [listing, setListing] = useState(false)
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const editButton = useRef<HTMLButtonElement>(null)
@@ -192,6 +194,26 @@ function ItemView({ item }: { item: Item }) {
               {editing ? <Check aria-hidden size={14} /> : <Pencil aria-hidden size={14} />}
               {saving ? 'Saving…' : editing ? 'Done' : 'Edit'}
             </button>
+            {item.type === 'book' && (
+              <button
+                type="button"
+                onClick={() => setListing(true)}
+                className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] px-3 py-1.5 text-sm hover:border-[var(--accent)]"
+              >
+                <ListPlus aria-hidden size={14} />
+                Add to a list
+              </button>
+            )}
+            {listing && (
+              <AddToList
+                entry={{
+                  title: item.title,
+                  by: credits.map((c) => c.person.name).join(', '),
+                  itemId: item.id,
+                }}
+                onClose={() => setListing(false)}
+              />
+            )}
           </div>
           {free && !item.externalIds.urdr && (
             <p className="mt-3 text-sm">

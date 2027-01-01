@@ -68,7 +68,7 @@ shows this as `copyright: false`).
 ## Your library and sync
 
 The library is a folder of JSON files in the browser's private storage: `items/`, `people/`,
-`fields/` (your category groups), `goals/`, `articles/` (what you mean to write) and `readings/`
+`fields/` (your category groups), `goals/`, `articles/` (what you mean to write), `lists/` (reading lists) and `readings/`
 (essays, poems, talks and films kept by topic). With a private repository and an access token
 (Settings), those files sync through [git-sync](../norns-kit/packages/git-sync), as Verdandi's do:
 on opening the app, shortly after a change, every five minutes, on returning, on leaving and when
@@ -112,6 +112,16 @@ app's data folder until you remove them.
 
 Any resource with those files can be listened to in the reader. The words said are matched to the
 words on the page, so the text may be corrected, or be a published one that differs a little.
+
+### Reading lists
+
+A **reading list** is a playlist for reading: books, essays and poems in the order to read them, in
+sections if you like. **Arrange** moves things and sections about, and **Next** is the first one you
+haven't read. A book finished in your library counts as read; anything else you tick. Add to a list
+from its own page, from a book's page or from Topics.
+
+Topics, lists and Writing hold the same books and readings for different ends: Topics is everything on
+a subject, a list is an order to read in, and Writing is what an article is to draw on.
 
 ### Writing
 

@@ -6,6 +6,7 @@ import type { FieldDef } from '../../model/types.ts'
 import { fieldClass } from '../../ui/controls.tsx'
 import { SavedCopy } from '../../ui/SavedCopy.tsx'
 import { CategoryPicker } from '../categories/CategoryPicker.tsx'
+import { AddToList } from '../lists/AddToList.tsx'
 import { ReadingDialog } from './ReadingDialog.tsx'
 import {
   isIn,
@@ -320,6 +321,7 @@ function Results({
 function Row({ resource, onEdit }: { resource: Resource; onEdit?: () => void }) {
   const [open, setOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [listing, setListing] = useState(false)
   const { title, by, kind, file, about } = resource
   const web = resource.link && /^https?:\/\//i.test(resource.link) ? resource.link : undefined
   return (
@@ -353,6 +355,9 @@ function Row({ resource, onEdit }: { resource: Resource; onEdit?: () => void }) 
           </button>
         )}
         <SavedCopy file={file} className={quiet} onError={setError} />
+        <button type="button" className={quiet} onClick={() => setListing(true)}>
+          Add to a list
+        </button>
         {onEdit && (
           <button type="button" className={quiet} onClick={onEdit}>
             {resource.ofLibrary ? 'Change topics' : 'Edit'}
@@ -360,6 +365,12 @@ function Row({ resource, onEdit }: { resource: Resource; onEdit?: () => void }) 
         )}
       </div>
       {open && about && <p className="mt-2 whitespace-pre-wrap">{about}</p>}
+      {listing && (
+        <AddToList
+          entry={{ title, by, [resource.ofLibrary ? 'itemId' : 'readingId']: resource.id }}
+          onClose={() => setListing(false)}
+        />
+      )}
       {error && (
         <p role="alert" className="mt-1">
           {error}

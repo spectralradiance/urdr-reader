@@ -15,6 +15,7 @@ export const BOOK_PAGES: Place[] = [
   { to: '/', label: 'Discover' },
   { to: '/search', label: 'Find books' },
   { to: '/stats', label: 'Year in books' },
+  { to: '/lists', label: 'Reading lists' },
   { to: '/topics', label: 'Topics' },
   { to: '/writing', label: 'Writing' },
 ]

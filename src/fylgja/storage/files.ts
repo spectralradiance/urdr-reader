@@ -12,12 +12,15 @@ import {
   type FieldValues,
   type Goal,
   type Item,
+  type ListEntry,
+  type ListSection,
   type Person,
   type Place,
   type Progress,
   type Quote,
   type Reading,
   type ReadDates,
+  type ReadingList,
   type RefreshableField,
   type Series,
 } from '../model/types.ts'
@@ -29,19 +32,21 @@ export const FIELDS_DIR = 'fields'
 export const GOALS_DIR = 'goals'
 export const ARTICLES_DIR = 'articles'
 export const READINGS_DIR = 'readings'
+export const LISTS_DIR = 'lists'
 export const itemPath = (id: string) => `${ITEMS_DIR}/${id}.json`
 export const personPath = (id: string) => `${PEOPLE_DIR}/${id}.json`
 export const fieldPath = (id: string) => `${FIELDS_DIR}/${id}.json`
 export const goalPath = (id: string) => `${GOALS_DIR}/${id}.json`
 export const articlePath = (id: string) => `${ARTICLES_DIR}/${id}.json`
 export const readingPath = (id: string) => `${READINGS_DIR}/${id}.json`
+export const listPath = (id: string) => `${LISTS_DIR}/${id}.json`
 
 /**
  * Two-space JSON with a final newline, one field per line, so Git diffs and merges stay
  * readable and edits to different fields of one item rarely collide.
  */
 export function toFileText(
-  record: Item | Person | FieldDef | Goal | ArticleGoal | Reading,
+  record: Item | Person | FieldDef | Goal | ArticleGoal | Reading | ReadingList,
 ): string {
   return `${JSON.stringify(record, null, 2)}\n`
 }
@@ -305,6 +310,42 @@ export function parseArticle(text: string): ArticleGoal {
     about: optStr(o, 'about'),
     stage: oneOf(o, 'stage', ARTICLE_STAGES),
     sources: sources.map(articleSource),
+    createdAt: str(o, 'createdAt'),
+    updatedAt: str(o, 'updatedAt'),
+  }
+}
+
+function listSection(v: unknown): ListSection {
+  if (!isObject(v)) fail('"sections" must be a list of objects')
+  return { id: str(v, 'id'), name: str(v, 'name'), about: optStr(v, 'about') }
+}
+
+function listEntry(v: unknown): ListEntry {
+  if (!isObject(v)) fail('"entries" must be a list of objects')
+  return {
+    id: str(v, 'id'),
+    section: optStr(v, 'section'),
+    title: str(v, 'title'),
+    by: optStr(v, 'by'),
+    itemId: optStr(v, 'itemId'),
+    readingId: optStr(v, 'readingId'),
+    note: optStr(v, 'note'),
+    done: v.done === true || undefined,
+  }
+}
+
+export function parseList(text: string): ReadingList {
+  const o = object(text)
+  const { sections = [], entries = [] } = o
+  if (!Array.isArray(sections)) fail('"sections" must be a list')
+  if (!Array.isArray(entries)) fail('"entries" must be a list')
+  return {
+    v: 1,
+    id: str(o, 'id'),
+    title: str(o, 'title'),
+    about: optStr(o, 'about'),
+    sections: sections.map(listSection),
+    entries: entries.map(listEntry),
     createdAt: str(o, 'createdAt'),
     updatedAt: str(o, 'updatedAt'),
   }

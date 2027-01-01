@@ -98,6 +98,41 @@ export interface ArticleGoal {
   updatedAt: string
 }
 
+/** One thing in a reading list: a book or a reading of the library's, or only a title. */
+export interface ListEntry {
+  id: string
+  /** The section it's in; before the first one when left out. */
+  section?: string
+  /** Kept beside the ID, to show if what it's of is removed. */
+  title: string
+  by?: string
+  itemId?: string
+  readingId?: string
+  /** Which part of it to read, or why it's here. */
+  note?: string
+  /** Ticked off in this list. A book that's finished counts as read without it. */
+  done?: true
+}
+
+export interface ListSection {
+  id: string
+  name: string
+  about?: string
+}
+
+/** Books, essays and poems to read in an order, as a playlist is for songs. */
+export interface ReadingList {
+  v: 1
+  id: string
+  title: string
+  about?: string
+  sections: ListSection[]
+  /** In order, within each section. */
+  entries: ListEntry[]
+  createdAt: string
+  updatedAt: string
+}
+
 /**
  * An essay, poem, talk or anything else that isn't a book, album or film of the library's own.
  * Its topics are categories in the user's groups, as a book's are.

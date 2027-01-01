@@ -28,7 +28,7 @@ export function Dialog({
       ref={open}
       aria-label={title}
       onClose={onClose}
-      className="m-auto w-[min(34rem,calc(100vw-2rem))] rounded-lg border border-[var(--border)] bg-[var(--bg)] p-0 text-[var(--fg)] shadow-xl backdrop:bg-black/50"
+      className="window-no-drag m-auto w-[min(34rem,calc(100vw-2rem))] rounded-lg border border-[var(--border)] bg-[var(--bg)] p-0 text-[var(--fg)] shadow-xl backdrop:bg-black/50"
     >
       <div className="flex max-h-[min(42rem,85dvh)] flex-col p-4">
         <div className="mb-3 flex items-start justify-between gap-3">

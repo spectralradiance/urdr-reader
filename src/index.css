@@ -4,6 +4,14 @@
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 /* Tablets and phones: fingers instead of a mouse. */
 @custom-variant touch (@media (pointer: coarse));
+/* A narrow desktop window, whose own buttons take some of the header. */
+@custom-variant tight {
+  @media (width < 52rem) {
+    :root[data-window-bar] & {
+      @slot;
+    }
+  }
+}
 
 @layer base {
   @media (pointer: coarse) {
@@ -56,6 +64,57 @@
 /* What sticks to the top of a page sits below these bars, which say how tall they are while open. */
 :root {
   --music: calc(var(--music-bar, 0px) + var(--listen-bar, 0px));
+}
+
+/* The desktop window has no title bar: the system draws its buttons over the top of the page, at
+   the right (on Macs, the left). These say how tall they are and how far in they reach, and are
+   nothing in a browser or when the page fills the screen. See ui/windowBar.ts. */
+:root {
+  --window-bar: 0px;
+  --window-left: 0px;
+  --window-right: 0px;
+}
+:root[data-window-bar] {
+  --window-bar: env(titlebar-area-height, 0px);
+  --window-left: env(titlebar-area-x, 0px);
+  --window-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+}
+
+/* Moves the window, as a title bar does, by any part of it that isn't a control. */
+@utility window-drag {
+  -webkit-app-region: drag;
+  user-select: none;
+  & :is(a, button, input, select, textarea, [role='slider']) {
+    -webkit-app-region: no-drag;
+  }
+}
+/* For what opens over such a bar: the window would otherwise take the clicks meant for it. */
+@utility window-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* What's in the app's header: in line with the page below, and clear of the window's buttons.
+   --beside is how much of the window's right side the header leaves to something else. */
+@utility header-inset {
+  --margin: calc(max(0px, (100% - 72rem) / 2) + 1rem);
+  padding-left: max(var(--margin), var(--window-left));
+  padding-right: max(var(--margin), var(--window-right) - var(--beside, 0px));
+}
+
+/* The page's scrollbar starts below the window's buttons, instead of behind them. */
+:root[data-window-bar]::-webkit-scrollbar {
+  width: 14px;
+}
+:root[data-window-bar]::-webkit-scrollbar-track {
+  margin-top: var(--window-bar);
+}
+:root[data-window-bar]::-webkit-scrollbar-thumb {
+  border: 3px solid var(--bg);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--muted) 60%, var(--bg));
+}
+:root[data-window-bar]::-webkit-scrollbar-thumb:hover {
+  background: var(--muted);
 }
 
 /* Theme tokens. The reading theme drives the whole app, so chrome and page always match. */

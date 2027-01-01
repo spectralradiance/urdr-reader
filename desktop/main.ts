@@ -99,13 +99,21 @@ if (app.requestSingleInstanceLock()) {
   })
   void app.whenReady().then(() => {
     protocol.handle('urdr', async (request) => {
-      const { host, pathname } = new URL(request.url)
+      const { host, pathname, searchParams } = new URL(request.url)
       if (host !== 'app') return new Response('Not found', { status: 404 })
       if (/^\/show-(library|books)$/.test(pathname) && request.method === 'POST') {
         if (request.headers.get('x-urdr') !== '1') return new Response('Forbidden', { status: 403 })
         const folder = pathname === '/show-books' ? booksFolder : libraryFolder
         const problem = await shell.openPath(folder)
         return new Response(problem || null, { status: problem ? 500 : 204 })
+      }
+      if (pathname === '/window-buttons' && request.method === 'POST') {
+        if (request.headers.get('x-urdr') !== '1') return new Response('Forbidden', { status: 403 })
+        const height = Number(searchParams.get('height'))
+        if (!(height >= 16 && height <= 128)) return new Response('Bad request', { status: 400 })
+        buttonsHeight = height
+        drawButtons()
+        return new Response(null, { status: 204 })
       }
       return (
         (await serveLibrary(libraryFolder, request)) ??
@@ -134,11 +142,37 @@ function allowOnly(permissions: string[]) {
   )
 }
 
+/** How tall the page's bar is, which the window's buttons sit in, before any zooming. */
+let buttonsHeight = 56
+/** The page's own colour, which says whether the buttons are drawn in black or in white. */
+let pageColor = '#17181b'
+
+const buttons = () => ({
+  // See-through, so they're always on whatever the page has there.
+  color: '#00000000',
+  symbolColor: isLight(pageColor) ? '#1d1b18' : '#e6e2da',
+  height: Math.round(buttonsHeight * (window?.webContents.getZoomFactor() ?? 1)),
+})
+
+/** Macs have their own buttons, which stay as they are. */
+function drawButtons() {
+  if (process.platform !== 'darwin') window?.setTitleBarOverlay(buttons())
+}
+
+/** Of a colour as #rrggbb. */
+function isLight(color: string) {
+  const [r, g, b] = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16))
+  return r * 0.299 + g * 0.587 + b * 0.114 > 128
+}
+
+/** The size the window was last asked to be. */
+let asked = { width: 1200, height: 860 }
+
 function open() {
+  const bounds = { ...asked, ...savedBounds() }
+  asked = { width: bounds.width, height: bounds.height }
   window = new BrowserWindow({
-    width: 1200,
-    height: 860,
-    ...savedBounds(),
+    ...bounds,
     minWidth: 360,
     minHeight: 480,
     title: 'Urdr',
@@ -147,10 +181,19 @@ function open() {
     backgroundColor: '#17181b',
     show: false,
     autoHideMenuBar: true,
+    // No title bar: the app's own bar moves the window (src/ui/windowBar.ts).
+    titleBarStyle: 'hidden',
+    titleBarOverlay: process.platform === 'darwin' ? { height: buttonsHeight } : buttons(),
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
   })
   const { webContents } = window
   window.once('ready-to-show', () => window?.show())
+  // The page names its background as its theme colour, and again whenever the theme changes.
+  webContents.on('did-change-theme-color', (_, color) => {
+    if (!color) return
+    pageColor = color
+    drawButtons()
+  })
   window.on('close', saveBounds)
   window.on('closed', () => (window = undefined))
 
@@ -180,7 +223,7 @@ function openOutside(url: string) {
   if (/^(https?|mailto):/i.test(url)) void shell.openExternal(url)
 }
 
-/** Alt shows it. Mostly there for its keys: zoom, reload, full screen. */
+/** Never seen, as the window has no title bar. It is there for its keys: zoom, reload, full screen. */
 const menu = () =>
   Menu.buildFromTemplate([
     // Ctrl+W closes a tab, which the page does, so nothing here may take it.
@@ -209,8 +252,13 @@ function savedBounds(): Partial<Electron.Rectangle> {
 
 function saveBounds() {
   if (!window) return
+  const bounds = window.getNormalBounds()
+  // On a scaled screen, a window without a title bar opens a few pixels larger than it was asked
+  // to. Saved as it is, it would grow each time.
+  const same = (side: 'width' | 'height') => Math.abs(bounds[side] - asked[side]) <= 12
+  if (same('width') && same('height')) Object.assign(bounds, asked)
   try {
-    writeFileSync(boundsFile, JSON.stringify(window.getNormalBounds()))
+    writeFileSync(boundsFile, JSON.stringify(bounds))
   } catch (e) {
     console.warn('Could not remember where the window was', e)
   }

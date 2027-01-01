@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 
 /**
  * A text opens on an ordinary page, between the app's header and footer. Focus opens the reader
- * view instead, which has the window to itself. It's one text's at a time, and ends on leaving it.
+ * view instead, which has the whole screen to itself (ui/fullScreen.ts). It's one text's at a time, and ends on leaving it.
  */
 let focused: string | null = null
 const listeners = new Set<() => void>()

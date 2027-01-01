@@ -21,6 +21,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type MouseEvent,
 } from 'react'
 import { Link, useNavigate } from 'react-router'
@@ -33,6 +34,7 @@ import { shortTitle } from '../../lib/format.ts'
 import { ErrorNote, Spinner } from '../../ui/AppShell.tsx'
 import { AmbientButton } from '../ambient/AmbientButton.tsx'
 import { MiniPlayer } from '../music/MiniPlayer.tsx'
+import { useFullScreen } from '../../ui/fullScreen.ts'
 import { NewTabButton, TabStrip } from '../../ui/TabStrip.tsx'
 import { NotesPanel } from '../notes/NotesPanel.tsx'
 import { notesPanel, passageNote, useNotesPanel, useNotesWidth } from '../notes/panel.ts'
@@ -272,6 +274,10 @@ export function PdfReader({
     if (settings.pdfMode === 'paged') setZoom(1)
     focus.toggle(book.id)
   }
+  useFullScreen(focused, () => {
+    setPanel(false)
+    toggleFocus()
+  })
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (panel || e.ctrlKey || e.altKey || e.metaKey) return
@@ -404,21 +410,28 @@ export function PdfReader({
     <div
       className={`flex flex-col bg-surface-2 text-fg ${
         focused
-          ? 'fixed top-0 bottom-0 left-0'
+          ? // Over the strip that moves the window; the pages start below it when they have no bar.
+            `fixed bottom-0 left-0 z-20 ${fullPage ? 'top-(--window-bar)' : 'top-0'}`
           : // What the app's header, and the menu at the foot of a phone, leave of the window.
             'relative h-[calc(100dvh-6.75rem-var(--tabs)-var(--music,0px))] min-h-96 max-sm:h-[calc(100dvh-10.75rem-var(--tabs)-var(--music,0px))]'
       }`}
-      style={focused ? { right: notesWidth } : undefined}
+      style={
+        focused
+          ? ({ right: notesWidth, '--beside': `${notesWidth}px` } as CSSProperties)
+          : undefined
+      }
     >
       <div
         className={
           fullPage
-            ? `absolute inset-x-0 top-0 z-30 transition-transform duration-200 motion-reduce:transition-none ${bars || panel ? '' : '-translate-y-full focus-within:translate-y-0'}`
+            ? `absolute inset-x-0 -top-(--window-bar) z-30 transition-transform duration-200 motion-reduce:transition-none ${bars || panel ? '' : '-translate-y-full focus-within:translate-y-0'}`
             : 'shrink-0'
         }
       >
         {/* On a phone the buttons have a row of their own. */}
-        <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-border bg-bg px-2 max-sm:flex-wrap max-sm:py-1">
+        <header
+          className={`flex min-h-14 shrink-0 items-center gap-1 border-b border-border bg-bg px-2 max-sm:flex-wrap max-sm:py-1 ${focused ? 'window-drag pr-[max(0.5rem,calc(var(--window-right)-var(--beside,0px)))] pl-[max(0.5rem,var(--window-left))]' : ''}`}
+        >
           <Link
             to={bookHome(book.id)}
             className="grid size-10 place-items-center rounded-full hover:bg-surface-2"

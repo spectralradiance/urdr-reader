@@ -1,5 +1,5 @@
 import { BookOpen, Disc3, Podcast, Quote, Rss, Settings, type LucideIcon } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect, type CSSProperties } from 'react'
 import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useMatch } from 'react-router'
 import { useLibrary, useLibraryVersion } from '../fylgja/library/LibraryContext.tsx'
 import { SyncIndicator } from '../fylgja/ui/SyncIndicator.tsx'
@@ -14,6 +14,7 @@ import { SectionNav } from './SectionNav.tsx'
 import { hasMusic, sectionOf, type Section } from './sections.ts'
 import { NewTabButton, TabStrip } from './TabStrip.tsx'
 import { useTabKeeping } from './tabs.ts'
+import { useButtonsHeight, useWindowBar } from './windowBar.ts'
 
 /** Around every page: the theme, the tabs' upkeep, and what stays while pages change. */
 export function RootLayout() {
@@ -27,6 +28,11 @@ export function RootLayout() {
     const bg = getComputedStyle(root).getPropertyValue('--bg').trim()
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', bg)
   }, [dark, settings.palette])
+  const windowBar = useWindowBar() > 0
+  // Before anything is painted, as the header is laid out by it.
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute('data-window-bar', windowBar)
+  }, [windowBar])
   useTabKeeping()
   return (
     <>
@@ -68,13 +74,18 @@ export function AppShell() {
   const notesWidth = useNotesWidth()
   /** The reader view: the same page, so that the text goes on where it is, and is still read aloud. */
   const alone = reading !== undefined && reading === focused
+  // As tall as the header, or as the strip that's left of it in the reader view.
+  useButtonsHeight(alone ? 2 : 3.5)
+  const beside = reading && !alone ? notesWidth : 0
   return (
     <div
       className={alone ? '' : 'min-h-dvh pb-16 sm:pb-0'}
       // The notes beside a text are as tall as the window.
-      style={{ paddingRight: reading && !alone ? notesWidth : 0 }}
+      style={{ paddingRight: beside, '--beside': `${beside}px` } as CSSProperties}
     >
-      {!alone && <Header section={section} />}
+      {/* Still something to move the window by, which the text doesn't run under. */}
+      {alone && <div className="window-drag fixed inset-x-0 top-0 z-20 h-(--window-bar) bg-bg" />}
+      {!alone && <Header section={section} beside={beside} />}
       {!alone && <SectionNav section={section} />}
       <main>
         <Outlet />
@@ -84,56 +95,68 @@ export function AppShell() {
   )
 }
 
-function Header({ section }: { section: Section | null }) {
+/** `beside` is the width of what's to the right of it. */
+function Header({ section, beside }: { section: Section | null; beside: number }) {
   const onMusic = useLocation().pathname === '/music'
+  // Electron loses track of where a bar that's sticky can move the window, once the page scrolls.
+  const windowBar = useWindowBar() > 0
   return (
-    <header
-      id={SHELL_TOP}
-      className="sticky top-0 z-20 border-b border-border bg-bg/85 backdrop-blur-md"
-    >
-      <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4">
-        <Link to="/" className="flex items-center gap-2 text-fg touch:py-2">
-          <BookOpen className="size-6 text-accent" aria-hidden />
-          <span className="font-serif text-xl font-semibold tracking-tight">Urdr</span>
-        </Link>
-        <nav className="hidden gap-1 sm:flex" aria-label="Main">
-          {NAV.map((n) => (
-            <Link
-              key={n.to}
-              to={n.to}
-              aria-current={n.section === section ? 'true' : undefined}
-              className={`rounded-full px-3 py-1.5 text-sm transition-colors touch:py-2.5 ${n.section === section ? 'bg-surface-2 text-fg' : 'text-muted hover:text-fg'}`}
+    <>
+      <header
+        id={SHELL_TOP}
+        className={`${windowBar ? 'fixed left-0' : 'sticky'} top-0 z-20 border-b border-border bg-bg/85 backdrop-blur-md`}
+        style={windowBar ? { right: beside } : undefined}
+      >
+        <div className="window-drag header-inset flex h-14 items-center gap-6 tight:gap-3">
+          <Link to="/" className="flex items-center gap-2 text-fg touch:py-2">
+            <BookOpen className="size-6 text-accent" aria-hidden />
+            <span className="font-serif text-xl font-semibold tracking-tight tight:max-[27rem]:sr-only">
+              Urdr
+            </span>
+          </Link>
+          <nav className="hidden gap-1 sm:flex" aria-label="Main">
+            {NAV.map((n) => (
+              <Link
+                key={n.to}
+                to={n.to}
+                title={n.label}
+                aria-current={n.section === section ? 'true' : undefined}
+                className={`rounded-full px-3 py-1.5 text-sm transition-colors tight:px-2 touch:py-2.5 ${n.section === section ? 'bg-surface-2 text-fg' : 'text-muted hover:text-fg'}`}
+              >
+                <n.icon className="hidden size-5 tight:block" aria-hidden />
+                <span className="tight:sr-only">{n.label}</span>
+              </Link>
+            ))}
+          </nav>
+          <div className="ml-auto flex min-w-0 items-center gap-1">
+            {/* The Music page always has the bar. */}
+            {hasMusic && !onMusic && <MusicButton />}
+            <AmbientButton
+              className="rounded-md p-1.5"
+              quiet="text-muted hover:text-fg"
+              icon="size-4.5"
+            />
+            <SyncIndicator />
+            <NewTabButton className="rounded-md p-1.5 text-muted hover:text-fg" />
+            <NavLink
+              to="/settings"
+              aria-label="Settings"
+              title="Settings"
+              className={({ isActive }) =>
+                `rounded-md p-1.5 ${isActive ? 'text-fg' : 'text-muted hover:text-fg'}`
+              }
             >
-              {n.label}
-            </Link>
-          ))}
-        </nav>
-        <div className="ml-auto flex min-w-0 items-center gap-1">
-          {/* The Music page always has the bar. */}
-          {hasMusic && !onMusic && <MusicButton />}
-          <AmbientButton
-            className="rounded-md p-1.5"
-            quiet="text-muted hover:text-fg"
-            icon="size-4.5"
-          />
-          <SyncIndicator />
-          <NewTabButton className="rounded-md p-1.5 text-muted hover:text-fg" />
-          <NavLink
-            to="/settings"
-            aria-label="Settings"
-            title="Settings"
-            className={({ isActive }) =>
-              `rounded-md p-1.5 ${isActive ? 'text-fg' : 'text-muted hover:text-fg'}`
-            }
-          >
-            <Settings aria-hidden className="size-4.5" />
-          </NavLink>
+              <Settings aria-hidden className="size-4.5" />
+            </NavLink>
+          </div>
         </div>
-      </div>
-      <TabStrip />
-      {hasMusic && <MusicBar always={onMusic} />}
-      <ListenBar />
-    </header>
+        <TabStrip />
+        {hasMusic && <MusicBar always={onMusic} />}
+        <ListenBar />
+      </header>
+      {/* The room it would take if it were sticky. */}
+      {windowBar && <div className="h-[calc(3.5rem+1px+var(--tabs)+var(--music,0px))]" />}
+    </>
   )
 }
 

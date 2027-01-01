@@ -57,7 +57,7 @@ export function NotesPanel({ book, place }: { book: BookManifest; place: string 
   return (
     <aside
       aria-label="Notes on this book"
-      className="fixed top-0 right-0 bottom-0 z-30 flex flex-col border-l border-border bg-surface"
+      className="window-no-drag fixed top-0 right-0 bottom-0 z-30 flex flex-col border-l border-border bg-surface"
       style={{ width, maxWidth: '100vw' }}
     >
       <div
@@ -77,7 +77,7 @@ export function NotesPanel({ book, place }: { book: BookManifest; place: string 
         }}
         className="absolute inset-y-0 -left-1 z-10 w-2 touch:-left-3 touch:w-6 cursor-col-resize touch-none hover:bg-accent/30 focus-visible:bg-accent/30"
       />
-      <div className="flex h-14 shrink-0 items-center gap-1 border-b border-border px-2">
+      <div className="window-drag flex h-14 shrink-0 items-center gap-1 border-b border-border pr-[max(0.5rem,var(--window-right))] pl-2">
         <div role="tablist" aria-label="Notes and quotes" className="flex flex-1 gap-1">
           {tab('notes', 'Notes')}
           {tab('quotes', `Quotes${quotes?.length ? ` ${quotes.length}` : ''}`)}

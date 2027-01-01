@@ -41,7 +41,9 @@ import { AmbientButton } from '../ambient/AmbientButton.tsx'
 import { MiniPlayer } from '../music/MiniPlayer.tsx'
 import { NewTabButton, TabStrip } from '../../ui/TabStrip.tsx'
 import { tabsHeight, useTabsHeight, useTabTitle } from '../../ui/tabs.ts'
+import { useFullScreen } from '../../ui/fullScreen.ts'
 import { scaled } from '../../ui/touch.ts'
+import { useWindowBar } from '../../ui/windowBar.ts'
 import { NotesPanel } from '../notes/NotesPanel.tsx'
 import { notesPanel, passageNote, useNotesPanel, useNotesWidth } from '../notes/panel.ts'
 import { offsetsToRange, rangeToOffsets } from '../quotes/quotes.ts'
@@ -245,7 +247,10 @@ function Reader({
   /** Set when this text has a recording, which is then listened to instead of a voice. */
   const recorded = useRecordingOf(book)
   const listening = useListener().recording?.id === book.id
-  const layout = pagedLayout(settings, viewport.w, viewport.h, speaking || listening)
+  const windowBar = useWindowBar()
+  /** A page that fills the window starts below the strip that moves it. */
+  const pageTop = fullPage ? windowBar : 0
+  const layout = pagedLayout(settings, viewport.w, viewport.h - pageTop, speaking || listening)
 
   // Keep the book on the shelf once opened. A saved copy stays with its topic.
   useEffect(() => {
@@ -608,6 +613,10 @@ function Reader({
     setBars(null)
     focus.toggle(book.id)
   }, [book.id, paged, capture])
+  useFullScreen(focused, () => {
+    setPanel(null)
+    toggleFocus()
+  })
 
   // Keyboard
   useEffect(() => {
@@ -905,9 +914,9 @@ function Reader({
       {focused && (
         <header
           className={`fixed top-0 left-0 z-30 border-b border-border bg-bg/95 backdrop-blur transition-transform duration-200 motion-reduce:transition-none ${showChrome ? '' : '-translate-y-full focus-within:translate-y-0'}`}
-          style={{ right: notesWidth }}
+          style={{ right: notesWidth, '--beside': `${notesWidth}px` } as CSSProperties}
         >
-          <div className="flex h-14 items-center gap-2 px-2">
+          <div className="window-drag flex h-14 items-center gap-2 pr-[max(0.5rem,calc(var(--window-right)-var(--beside,0px)))] pl-[max(0.5rem,var(--window-left))]">
             <Link
               to={bookHome(book.id)}
               className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
@@ -966,8 +975,8 @@ function Reader({
         // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- tap zones; the keyboard turns pages with the arrows, space and PageUp/PageDown
         <div
           ref={pageRef}
-          className="fixed inset-y-0 left-0 touch-pinch-zoom select-text"
-          style={{ right: notesWidth }}
+          className="fixed bottom-0 left-0 touch-pinch-zoom select-text"
+          style={{ top: pageTop, right: notesWidth }}
           {...turning}
         >
           <div

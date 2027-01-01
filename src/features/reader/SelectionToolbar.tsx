@@ -2,7 +2,6 @@ import { Check, Copy, Headphones, NotebookPen, Quote as QuoteIcon } from 'lucide
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { BookManifest } from '../../books/types.ts'
 import { db, type Quote } from '../../db/db.ts'
-import { tabsHeight } from '../../ui/tabs.ts'
 import { isTouch, scaled } from '../../ui/touch.ts'
 import { shellTop } from './focus.ts'
 import { cleanQuoteText, quoteWithCitation } from '../quotes/quotes.ts'
@@ -98,7 +97,7 @@ export function SelectionToolbar({
   // Above the selection when there's room (clear of the top bar), otherwise below it. On a touch
   // screen always below: the system's own menu is above, and the selection's handles hang under it.
   const top =
-    !isTouch() && rect.top > Math.max(tabsHeight(), shellTop()) + 120
+    !isTouch() && rect.top > shellTop() + 120
       ? rect.top - 52
       : Math.min(rect.bottom + (isTouch() ? 36 : 12), window.innerHeight - scaled(120))
 

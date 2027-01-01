@@ -189,7 +189,7 @@ function CategorizeBar({
         e.preventDefault()
         if (ready) void apply(true)
       }}
-      className="sticky top-[calc(4rem+var(--tabs)+var(--music,0px))] z-10 mt-2 rounded-md border border-[var(--border)] bg-[var(--surface)] p-3 text-sm"
+      className="sticky top-[calc(4rem+var(--music,0px))] z-10 mt-2 rounded-md border border-[var(--border)] bg-[var(--surface)] p-3 text-sm"
     >
       <div className="flex flex-wrap items-center gap-2">
         <input
@@ -245,7 +245,7 @@ export function PersonPage() {
   const [error, setError] = useState<string | null>(null)
   const person = library.getPerson(id)
   useTabTitle(person?.name)
-  if (!person) return <p className="text-[var(--muted)]">That person isn’t in your library.</p>
+  if (!person) return <p className="text-[var(--muted)]">That person isn’t in your catalogue.</p>
   return (
     <div>
       <Link

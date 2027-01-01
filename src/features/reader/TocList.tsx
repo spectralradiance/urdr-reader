@@ -18,31 +18,50 @@ function buildTree(toc: TocEntry[]): Node[] {
   return roots
 }
 
-/** Nested, collapsible table of contents. Branches containing the current chapter start open. */
+/**
+ * Nested, collapsible table of contents. Branches containing the current chapter start open. With
+ * `limit`, a longer one starts with that many.
+ */
 export function TocList({
   book,
   currentChapter,
   linkTo,
   onNavigate,
+  limit = Infinity,
 }: {
   book: BookManifest
   currentChapter?: number
   linkTo: (entry: TocEntry) => string
   onNavigate?: () => void
+  limit?: number
 }) {
+  const [all, setAll] = useState(false)
   const tree = buildTree(book.toc)
+  // Hiding only a few isn't worth the click.
+  const cut = !all && tree.length > limit + 4
   return (
-    <ol className="text-sm">
-      {tree.map((node, i) => (
-        <TocNode
-          key={i}
-          node={node}
-          current={currentChapter}
-          linkTo={linkTo}
-          onNavigate={onNavigate}
-        />
-      ))}
-    </ol>
+    <>
+      <ol className="text-sm">
+        {(cut ? tree.slice(0, limit) : tree).map((node, i) => (
+          <TocNode
+            key={i}
+            node={node}
+            current={currentChapter}
+            linkTo={linkTo}
+            onNavigate={onNavigate}
+          />
+        ))}
+      </ol>
+      {cut && (
+        <button
+          type="button"
+          onClick={() => setAll(true)}
+          className="ml-7 px-2 py-1.5 text-sm text-muted underline touch:ml-10 touch:py-2.5"
+        >
+          Show all {tree.length}
+        </button>
+      )}
+    </>
   )
 }
 

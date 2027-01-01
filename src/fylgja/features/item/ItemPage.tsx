@@ -1,6 +1,14 @@
 import { ArrowLeft, Check, ExternalLink, FolderPlus, ListPlus, Pencil, Trash2 } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { updateLocalBook } from '../../../books/local.ts'
+import {
+  BookSource,
+  Contents,
+  OtherEditions,
+  useReadable,
+} from '../../../features/discover/BookParts.tsx'
 import { AlbumLinks } from '../../../features/music/AlbumLinks.tsx'
 import { PlayOnBandcamp } from '../../../features/music/PlayOnBandcamp.tsx'
 import { useEditions } from '../../library/editions.ts'
@@ -58,9 +66,9 @@ export function ItemPage() {
   if (!item)
     return (
       <p className="text-[var(--muted)]">
-        That item isn’t in your library.{' '}
+        That item isn’t in your catalogue.{' '}
         <Link to="/library" className="underline">
-          Back to the library
+          Back to the catalogue
         </Link>
       </p>
     )
@@ -82,6 +90,8 @@ function ItemView({ item }: { item: Item }) {
   const [error, setError] = useState<string | null>(null)
   const credits = library.creditsOf(item)
   const free = useEditions().freeFor.get(item.id)
+  const readerId = item.externalIds.urdr
+  const book = useReadable(readerId)
 
   const update = (patch: ItemPatch) =>
     library.update(item.id, patch).then(
@@ -104,7 +114,7 @@ function ItemView({ item }: { item: Item }) {
         className="mb-4 inline-flex items-center gap-1 text-sm text-[var(--muted)] hover:text-[var(--fg)]"
       >
         <ArrowLeft aria-hidden size={16} />
-        {from.startsWith('/library') ? 'Your books' : 'Back'}
+        {from.startsWith('/library') ? 'Catalogue' : 'Back'}
       </Link>
 
       <header className="grid grid-cols-[auto_1fr] grid-rows-[auto_1fr] gap-x-4 gap-y-5 sm:gap-x-6">
@@ -166,7 +176,7 @@ function ItemView({ item }: { item: Item }) {
             ))}
             {item.type === 'book' && credits[0] && (
               <Link
-                to={`/search?${new URLSearchParams({ q: credits[0].person.name })}`}
+                to={`/add?${new URLSearchParams({ q: credits[0].person.name })}`}
                 className="text-[var(--muted)] underline"
               >
                 More by {credits[0].person.name}
@@ -225,6 +235,7 @@ function ItemView({ item }: { item: Item }) {
               </Link>
             </p>
           )}
+          {readerId && <OtherEditions bookId={readerId} />}
           {item.type === 'album' && (
             <div className="mt-3 space-y-2">
               <AlbumLinks
@@ -232,7 +243,7 @@ function ItemView({ item }: { item: Item }) {
                 album={item.title}
                 bandcamp={item.externalIds.bandcamp ? item.link : undefined}
               />
-              {/* In the desktop app its page in Music knows whether the songs are here. */}
+              {/* In the desktop app its page in Listen knows whether the songs are here. */}
               {!inDesktopApp() && (
                 <div className="flex flex-wrap gap-2">
                   <PlayOnBandcamp
@@ -256,7 +267,7 @@ function ItemView({ item }: { item: Item }) {
                   to={`/music?${new URLSearchParams({ album: `item:${item.id}` })}`}
                   className="text-sm underline"
                 >
-                  Open in Music
+                  Open in your music
                 </Link>
               )}
             </div>
@@ -381,26 +392,38 @@ function ItemView({ item }: { item: Item }) {
           />
         </section>
       ) : (
-        <dl className="mt-6 space-y-5 empty:hidden">
-          {groups.length > 0 && (
-            <Field name="Categories">
-              <Categories groups={groups} />
-            </Field>
+        <>
+          {book && (
+            <div className="mt-6 empty:hidden">
+              <Contents book={book} />
+            </div>
           )}
-          {item.review && (
-            <Field name="Review">
-              <p className="whitespace-pre-wrap">{item.review}</p>
-            </Field>
-          )}
-          {item.notes && (
-            <Field name="Notes for yourself">
-              <p className="text-sm whitespace-pre-wrap">{item.notes}</p>
-            </Field>
-          )}
-        </dl>
+          <dl className="mt-6 space-y-5 empty:hidden">
+            {groups.length > 0 && (
+              <Field name="Categories">
+                <Categories groups={groups} />
+              </Field>
+            )}
+            {item.review && (
+              <Field name="Review">
+                <p className="whitespace-pre-wrap">{item.review}</p>
+              </Field>
+            )}
+            {item.notes && (
+              <Field name="Notes for yourself">
+                <p className="text-sm whitespace-pre-wrap">{item.notes}</p>
+              </Field>
+            )}
+          </dl>
+        </>
       )}
 
       <QuotesEditor of={item} />
+      {book && (
+        <div className="mt-8">
+          <BookSource book={book} />
+        </div>
+      )}
     </article>
   )
 }
@@ -552,6 +575,7 @@ function DetailsEditor({
   onDone: () => void
 }) {
   const library = useLibrary()
+  const queryClient = useQueryClient()
   const [title, setTitle] = useState(item.title)
   const [year, setYear] = useState(item.year?.toString() ?? '')
   const [coverUrl, setCoverUrl] = useState(item.coverUrl ?? '')
@@ -564,9 +588,24 @@ function DetailsEditor({
   )
   const setCredit = (i: number, patch: { name?: string; role?: Role }) =>
     setCredits((all) => all.map((c, n) => (n === i ? { ...c, ...patch } : c)))
+  const [authorsBefore] = useState(() =>
+    credits.filter((c) => c.role === 'author').map((c) => c.name),
+  )
   const [error, setError] = useState<string | null>(null)
   const [changed, setChanged] = useState(false)
   const sourced = Object.keys(item.externalIds).length > 0
+
+  /** The reader shows the title and authors too, from what it keeps with the user's own file. */
+  const renameFile = async () => {
+    const readerId = item.externalIds.urdr
+    const now = library.getItem(item.id)
+    if (!readerId || !now) return
+    const authors = library.creditsOf(now).filter((c) => c.role === 'author')
+    const names = authors.map((c) => c.person.name)
+    if (now.title === item.title && names.join('\n') === authorsBefore.join('\n')) return
+    await updateLocalBook(readerId, { title: now.title, authors: names })
+    await queryClient.invalidateQueries({ queryKey: ['manifest', readerId] })
+  }
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -587,6 +626,7 @@ function DetailsEditor({
         pages: pages.trim() === '' ? null : Number(pages),
         series: series.trim() ? { name: series, number } : null,
       })
+      await renameFile()
       onDone()
     } catch (err) {
       setError(message(err))
@@ -727,7 +767,7 @@ function DeleteButton({ onDelete }: { onDelete: () => Promise<void> }) {
     <div className="mt-8 flex items-center gap-3 text-sm">
       {confirming ? (
         <>
-          <span>Remove this from your library?</span>
+          <span>Remove this from your catalogue?</span>
           <button
             type="button"
             onClick={() => void onDelete()}
@@ -746,7 +786,7 @@ function DeleteButton({ onDelete }: { onDelete: () => Promise<void> }) {
           className="inline-flex items-center gap-1.5 text-[var(--muted)] hover:text-[var(--fg)]"
         >
           <Trash2 aria-hidden size={16} />
-          Remove from library
+          Remove from catalogue
         </button>
       )}
     </div>

@@ -307,7 +307,8 @@ function Collection({
       {!status.exists && albumsOnly && (
         <div className="mt-4 flex flex-wrap items-center gap-2 rounded-md border border-border p-3 text-sm">
           <span className="flex-1">
-            There’s no folder at {status.folder}. Albums in your library can be played on Bandcamp.
+            There’s no folder at {status.folder}. Albums in your catalogue can be played on
+            Bandcamp.
           </span>
           <button type="button" onClick={onChoose} className="underline">
             Choose where your music is

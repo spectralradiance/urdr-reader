@@ -6,7 +6,7 @@ import { fieldClass } from '../../ui/controls.tsx'
 import { CREATORS_LABEL, TYPE_LABEL } from '../../ui/labels.ts'
 
 /** For anything the sources don't have: a self-published book, a bootleg, a home movie. */
-export function AddPage() {
+export function AddByHandPage() {
   const library = useLibrary()
   const navigate = useNavigate()
   const [type, setType] = useState<MediaType>('book')
@@ -44,11 +44,11 @@ export function AddPage() {
     <div className="max-w-xl">
       <h1 className="text-lg font-semibold">Add by hand</h1>
       <p className="mt-1 text-sm text-[var(--muted)]">
-        For anything search can’t find.{' '}
-        <Link to="/search" className="underline">
-          Search first
+        For anything search can’t find. If you can,{' '}
+        <Link to="/add" className="underline">
+          search or upload a file
         </Link>{' '}
-        if you can: saved results come with covers and can be refreshed later.
+        first: those come with covers and details.
       </p>
 
       <form onSubmit={(e) => void submit(e)} className="mt-5 grid gap-4 text-sm">
@@ -121,7 +121,7 @@ export function AddPage() {
             disabled={busy}
             className="rounded-md bg-[var(--accent)] px-4 py-2 font-medium text-[var(--accent-fg)] disabled:opacity-60"
           >
-            Add to library
+            Add to catalogue
           </button>
         </div>
       </form>

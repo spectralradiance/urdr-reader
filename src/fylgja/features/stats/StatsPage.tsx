@@ -34,7 +34,7 @@ export function StatsPage() {
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">{year} in books</h1>
+        <h1 className="text-2xl font-semibold">Analytics</h1>
         <select
           aria-label="Year"
           value={year}

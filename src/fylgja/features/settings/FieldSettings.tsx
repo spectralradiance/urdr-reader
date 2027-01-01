@@ -26,7 +26,7 @@ export function FieldSettings() {
       <h2 className="font-medium">Category groups</h2>
       <p className="mt-1 text-sm text-[var(--muted)]">
         Sets of related categories, such as the chapters of something you’re writing. They’re listed
-        together in the library, and can be put on a single quote as well as a book.
+        together in the catalogue, and can be put on a single quote as well as a book.
       </p>
       {error && (
         <p role="alert" className="mt-3 text-sm">
@@ -96,7 +96,7 @@ function FieldEditor({
               void run(library.updateField(field.id, { showInList: e.target.checked }))
             }
           />
-          Show in the library list
+          Show in the catalogue list
         </label>
         <ul className="grid gap-1.5">
           {field.options.map((o, i) => (

@@ -1,4 +1,4 @@
-import { ArrowDownUp, FolderPlus, LayoutGrid, List, Pencil, Plus, X } from 'lucide-react'
+import { Compass, ArrowDownUp, FolderPlus, LayoutGrid, List, Pencil, Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { COPY_FILTERS, type CopyFilter } from '../../library/copies.ts'
@@ -141,13 +141,9 @@ export function LibraryPage() {
   if (everything.length === 0)
     return (
       <p className="text-[var(--muted)]">
-        Your library is empty.{' '}
-        <Link to="/search" className="underline">
-          Search for something
-        </Link>{' '}
-        to add it,{' '}
+        Your catalogue is empty.{' '}
         <Link to="/add" className="underline">
-          add one by hand
+          Search for a book, upload your files or open a free one
         </Link>
         , or{' '}
         <Link to="/import" className="underline">
@@ -212,7 +208,7 @@ export function LibraryPage() {
             <Sidebar onNewCategory={newCategory} folded />
           </div>
         </details>
-        <div className="hidden lg:sticky lg:top-[calc(4.5rem+var(--tabs)+var(--music,0px))] lg:block lg:max-h-[calc(100dvh-5.5rem-var(--tabs)-var(--music,0px))] lg:overflow-y-auto lg:pr-2">
+        <div className="hidden lg:sticky lg:top-[calc(4.5rem+var(--music,0px))] lg:block lg:max-h-[calc(100dvh-5.5rem-var(--music,0px))] lg:overflow-y-auto lg:pr-2">
           <Sidebar onNewCategory={newCategory} />
         </div>
       </aside>
@@ -222,7 +218,7 @@ export function LibraryPage() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             {category?.group && <p className="text-xs text-[var(--muted)]">{category.group}</p>}
-            <h1 className="text-2xl font-semibold">{category?.name ?? 'Your books'}</h1>
+            <h1 className="text-2xl font-semibold">{category?.name ?? 'Catalogue'}</h1>
             <p className="text-sm text-[var(--muted)]" aria-live="polite">
               {items.length === total
                 ? `${total} ${total === 1 ? 'item' : 'items'}`
@@ -254,18 +250,18 @@ export function LibraryPage() {
               <Link to="/import" className={quiet}>
                 Import
               </Link>
-              <Link to="/search" className={primary}>
-                <Plus aria-hidden size={16} />
-                Add a book
+              <Link to="/add" className={primary}>
+                <Compass aria-hidden size={16} />
+                Discover
               </Link>
             </span>
           )}
         </div>
 
-        <div className="mt-4 flex flex-wrap gap-2" role="search" aria-label="Search the library">
+        <div className="mt-4 flex flex-wrap gap-2" role="search" aria-label="Search the catalogue">
           <input
             type="search"
-            aria-label="Find in library"
+            aria-label="Find in the catalogue"
             placeholder={
               category ? `Find in ${category.name}` : 'Find by title, name, notes or quote'
             }
@@ -468,7 +464,7 @@ function SelectionBar({
   }
 
   return (
-    <div className="sticky top-[calc(4rem+var(--tabs)+var(--music,0px))] z-10 mt-3 rounded-md border border-[var(--accent)] bg-[var(--surface)] p-3 shadow-md">
+    <div className="sticky top-[calc(4rem+var(--music,0px))] z-10 mt-3 rounded-md border border-[var(--accent)] bg-[var(--surface)] p-3 shadow-md">
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" disabled={none} className={primary} onClick={() => setFiling(true)}>
           <FolderPlus aria-hidden size={16} />

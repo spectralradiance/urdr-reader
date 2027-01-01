@@ -46,7 +46,7 @@ export function MiniPlayer() {
       <Link
         to={bandcamp ? '/music?view=bandcamp' : '/music'}
         className="sr-only"
-        title="Open Music"
+        title="Go to your music"
       >
         {bandcamp
           ? `Bandcamp: ${bandcamp.title}`

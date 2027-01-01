@@ -1,11 +1,12 @@
-import { createBrowserRouter, Navigate } from 'react-router'
+import { createBrowserRouter, Navigate, useLocation } from 'react-router'
 import { BookPage } from './features/discover/BookPage.tsx'
-import { DiscoverPage } from './features/discover/DiscoverPage.tsx'
+import { SoundsPage } from './features/ambient/SoundsPage.tsx'
 import { ArticlePage } from './features/feeds/ArticlePage.tsx'
 import { FeedsPage } from './features/feeds/FeedsPage.tsx'
 import { ManagePage } from './features/feeds/ManagePage.tsx'
 import { FilesPage } from './features/files/FilesPage.tsx'
-import { AddPage } from './fylgja/features/add/AddPage.tsx'
+import { AddBooksPage } from './fylgja/features/add/AddBooksPage.tsx'
+import { AddByHandPage } from './fylgja/features/add/AddByHandPage.tsx'
 import { ImportPage } from './fylgja/features/import/ImportPage.tsx'
 import { ItemPage } from './fylgja/features/item/ItemPage.tsx'
 import { LibraryPage } from './fylgja/features/library/LibraryPage.tsx'
@@ -15,7 +16,6 @@ import { PeoplePage, PersonPage } from './fylgja/features/people/PeoplePages.tsx
 import { FindQuotesPage } from './fylgja/features/quotes/FindQuotesPage.tsx'
 import { QuotePage } from './fylgja/features/quotes/QuotePage.tsx'
 import { QuotesPage } from './fylgja/features/quotes/QuotesPage.tsx'
-import { SearchPage } from './fylgja/features/search/SearchPage.tsx'
 import { SettingsPage } from './fylgja/features/settings/SettingsPage.tsx'
 import { StatsPage } from './fylgja/features/stats/StatsPage.tsx'
 import { LibraryShell } from './fylgja/ui/LibraryShell.tsx'
@@ -27,6 +27,11 @@ import { restoreTab } from './ui/tabs.ts'
 // Before the router reads the address.
 restoreTab()
 
+/** A search opened from an old tab or bookmark. */
+function WasSearch() {
+  return <Navigate to={`/add${useLocation().search}`} replace />
+}
+
 export const router = createBrowserRouter([
   {
     element: <RootLayout />,
@@ -34,7 +39,7 @@ export const router = createBrowserRouter([
       {
         element: <AppShell />,
         children: [
-          { index: true, element: <DiscoverPage /> },
+          { index: true, element: <Navigate to="/library" replace /> },
           { path: 'book/:id', element: <BookPage /> },
           {
             element: <LibraryShell />,
@@ -46,11 +51,12 @@ export const router = createBrowserRouter([
               { path: 'lists', element: <ListsPage /> },
               { path: 'topics', element: <WasElsewhere /> },
               { path: 'writing', element: <WasElsewhere /> },
-              { path: 'search', element: <SearchPage /> },
+              { path: 'search', element: <WasSearch /> },
               { path: 'item/:id', element: <ItemPage /> },
               { path: 'reading/:id', element: <ReadingPage /> },
               { path: 'person/:id', element: <PersonPage /> },
-              { path: 'add', element: <AddPage /> },
+              { path: 'add', element: <AddBooksPage /> },
+              { path: 'add/by-hand', element: <AddByHandPage /> },
               { path: 'import', element: <ImportPage /> },
               { path: 'quotes', element: <QuotesPage /> },
               { path: 'quotes/find', element: <FindQuotesPage /> },
@@ -64,6 +70,7 @@ export const router = createBrowserRouter([
           { path: 'podcasts', element: <FeedsPage key="podcasts" podcasts /> },
           { path: 'podcasts/:articleId', element: <ArticlePage /> },
           { path: 'music', element: <MusicPage /> },
+          { path: 'sounds', element: <SoundsPage /> },
           // Without the header and footer once it's in the reader view.
           { path: 'read/:id/:chapter?', element: <ReaderPage /> },
           { path: 'room', element: <Navigate to="/feeds" replace /> },

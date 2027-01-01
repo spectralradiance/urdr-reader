@@ -158,7 +158,7 @@ export function ImportPage() {
             </details>
           )}
           <Link to="/library" className="mt-3 inline-block underline">
-            Go to your library
+            Go to your catalogue
           </Link>
         </div>
       )}
@@ -203,7 +203,7 @@ function Match({
             checked={choices.add}
             onChange={(e) => onChoices({ ...choices, add: e.target.checked })}
           />
-          Add what isn’t in your library yet
+          Add what isn’t in your catalogue yet
         </label>
         <label className="flex items-center gap-2">
           <input

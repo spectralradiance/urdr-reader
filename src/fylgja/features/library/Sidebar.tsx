@@ -107,7 +107,7 @@ export function Sidebar({
   const flagged = fields.find((f) => f.id === FLAGGED_GROUP)
 
   return (
-    <nav aria-label="Browse the library" className="text-sm">
+    <nav aria-label="Browse the catalogue" className="text-sm">
       <button
         type="button"
         onClick={onNewCategory}

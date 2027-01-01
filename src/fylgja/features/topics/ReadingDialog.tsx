@@ -138,7 +138,7 @@ export function ReadingDialog({
           {reading &&
             (removing ? (
               <span>
-                Remove it from your library?{' '}
+                Remove it from Urdr?{' '}
                 <button
                   type="button"
                   className="underline"

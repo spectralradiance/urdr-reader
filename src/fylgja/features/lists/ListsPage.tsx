@@ -100,7 +100,7 @@ function Index({ missing, open }: { missing: boolean; open: (id: string) => void
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold">Reading lists</h1>
+        <h1 className="text-2xl font-semibold">Lists</h1>
         <button
           type="button"
           onClick={() => setAdding(true)}
@@ -316,7 +316,7 @@ function List({ list }: { list: ReadingList }) {
     <div>
       <Link to="/lists" className={`inline-flex items-center gap-1 text-sm ${quiet}`}>
         <ArrowLeft aria-hidden size={14} />
-        Reading lists
+        Lists
       </Link>
       <h1 className="mt-2 text-2xl font-semibold">{list.title}</h1>
       {list.about && <p className="mt-2 text-sm whitespace-pre-wrap">{list.about}</p>}
@@ -341,7 +341,7 @@ function List({ list }: { list: ReadingList }) {
         </button>
         {removing ? (
           <span>
-            Remove this list? What’s on it stays in your library.{' '}
+            Remove this list? What’s on it stays in Urdr.{' '}
             <button
               type="button"
               className="underline"
@@ -647,7 +647,7 @@ function Row({
             type="checkbox"
             className="mt-1"
             aria-label={`“${title}” is read`}
-            title={finished ? 'Finished in your library' : 'Tick once you’ve read it'}
+            title={finished ? 'Finished in your catalogue' : 'Tick once you’ve read it'}
             checked={read}
             disabled={finished}
             onChange={(e) => change(edit({ done: e.target.checked || undefined }))}

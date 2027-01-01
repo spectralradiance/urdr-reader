@@ -19,7 +19,7 @@
     }
   ],
   "shortcuts": [
-    { "name": "Your books", "url": "/library" },
+    { "name": "Catalogue", "url": "/library" },
     { "name": "Quotes", "url": "/quotes" }
   ]
 }

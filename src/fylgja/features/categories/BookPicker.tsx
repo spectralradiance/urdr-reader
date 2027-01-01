@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { inCategory, type CategoryRef } from '../../library/library.ts'
 import { useLibrary, useLibraryVersion } from '../../library/LibraryContext.tsx'
 import { Cover } from '../../ui/Cover.tsx'
@@ -55,7 +56,12 @@ export function BookPicker({ category, onClose }: { category: CategoryRef; onClo
           </li>
         ))}
         {rows.length === 0 && (
-          <li className="p-2 text-sm text-[var(--muted)]">Nothing in your library matches.</li>
+          <li className="p-2 text-sm text-[var(--muted)]">
+            Nothing in your catalogue matches.{' '}
+            <Link to={`/add?${new URLSearchParams({ q: find.trim() })}`} className="underline">
+              Look for it in Discover
+            </Link>
+          </li>
         )}
       </ul>
       <div className="mt-3 flex items-center justify-between border-t border-[var(--border)] pt-3">

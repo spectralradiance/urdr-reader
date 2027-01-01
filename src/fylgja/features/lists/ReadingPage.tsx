@@ -24,9 +24,9 @@ export function ReadingPage() {
   if (!reading)
     return (
       <p className="text-[var(--muted)]">
-        That isn’t in your library.{' '}
+        That isn’t in Urdr.{' '}
         <Link to="/lists" className="underline">
-          Reading lists
+          Lists
         </Link>
       </p>
     )
@@ -108,7 +108,7 @@ function ReadingView({ reading }: { reading: Reading }) {
       {on.length > 0 && (
         <section className="mt-6 text-sm" aria-labelledby="on-lists">
           <h2 id="on-lists" className="font-semibold">
-            On your reading lists
+            On your lists
           </h2>
           <ul className="mt-1 divide-y divide-[var(--border)]">
             {on.map(({ list, entry, section }) => (

@@ -79,7 +79,7 @@ export function ReadButton({
         Read
       </Link>
     ) : (
-      <Link to="/files" title="Its file isn’t on this device" className={OPEN}>
+      <Link to="/add" title="Its file isn’t on this device" className={OPEN}>
         Add file
       </Link>
     )
@@ -96,7 +96,7 @@ export function ReadButton({
       </Link>
     ) : (
       <Link
-        to="/files"
+        to="/add"
         aria-label={`The file of ${iconFor} isn’t on this device. Add it here`}
         title="Its file isn’t on this device. Add it here"
         className={`${ICON_BUTTON} border border-[var(--border)] text-[var(--muted)] hover:border-[var(--accent)]`}
@@ -108,7 +108,7 @@ export function ReadButton({
     return (
       <span className="text-xs text-[var(--muted)]">
         Its file isn’t on this device.{' '}
-        <Link to="/files" className="underline">
+        <Link to="/add" className="underline">
           Add it here
         </Link>
       </span>

@@ -413,7 +413,7 @@ export function PdfReader({
           ? // Over the strip that moves the window; the pages start below it when they have no bar.
             `fixed bottom-0 left-0 z-20 ${fullPage ? 'top-(--window-bar)' : 'top-0'}`
           : // What the app's header, and the menu at the foot of a phone, leave of the window.
-            'relative h-[calc(100dvh-6.75rem-var(--tabs)-var(--music,0px))] min-h-96 max-sm:h-[calc(100dvh-10.75rem-var(--tabs)-var(--music,0px))]'
+            'relative h-[calc(100dvh-6.75rem-var(--music,0px))] min-h-96 max-sm:h-[calc(100dvh-10.75rem-var(--music,0px))]'
       }`}
       style={
         focused
@@ -447,16 +447,12 @@ export function PdfReader({
               onGo={(p) => navigate(`/read/${book.id}/${p}`, { replace: true })}
             />
           </div>
-          {/* On the page these are in the app's header. */}
-          {focused && (
-            <>
-              <MiniPlayer />
-              <AmbientButton
-                className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-surface-2"
-                icon="size-5"
-              />
-            </>
-          )}
+          {/* On the page the music is in the app's header. */}
+          {focused && <MiniPlayer />}
+          <AmbientButton
+            className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-surface-2"
+            icon="size-5"
+          />
           <div className="flex items-center gap-1 max-sm:w-full max-sm:justify-between">
             <button
               type="button"

@@ -224,7 +224,7 @@ function NotesEditor({
         onChange={(e) => type(e.target.value)}
         onBlur={() => void save()}
         aria-label="Notes"
-        placeholder="Write as you read. These are kept with the book in your library."
+        placeholder="Write as you read. These are kept with the book in your catalogue."
         className="min-h-0 w-full flex-1 resize-none bg-transparent p-4 font-serif text-[15px] leading-relaxed outline-none placeholder:text-muted"
       />
       <div className="flex shrink-0 items-center gap-2 border-t border-border px-2 py-1.5 text-xs text-muted">

@@ -43,7 +43,7 @@ export function MusicButton() {
   )
 }
 
-/** The music controls, under the main menu. `always` is for the Music page. */
+/** The music controls, under the main menu. `always` is for the music's own page. */
 export function MusicBar({ always }: { always: boolean }) {
   const { queue, at, bandcamp } = usePlayer()
   const open = useShown()
@@ -75,7 +75,7 @@ export function MusicBar({ always }: { always: boolean }) {
         )}
         {!always && (
           <Link to={bandcamp ? '/music?view=bandcamp' : '/music'} className="shrink-0 underline">
-            Open Music
+            Go to your music
           </Link>
         )}
       </div>

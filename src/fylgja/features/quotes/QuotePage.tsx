@@ -29,7 +29,7 @@ export function QuotePage() {
   if (!saved)
     return (
       <p className="text-[var(--muted)]">
-        That quote isn’t in your library.{' '}
+        That quote isn’t in Urdr.{' '}
         <Link to="/quotes" className="underline">
           Your quotes
         </Link>

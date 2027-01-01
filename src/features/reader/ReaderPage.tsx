@@ -40,7 +40,7 @@ import { useFollowing } from '../listen/useFollowing.ts'
 import { AmbientButton } from '../ambient/AmbientButton.tsx'
 import { MiniPlayer } from '../music/MiniPlayer.tsx'
 import { NewTabButton, TabStrip } from '../../ui/TabStrip.tsx'
-import { tabsHeight, useTabsHeight, useTabTitle } from '../../ui/tabs.ts'
+import { useTabTitle } from '../../ui/tabs.ts'
 import { useFullScreen } from '../../ui/fullScreen.ts'
 import { scaled } from '../../ui/touch.ts'
 import { useWindowBar } from '../../ui/windowBar.ts'
@@ -76,8 +76,8 @@ import { TocList } from './TocList.tsx'
 import { usePageTurning } from './usePageTurning.ts'
 import { useQuoteHighlights } from './useQuoteHighlights.ts'
 
-/** The reader view's bar at the top, and the tabs under it when there are any. */
-const headerHeight = () => tabsHeight() + scaled(56)
+/** The reader view's bar at the top. */
+const headerHeight = () => scaled(56)
 const footerHeight = () => scaled(56)
 const GAP = 48
 /** Around a page: at its sides, and above and below. */
@@ -242,8 +242,6 @@ function Reader({
     },
     [focused, topInset],
   )
-  // Drawn again when the tabs come or go, which moves the page.
-  useTabsHeight()
   /** Set when this text has a recording, which is then listened to instead of a voice. */
   const recorded = useRecordingOf(book)
   const listening = useListener().recording?.id === book.id
@@ -883,7 +881,7 @@ function Reader({
       {!focused && (
         <div
           ref={pageBar}
-          className={`bg-bg ${poem ? '' : 'sticky top-[calc(3.5rem+var(--tabs)+var(--music,0px))] z-10 border-b border-border'}`}
+          className={`bg-bg ${poem ? '' : 'sticky top-[calc(3.5rem+var(--music,0px))] z-10 border-b border-border'}`}
         >
           <div className="mx-auto flex h-12 max-w-6xl items-center px-2">
             <Link
@@ -1025,7 +1023,7 @@ function Reader({
         </div>
       ) : (
         <article
-          className={`mx-auto px-5 ${focused ? 'pt-[calc(5rem+var(--tabs))] pb-36' : poem ? 'pt-4 pb-10' : 'pt-10 pb-10'}`}
+          className={`mx-auto px-5 ${focused ? 'pt-20 pb-36' : poem ? 'pt-4 pb-10' : 'pt-10 pb-10'}`}
           style={{ maxWidth: `calc(${settings.width} * ${settings.size}px + 40px)` }}
         >
           {!focused && untitled && (
@@ -1205,7 +1203,8 @@ function Reader({
       )}
       {panel === 'settings' && (
         <Sheet side="right" title="Reading settings" onClose={() => setPanel(null)}>
-          <div className="p-2 sm:hidden">
+          {/* In the reader view it's in the bar at the top, where there's room. */}
+          <div className={`p-2 ${focused ? 'sm:hidden' : ''}`}>
             <AmbientButton
               className="flex w-full items-center gap-2 rounded-md border border-border px-3 py-2 text-sm"
               icon="size-5"

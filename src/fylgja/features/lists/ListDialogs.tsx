@@ -97,7 +97,7 @@ export function ListDialog({
   const group = fields.find((f) => f.id === from)
   return (
     <WordsDialog
-      title={list ? 'Edit list' : 'New reading list'}
+      title={list ? 'Edit list' : 'New list'}
       first={{ label: 'Name', value: list?.title ?? '' }}
       second={{ label: 'What it’s for (optional)', value: list?.about ?? '' }}
       action={list ? 'Save' : 'Add list'}
@@ -265,8 +265,8 @@ export function EntriesDialog({
       <input
         ref={focusOnMount}
         type="search"
-        aria-label="Find in your library"
-        placeholder="Find a book, essay or poem in your library"
+        aria-label="Find something in Urdr"
+        placeholder="Find a book, essay or poem in Urdr"
         value={find}
         onChange={(e) => setFind(e.target.value)}
         className={`${fieldClass} w-full`}
@@ -301,7 +301,7 @@ export function EntriesDialog({
           </li>
         )}
         {found.length === 0 && (
-          <li className="p-2 text-sm text-[var(--muted)]">Nothing in your library matches.</li>
+          <li className="p-2 text-sm text-[var(--muted)]">Nothing in Urdr matches.</li>
         )}
       </ul>
       {error && (
@@ -311,7 +311,7 @@ export function EntriesDialog({
       )}
       <div className="mt-3 flex items-center justify-between border-t border-[var(--border)] pt-3 text-sm">
         <button type="button" className="underline" onClick={onNew}>
-          Something that isn’t in your library
+          Something that isn’t in Urdr yet
         </button>
         <DoneButton />
       </div>

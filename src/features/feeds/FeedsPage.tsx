@@ -187,7 +187,7 @@ export function FeedsPage({ podcasts = false }: { podcasts?: boolean }) {
         )}
       </section>
 
-      <aside className="lg:sticky lg:top-[calc(5rem+var(--tabs)+var(--music,0px))] lg:self-start">
+      <aside className="lg:sticky lg:top-[calc(5rem+var(--music,0px))] lg:self-start">
         <Sidebar
           podcasts={podcasts}
           sources={sources}

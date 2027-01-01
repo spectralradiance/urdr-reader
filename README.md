@@ -15,7 +15,11 @@ offline reading. It has no social features and keeps your data on your device.
 Books and other texts open on a page of the app, under its usual menu. **Focus** (`f`) opens the reader view,
 with just the text, by the page or scrolling; `Esc` goes back. Poems are always on the page.
 
-In the desktop app, pages open in tabs (the button beside Settings, Ctrl+T, Ctrl+W, Ctrl+Tab, or Ctrl+click a link), and notes
+The menu has two parts. **Read** has the **Catalogue** (every book you own, want or have read), the
+**Library** (the ones you can open here), your lists, quotes and feeds, and **Analytics**, a year at a time; **Listen** has music (in the
+desktop app), podcasts and background sounds.
+
+In the desktop app, pages open in tabs in the bar at the top (the button beside Settings, Ctrl+T, Ctrl+W, Ctrl+Tab, or Ctrl+click a link), and notes
 can sit beside the book while you read (`n`); they are the book's own notes in the library.
 
 The desktop app also plays music: the songs in your music folder, which it reads and never
@@ -28,6 +32,13 @@ MusicBrainz or pasted in; album pages on the website have this too.
 
 Rain, waves, fire and other background sounds can play while you read, alone or mixed. They are made by
 the browser as they play, so there is nothing to download.
+
+**Discover** has every way to add something in one place: search Open Library (or MusicBrainz and TMDB, for
+albums and films), upload files of your own, open a free book from Project Gutenberg, add one by hand or import a list.
+A search also shows what you already have.
+
+Each book has one page: its status, rating, categories and quotes, its contents, and the file it came from, to
+download or delete. A free book you haven't opened has a shorter one until it joins your catalogue.
 
 It also keeps your library, which used to be a separate app, Fylgja: every book you own, want
 or have read, with categories, ratings, reviews, dates, series, quotes, a yearly goal and a year
@@ -79,7 +90,7 @@ desktop app keeps in `music.json` in the library folder, or what you've listened
 
 ### Podcasts and recordings
 
-Podcasts are feeds with a section of their own: on the Podcasts page, paste a show's site, its feed or
+Podcasts are feeds with a page of their own, under **Listen**: there, paste a show's site, its feed or
 its Apple Podcasts link. Both pages suggest some to start from (`src/feeds/suggested.ts`). Episodes play in a bar that stays while you go elsewhere in the app, and each keeps the
 place you reached (on this device; it doesn't sync). The episodes a show published more than two weeks
 before you followed it count as read.
@@ -92,7 +103,7 @@ a speech model of 3 GB to `~/.cache/urdr/whisper-large-v3`. An NVIDIA graphics c
 times faster. The transcript and the copy of the episode it was made from are in `episodes` in the
 app's data folder until you remove them.
 
-**Save to your library** adds the episode, as three files in `resources`:
+**Save in Urdr** adds the episode, as three files in `resources`:
 
 - `X.mp3`, the recording
 - `X - transcript.md`, the text, which you can correct in any editor
@@ -190,7 +201,7 @@ scripts/build-library/   EPUB → static library (Node)
 src/books/               shared types, EPUB parser + serializer (Node and browser), hosted-library hooks
 src/db/                  Dexie (IndexedDB): positions, shelf, quotes, followed feeds, settings
 src/feeds/               feed engine: RSS/Atom parsing, sources and articles in Dexie, article cleanup
-src/features/            discover, files, reader, quotes, feeds, listen (recordings and their words)
+src/features/            add, discover (a book's page), files, reader, quotes, feeds, listen (recordings and their words)
 src/features/music/      the music pages and player (the folder itself is read by desktop/music.ts)
 src/features/ambient/    the background sounds
 src/features/notes/      notes beside the page

@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useSyncExternalStore } from 'react'
-import { scaled } from './touch.ts'
 import { useLocation, useNavigate, useNavigationType, type NavigateFunction } from 'react-router'
 import { inDesktopApp } from '../fylgja/storage/folderFileStore.ts'
 
@@ -20,31 +19,29 @@ interface Tabs {
 
 const KEY = 'urdr.tabs'
 export const hasTabs = inDesktopApp()
-/** Height of the strip of tabs, below the bar at the top of a page; none while there's one tab. */
-export const STRIP = 36
 
 const NAMES: Record<string, string> = {
-  '': 'Discover',
-  library: 'Your books',
-  files: 'Read here',
+  '': 'Catalogue',
+  library: 'Catalogue',
+  files: 'Library',
   people: 'Authors',
-  stats: 'Year in books',
-  lists: 'Reading lists',
-  search: 'Find books',
+  stats: 'Analytics',
+  lists: 'Lists',
   quotes: 'Quotes',
   settings: 'Settings',
-  add: 'Add a book',
+  add: 'Discover',
   import: 'Import',
   feeds: 'Feeds',
   podcasts: 'Podcasts',
   music: 'Music',
+  sounds: 'Background sounds',
 }
 export const defaultTitle = (url: string) => NAMES[url.split(/[/?#]/)[1] ?? ''] ?? 'Urdr'
 
 /** The page an address is of, without the chapter or the filters. */
 const pageOf = (url: string) => url.split(/[?#]/)[0].split('/').slice(0, 3).join('/')
 
-const fresh = (url = '/'): Tab => ({
+const fresh = (url = '/library'): Tab => ({
   id: crypto.randomUUID(),
   url,
   title: defaultTitle(url),
@@ -170,10 +167,6 @@ function load(): Tabs {
 export const tabs = new TabStore()
 export const useTabs = () => useSyncExternalStore(tabs.subscribe, tabs.get)
 
-/** How much the tabs add below the bar at the top just now. */
-export const tabsHeight = () => (hasTabs && tabs.get().tabs.length > 1 ? scaled(STRIP) : 0)
-export const useTabsHeight = () => useSyncExternalStore(tabs.subscribe, tabsHeight)
-
 /** Starts on the tab that was in front last time. Runs before the router reads the address. */
 export function restoreTab() {
   if (hasTabs && location.pathname === '/') history.replaceState(null, '', tabs.active().url)
@@ -192,12 +185,6 @@ export function useTabKeeping() {
   const type = useNavigationType()
   const navigate = useNavigate()
   const url = location.pathname + location.search + location.hash
-  const height = useTabsHeight()
-
-  // For what stays in place under the bars while its page scrolls.
-  useLayoutEffect(() => {
-    document.documentElement.style.setProperty('--tabs', `${height}px`)
-  }, [height])
 
   // A layout effect, so the page's own effects, which name the tab, come after it.
   useLayoutEffect(() => {

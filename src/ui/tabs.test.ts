@@ -24,5 +24,8 @@ it('never leaves the window with no tab', async () => {
 
 it('names a page by its address until it names itself', async () => {
   const { defaultTitle } = await import('./tabs.ts')
-  expect([defaultTitle('/'), defaultTitle('/music?view=songs')]).toEqual(['Discover', 'Music'])
+  expect([defaultTitle('/add?q=iliad'), defaultTitle('/music?view=songs')]).toEqual([
+    'Discover',
+    'Music',
+  ])
 })

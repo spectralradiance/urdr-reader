@@ -6,7 +6,7 @@ import { markRead } from '../../feeds/engine.ts'
 import { useArticle } from '../../feeds/hooks.ts'
 import { articlePath, sourcePath } from '../../feeds/paths.ts'
 import { NotFound, Spinner } from '../../ui/AppShell.tsx'
-import { tabsHeight, useTabTitle } from '../../ui/tabs.ts'
+import { useTabTitle } from '../../ui/tabs.ts'
 import { offsetsToRange } from '../quotes/quotes.ts'
 import { FONTS, useSettings } from '../reader/settings.ts'
 import type { Segment } from '../tts/segments.ts'
@@ -47,7 +47,7 @@ export function ArticlePage() {
     })
     const rect = range?.getBoundingClientRect()
     if (!rect) return
-    if (rect.top < tabsHeight() + 64 || rect.bottom > window.innerHeight - 96)
+    if (rect.top < 64 || rect.bottom > window.innerHeight - 96)
       window.scrollBy({ top: rect.top - window.innerHeight / 3, behavior: 'smooth' })
   }
   const speech = useSpeech(contentRef, html, {
@@ -160,8 +160,6 @@ export function ArticlePage() {
 /** The first block at least partly on screen, so listening starts where you're reading. */
 function firstVisibleBlock(content: HTMLElement | null): number {
   if (!content) return 0
-  const i = [...content.children].findIndex(
-    (el) => el.getBoundingClientRect().bottom > tabsHeight() + 64,
-  )
+  const i = [...content.children].findIndex((el) => el.getBoundingClientRect().bottom > 64)
   return Math.max(0, i)
 }

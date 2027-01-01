@@ -2,16 +2,24 @@ import { useQuery } from '@tanstack/react-query'
 import { Check, Plus, Search } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { DropFiles } from '../../../features/add/DropFiles.tsx'
+import { FreeBooks } from '../../../features/add/FreeBooks.tsx'
+import { UploadFiles } from '../../../features/add/UploadFiles.tsx'
 import { useItems, useLibrary } from '../../library/LibraryContext.tsx'
 import { MEDIA_TYPES, type MediaType } from '../../model/types.ts'
 import { useTmdbKey } from '../../settings/tmdbKey.ts'
 import { MEDIA_LABELS, PROVIDERS } from '../../sources/index.ts'
 import { MissingKeyError, type Provider, type SearchResult } from '../../sources/provider.ts'
 import { Cover } from '../../ui/Cover.tsx'
+import { ItemRows } from '../../ui/ItemRows.tsx'
 
 const isMediaType = (v: string | null): v is MediaType => MEDIA_TYPES.includes(v as MediaType)
 
-export function SearchPage() {
+/** Books shown from the library before “Show all”. */
+const SOME = 6
+
+/** Every way to add something: search for it, upload it, or open one of the free books. */
+export function AddBooksPage() {
   const [params, setParams] = useSearchParams()
   const q = params.get('q')?.trim() ?? ''
   const typeParam = params.get('type')
@@ -40,11 +48,16 @@ export function SearchPage() {
   }
 
   return (
-    <div>
-      <p className="mb-4 text-sm text-[var(--muted)]">
-        Find a book, album or film and save it to your library. Not listed?{' '}
-        <Link to="/add" className="underline">
-          Add it by hand
+    <DropFiles>
+      <h1 className="text-2xl font-semibold">Discover</h1>
+      <p className="mt-1 mb-4 text-sm text-[var(--muted)]">
+        Search for a book, album or film, or upload your own files. You can also{' '}
+        <Link to="/add/by-hand" className="underline">
+          add one by hand
+        </Link>{' '}
+        or{' '}
+        <Link to="/import" className="underline">
+          import a list from Goodreads or a spreadsheet
         </Link>
         .
       </p>
@@ -67,7 +80,7 @@ export function SearchPage() {
         ))}
       </div>
 
-      <form onSubmit={submit} role="search" className="flex gap-2">
+      <form onSubmit={submit} role="search" className="flex max-w-3xl gap-2">
         <label htmlFor="q" className="sr-only">
           {MEDIA_LABELS[type].placeholder}
         </label>
@@ -99,33 +112,66 @@ export function SearchPage() {
         </p>
       )}
 
-      <div className="mt-6" aria-live="polite">
-        {q === '' && (
-          <p className="text-[var(--muted)]">
-            Find something and save it to your library with one click.
-          </p>
-        )}
-        {results.isPending && q !== '' && <p className="text-[var(--muted)]">Searching…</p>}
-        {results.isError && !(results.error instanceof MissingKeyError) && (
-          <p role="alert">
-            Search failed: {results.error.message}.{' '}
-            <button type="button" className="underline" onClick={() => void results.refetch()}>
-              Try again
-            </button>
-          </p>
-        )}
-        {results.data?.length === 0 && (
-          <p className="text-[var(--muted)]">Nothing found for “{q}”.</p>
-        )}
-        {results.data && results.data.length > 0 && (
-          <ul className="divide-y divide-[var(--border)]">
-            {results.data.map((r) => (
-              <ResultRow key={r.sourceId} result={r} provider={provider} />
-            ))}
-          </ul>
-        )}
+      <div className="mt-5">
+        <UploadFiles />
       </div>
-    </div>
+
+      {q !== '' && <InLibrary key={q} q={q} type={type} />}
+      {type === 'book' && <FreeBooks query={q} />}
+
+      {q !== '' && (
+        <section className="mt-8 max-w-3xl" aria-live="polite">
+          <h2 className="mb-2 font-serif text-2xl">From {provider.name}</h2>
+          {results.isPending && <p className="text-[var(--muted)]">Searching…</p>}
+          {results.isError && !(results.error instanceof MissingKeyError) && (
+            <p role="alert">
+              Search failed: {results.error.message}.{' '}
+              <button type="button" className="underline" onClick={() => void results.refetch()}>
+                Try again
+              </button>
+            </p>
+          )}
+          {results.data?.length === 0 && (
+            <p className="text-[var(--muted)]">Nothing found for “{q}”.</p>
+          )}
+          {results.data && results.data.length > 0 && (
+            <ul className="divide-y divide-[var(--border)]">
+              {results.data.map((r) => (
+                <ResultRow key={r.sourceId} result={r} provider={provider} />
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+    </DropFiles>
+  )
+}
+
+/** What the user has already, by title and name, so that it isn't added twice. */
+function InLibrary({ q, type }: { q: string; type: MediaType }) {
+  const library = useLibrary()
+  useItems()
+  const [all, setAll] = useState(false)
+  const words = q.toLowerCase().split(/\s+/)
+  const found = library.query({ type, sort: 'title' }).filter((i) => {
+    const about = [i.title, ...i.people].join(' ').toLowerCase()
+    return words.every((w) => about.includes(w))
+  })
+  if (!found.length) return null
+  return (
+    <section className="mt-8">
+      <h2 className="font-serif text-2xl">In your catalogue ({found.length})</h2>
+      <ItemRows items={all ? found : found.slice(0, SOME)} layout="covers" />
+      {found.length > SOME && !all && (
+        <button
+          type="button"
+          onClick={() => setAll(true)}
+          className="mt-4 text-sm text-[var(--muted)] underline"
+        >
+          Show all {found.length}
+        </button>
+      )}
+    </section>
   )
 }
 

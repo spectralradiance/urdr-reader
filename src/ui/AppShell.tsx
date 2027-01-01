@@ -1,9 +1,8 @@
-import { BookOpen, Disc3, Podcast, Quote, Rss, Settings, type LucideIcon } from 'lucide-react'
+import { BookOpen, Headphones, Library, Settings, type LucideIcon } from 'lucide-react'
 import { useEffect, useLayoutEffect, type CSSProperties } from 'react'
 import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useMatch } from 'react-router'
 import { useLibrary, useLibraryVersion } from '../fylgja/library/LibraryContext.tsx'
 import { SyncIndicator } from '../fylgja/ui/SyncIndicator.tsx'
-import { AmbientButton } from '../features/ambient/AmbientButton.tsx'
 import { BandcampDock } from '../features/music/BandcampDock.tsx'
 import { ListenBar } from '../features/listen/ListenPlayer.tsx'
 import { MusicBar, MusicButton } from '../features/music/MusicBar.tsx'
@@ -11,7 +10,7 @@ import { useNotesWidth } from '../features/notes/panel.ts'
 import { SHELL_TOP, useFocused } from '../features/reader/focus.ts'
 import { useAppDark, useSettings } from '../features/reader/settings.ts'
 import { SectionNav } from './SectionNav.tsx'
-import { hasMusic, sectionOf, type Section } from './sections.ts'
+import { hasMusic, SECTION_HOME, SECTION_LABEL, sectionOf, type Section } from './sections.ts'
 import { NewTabButton, TabStrip } from './TabStrip.tsx'
 import { useTabKeeping } from './tabs.ts'
 import { useButtonsHeight, useWindowBar } from './windowBar.ts'
@@ -44,12 +43,9 @@ export function RootLayout() {
   )
 }
 
-const NAV: { section: Section; to: string; label: string; icon: LucideIcon }[] = [
-  { section: 'books', to: '/library', label: 'Books', icon: BookOpen },
-  ...(hasMusic ? [{ section: 'music' as const, to: '/music', label: 'Music', icon: Disc3 }] : []),
-  { section: 'quotes', to: '/quotes', label: 'Quotes', icon: Quote },
-  { section: 'feeds', to: '/feeds', label: 'Feeds', icon: Rss },
-  { section: 'podcasts', to: '/podcasts', label: 'Podcasts', icon: Podcast },
+const NAV: { section: Section; icon: LucideIcon }[] = [
+  { section: 'read', icon: Library },
+  { section: 'listen', icon: Headphones },
 ]
 
 /** Which part of the app is open, looking up whether an item or a person belongs to music. */
@@ -108,34 +104,30 @@ function Header({ section, beside }: { section: Section | null; beside: number }
         style={windowBar ? { right: beside } : undefined}
       >
         <div className="window-drag header-inset flex h-14 items-center gap-6 tight:gap-3">
-          <Link to="/" className="flex items-center gap-2 text-fg touch:py-2">
+          <Link to="/library" className="flex items-center gap-2 text-fg touch:py-2">
             <BookOpen className="size-6 text-accent" aria-hidden />
             <span className="font-serif text-xl font-semibold tracking-tight tight:max-[27rem]:sr-only">
               Urdr
             </span>
           </Link>
           <nav className="hidden gap-1 sm:flex" aria-label="Main">
-            {NAV.map((n) => (
+            {NAV.map(({ section: s, icon: Icon }) => (
               <Link
-                key={n.to}
-                to={n.to}
-                title={n.label}
-                aria-current={n.section === section ? 'true' : undefined}
-                className={`rounded-full px-3 py-1.5 text-sm transition-colors tight:px-2 touch:py-2.5 ${n.section === section ? 'bg-surface-2 text-fg' : 'text-muted hover:text-fg'}`}
+                key={s}
+                to={SECTION_HOME[s]}
+                title={SECTION_LABEL[s]}
+                aria-current={s === section ? 'true' : undefined}
+                className={`rounded-full px-3 py-1.5 text-sm transition-colors tight:px-2 touch:py-2.5 ${s === section ? 'bg-surface-2 text-fg' : 'text-muted hover:text-fg'}`}
               >
-                <n.icon className="hidden size-5 tight:block" aria-hidden />
-                <span className="tight:sr-only">{n.label}</span>
+                <Icon className="hidden size-5 tight:block" aria-hidden />
+                <span className="tight:sr-only">{SECTION_LABEL[s]}</span>
               </Link>
             ))}
           </nav>
-          <div className="ml-auto flex min-w-0 items-center gap-1">
-            {/* The Music page always has the bar. */}
+          <TabStrip />
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            {/* The music's own page always has the bar. */}
             {hasMusic && !onMusic && <MusicButton />}
-            <AmbientButton
-              className="rounded-md p-1.5"
-              quiet="text-muted hover:text-fg"
-              icon="size-4.5"
-            />
             <SyncIndicator />
             <NewTabButton className="rounded-md p-1.5 text-muted hover:text-fg" />
             <NavLink
@@ -150,12 +142,11 @@ function Header({ section, beside }: { section: Section | null; beside: number }
             </NavLink>
           </div>
         </div>
-        <TabStrip />
         {hasMusic && <MusicBar always={onMusic} />}
         <ListenBar />
       </header>
       {/* The room it would take if it were sticky. */}
-      {windowBar && <div className="h-[calc(3.5rem+1px+var(--tabs)+var(--music,0px))]" />}
+      {windowBar && <div className="h-[calc(3.5rem+1px+var(--music,0px))]" />}
     </>
   )
 }
@@ -176,15 +167,15 @@ function Footer({ section }: { section: Section | null }) {
         className="fixed inset-x-0 bottom-0 z-20 flex border-t border-border bg-bg/95 backdrop-blur-md sm:hidden"
         aria-label="Main"
       >
-        {NAV.map(({ section: s, to, label, icon: Icon }) => (
+        {NAV.map(({ section: s, icon: Icon }) => (
           <Link
-            key={to}
-            to={to}
+            key={s}
+            to={SECTION_HOME[s]}
             aria-current={s === section ? 'true' : undefined}
             className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ${s === section ? 'text-accent' : 'text-muted'}`}
           >
             <Icon className="size-5" aria-hidden />
-            {label}
+            {SECTION_LABEL[s]}
           </Link>
         ))}
       </nav>
@@ -197,8 +188,8 @@ export function NotFound() {
     <div className="mx-auto max-w-xl px-4 py-24 text-center">
       <h1 className="font-serif text-3xl">Lost in the labyrinth</h1>
       <p className="mt-3 text-muted">That page doesn't exist.</p>
-      <Link to="/" className="mt-6 inline-block text-accent underline">
-        Back to Discover
+      <Link to="/library" className="mt-6 inline-block text-accent underline">
+        Back to your catalogue
       </Link>
     </div>
   )

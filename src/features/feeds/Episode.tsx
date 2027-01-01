@@ -6,7 +6,6 @@ import type { Article, Source } from '../../db/db.ts'
 import { ReadingDialog } from '../../fylgja/features/topics/ReadingDialog.tsx'
 import { readingGroup } from '../../fylgja/features/topics/topics.ts'
 import { useLibrary, useLibraryVersion } from '../../fylgja/library/LibraryContext.tsx'
-import { tabsHeight } from '../../ui/tabs.ts'
 import { listener, useListener } from '../listen/listener.ts'
 import type { TranscriptJob } from '../listen/speechTypes.ts'
 import { asHtml } from '../listen/transcriptText.ts'
@@ -50,7 +49,7 @@ export function Episode({
       end: { block: s.block, offset: s.end },
     })?.getBoundingClientRect()
     if (!rect) return
-    if (rect.top < tabsHeight() + 136 || rect.bottom > window.innerHeight - 96)
+    if (rect.top < 136 || rect.bottom > window.innerHeight - 96)
       window.scrollBy({
         top: rect.top - window.innerHeight / 3,
         behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -271,14 +270,14 @@ function SaveToLibrary({
   if (saved)
     return (
       <Link to={`/read/${savedCopyId(saved.file!)}`} className={chip}>
-        In your library
+        Saved in Urdr
       </Link>
     )
   if (!transcript.timings) return null
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className={chip}>
-        <BookmarkPlus className="size-4" aria-hidden /> Save to your library
+        <BookmarkPlus className="size-4" aria-hidden /> Save in Urdr
       </button>
       {open && (
         <ReadingDialog

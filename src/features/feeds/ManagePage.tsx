@@ -12,6 +12,7 @@ import {
 import { describeFilter, FILTER_FIELDS } from '../../feeds/filters.ts'
 import { useFilters, useSources, useTags } from '../../feeds/hooks.ts'
 import { parseOpml } from '../../feeds/opml.ts'
+import { sourcePath } from '../../feeds/paths.ts'
 import { Spinner } from '../../ui/AppShell.tsx'
 import { SubstackProfileImport } from './SubstackProfileImport.tsx'
 
@@ -115,7 +116,7 @@ function SourceRow({ source: s }: { source: Source }) {
         <Rss className="size-5 shrink-0 text-muted" aria-hidden />
       )}
       <div className="min-w-0 flex-1 basis-48">
-        <Link to={`/feeds?source=${s.id}`} className="block truncate font-medium hover:underline">
+        <Link to={sourcePath(s)} className="block truncate font-medium hover:underline">
           {s.title}
         </Link>
         <p className="truncate text-xs text-muted">{s.feedUrl}</p>

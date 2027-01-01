@@ -87,8 +87,8 @@ aren't added to your books unless you save a quote or notes from one, which need
 
 ### Podcasts and recordings
 
-Podcasts are feeds, so they're followed on the Feeds page: paste a show's site, its feed or its Apple
-Podcasts link. Episodes play in a bar that stays while you go elsewhere in the app, and each keeps the
+Podcasts are feeds with a section of their own: on the Podcasts page, paste a show's site, its feed or
+its Apple Podcasts link. Both pages suggest some to start from (`src/feeds/suggested.ts`). Episodes play in a bar that stays while you go elsewhere in the app, and each keeps the
 place you reached (on this device; it doesn't sync). The episodes a show published more than two weeks
 before you followed it count as read.
 

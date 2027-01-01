@@ -1,6 +1,6 @@
 import { inDesktopApp } from '../fylgja/storage/folderFileStore.ts'
 
-export type Section = 'books' | 'music' | 'quotes' | 'feeds'
+export type Section = 'books' | 'music' | 'quotes' | 'feeds' | 'podcasts'
 
 interface Place {
   to: string
@@ -39,7 +39,7 @@ export const hasMusic = inDesktopApp()
 /** Which part of the app an address is in. An album's own page is in Music, as its artist's is. */
 export function sectionOf(pathname: string, ofMusic: boolean): Section | null {
   const [, top] = pathname.split('/')
-  if (top === 'quotes' || top === 'feeds' || top === 'music') return top
+  if (top === 'quotes' || top === 'feeds' || top === 'podcasts' || top === 'music') return top
   if (top === 'settings') return null
   if ((top === 'item' || top === 'person') && ofMusic) return hasMusic ? 'music' : 'books'
   return 'books'

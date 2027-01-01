@@ -11,8 +11,8 @@ export function useSources(): Source[] | undefined {
 export type ArticleView = {
   sourceId?: string
   tag?: string
-  /** Only episodes to hear, or only what's to be read. */
-  kind?: 'hear' | 'read'
+  /** Only the podcasts' episodes, or only what the other feeds have. */
+  podcasts: boolean
   /** Words in its title or summary. */
   find?: string
 }
@@ -22,19 +22,20 @@ export type ArticleView = {
  * applied. `hidden` counts what the rules took out of this view.
  */
 export function useArticles(view: ArticleView, limit = 300) {
-  const { sourceId, tag, kind, find = '' } = view
+  const { sourceId, tag, podcasts, find = '' } = view
   return useLiveQuery(async () => {
     const [sources, filters] = await Promise.all([db.sources.toArray(), db.filters.toArray()])
     const byId = new Map(sources.map((s) => [s.id, s]))
     const passes = articleFilter(filters, byId)
-    const inView = tag
-      ? new Set(sources.filter((s) => s.tags.includes(tag)).map((s) => s.id))
-      : undefined
+    const inView = new Set(
+      sources
+        .filter((s) => Boolean(s.podcast) === podcasts && (!tag || s.tags.includes(tag)))
+        .map((s) => s.id),
+    )
     const wanted = find.toLocaleLowerCase().split(/\s+/).filter(Boolean)
     let hidden = 0
     const keep = (a: Article) => {
-      if (inView && !inView.has(a.sourceId)) return false
-      if (kind && (kind === 'hear') !== Boolean(a.audio)) return false
+      if (!inView.has(a.sourceId)) return false
       if (wanted.length) {
         const text = `${a.title} ${a.author} ${a.summary}`.toLocaleLowerCase()
         if (!wanted.every((w) => text.includes(w))) return false
@@ -55,7 +56,7 @@ export function useArticles(view: ArticleView, limit = 300) {
       : // oxlint-disable-next-line unicorn/no-array-reverse -- Dexie's Collection.reverse()
         await db.articles.orderBy('publishedAt').reverse().filter(keep).limit(limit).toArray()
     return { articles, hidden }
-  }, [sourceId, tag, kind, find, limit])
+  }, [sourceId, tag, podcasts, find, limit])
 }
 
 /** Every tag in use, alphabetically. */

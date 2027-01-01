@@ -1,4 +1,4 @@
-import { BookOpen, Disc3, Quote, Rss, Settings, type LucideIcon } from 'lucide-react'
+import { BookOpen, Disc3, Podcast, Quote, Rss, Settings, type LucideIcon } from 'lucide-react'
 import { useEffect } from 'react'
 import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { useLibrary, useLibraryVersion } from '../fylgja/library/LibraryContext.tsx'
@@ -40,6 +40,7 @@ const NAV: { section: Section; to: string; label: string; icon: LucideIcon }[] =
   ...(hasMusic ? [{ section: 'music' as const, to: '/music', label: 'Music', icon: Disc3 }] : []),
   { section: 'quotes', to: '/quotes', label: 'Quotes', icon: Quote },
   { section: 'feeds', to: '/feeds', label: 'Feeds', icon: Rss },
+  { section: 'podcasts', to: '/podcasts', label: 'Podcasts', icon: Podcast },
 ]
 
 /** Which part of the app is open, looking up whether an item or a person belongs to music. */

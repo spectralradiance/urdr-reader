@@ -11,5 +11,6 @@ it('knows which part of the app a page is in', async () => {
   expect(at('/item/x', true)).toBe('music')
   expect(at('/person/x', true)).toBe('music')
   expect([at('/music'), at('/feeds/manage'), at('/quotes')]).toEqual(['music', 'feeds', 'quotes'])
+  expect([at('/podcasts'), at('/podcasts/x')]).toEqual(['podcasts', 'podcasts'])
   expect(at('/settings')).toBeNull()
 })

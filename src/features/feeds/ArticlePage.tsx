@@ -1,9 +1,10 @@
 import { ArrowLeft, ExternalLink, Headphones } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, Navigate, useLocation, useParams } from 'react-router'
 import { prepareArticle } from '../../feeds/article.ts'
 import { markRead } from '../../feeds/engine.ts'
 import { useArticle } from '../../feeds/hooks.ts'
+import { articlePath, sourcePath } from '../../feeds/paths.ts'
 import { NotFound, Spinner } from '../../ui/AppShell.tsx'
 import { tabsHeight, useTabTitle } from '../../ui/tabs.ts'
 import { offsetsToRange } from '../quotes/quotes.ts'
@@ -16,6 +17,7 @@ import { Episode } from './Episode.tsx'
 /** One article, read in-app with the reader's typography. */
 export function ArticlePage() {
   const { articleId } = useParams()
+  const { pathname } = useLocation()
   const data = useArticle(articleId)
   const [settings] = useSettings()
   const article = data?.article
@@ -66,6 +68,9 @@ export function ArticlePage() {
 
   if (data === undefined) return <Spinner />
   if (!article) return <NotFound />
+  // Episodes used to be under /feeds, where open tabs and the history may still have them.
+  const home = articlePath(article.id, source)
+  if (pathname !== home) return <Navigate to={home} replace />
 
   const vars = {
     '--reader-font': FONTS[settings.font].stack,
@@ -81,7 +86,7 @@ export function ArticlePage() {
   return (
     <div className="mx-auto px-4 py-8" style={vars}>
       <Link
-        to={source ? `/feeds?source=${source.id}` : '/feeds'}
+        to={source ? sourcePath(source) : '/feeds'}
         className="inline-flex items-center gap-1 text-sm text-muted hover:text-fg"
       >
         <ArrowLeft className="size-4" aria-hidden /> {source?.title ?? 'Feeds'}

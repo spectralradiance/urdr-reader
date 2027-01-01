@@ -1,9 +1,11 @@
-import { Hash, Pause, Play, Plus, RefreshCw, Rss, Settings2 } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Hash, Pause, Play, Plus, Podcast, RefreshCw, Rss, Settings2 } from 'lucide-react'
+import { useMemo, useState, type FormEvent } from 'react'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import type { Article, Heard, Source } from '../../db/db.ts'
 import { addSource } from '../../feeds/engine.ts'
+import { articlePath, sourcePath } from '../../feeds/paths.ts'
 import { parseProfileHandle } from '../../feeds/substackProfile.ts'
+import { notFollowed, SUGGESTED_FEEDS, SUGGESTED_PODCASTS } from '../../feeds/suggested.ts'
 import {
   useArticles,
   useAutoRefresh,
@@ -15,28 +17,26 @@ import { timeAgo } from '../../lib/format.ts'
 import { Spinner } from '../../ui/AppShell.tsx'
 import { listener, useListener } from '../listen/listener.ts'
 import { lengthOf, recordingOf, useHeard } from './episodes.ts'
+import { Suggestions } from './Suggestions.tsx'
 
 /** How many articles are shown at first, and added by "Show older". */
 const MANY = 300
-const KINDS = [
-  [undefined, 'Everything'],
-  ['read', 'To read'],
-  ['hear', 'To hear'],
-] as const
 
-export function FeedsPage() {
+/** What's followed, newest first: the podcasts, or everything else. */
+export function FeedsPage({ podcasts = false }: { podcasts?: boolean }) {
   const [params, setParams] = useSearchParams()
   const sourceId = params.get('source') ?? undefined
   const tag = sourceId ? undefined : (params.get('tag') ?? undefined)
-  const sources = useSources()
-  const show = params.get('show')
-  const podcasts = sources?.some((s) => s.podcast) ?? false
-  const kind = !sourceId && (show === 'hear' || show === 'read') ? show : undefined
+  const all = useSources()
+  const sources = useMemo(
+    () => all?.filter((s) => Boolean(s.podcast) === podcasts),
+    [all, podcasts],
+  )
   const find = params.get('q') ?? ''
-  const view = [sourceId, tag, kind, find].join()
+  const view = [sourceId, tag, find].join()
   const [more, setMore] = useState({ view, limit: MANY })
   const limit = more.view === view ? more.limit : MANY
-  const result = useArticles({ sourceId, tag, kind, find }, limit)
+  const result = useArticles({ sourceId, tag, podcasts, find }, limit)
   const heard = useHeard()
   const { refreshing, refreshNow } = useAutoRefresh()
 
@@ -45,13 +45,35 @@ export function FeedsPage() {
   const failing = (sources ?? []).filter(
     (s) => s.lastError && (sourceId ? s.id === sourceId : tag ? s.tags.includes(tag) : true),
   )
-  const title = current?.title ?? (tag ? `#${tag}` : 'Feeds')
-  const subtitle = current
-    ? (current.description ?? 'Newest first.')
-    : tag
-      ? 'Newest first, from the feeds with this tag.'
-      : 'Newest first, from everything you follow. No algorithm.'
+  const suggestions = all && notFollowed(podcasts ? SUGGESTED_PODCASTS : SUGGESTED_FEEDS, all)
+  const suggesting = !sourceId && !tag && params.has('suggested')
+  const name = podcasts ? 'Podcasts' : 'Feeds'
+  const title = suggesting
+    ? podcasts
+      ? 'Suggested podcasts'
+      : 'Suggested feeds'
+    : (current?.title ?? (tag ? `#${tag}` : name))
+  const subtitle = suggesting
+    ? 'Some to start from. Follow any you like.'
+    : current
+      ? (current.description ?? 'Newest first.')
+      : tag
+        ? `Newest first, from the ${podcasts ? 'podcasts' : 'feeds'} with this tag.`
+        : `Newest first, from every ${podcasts ? 'podcast' : 'feed'} you follow. No algorithm.`
 
+  // A show's page used to be under /feeds, and a feed can become a podcast.
+  const elsewhere = sourceId && !current && all?.find((s) => s.id === sourceId)
+  if (elsewhere) return <Navigate to={sourcePath(elsewhere)} replace />
+
+  const suggested = suggestions && (
+    <Suggestions
+      list={suggestions}
+      // The list stays for choosing more, though there's now something to show instead.
+      onFollow={() => {
+        if (!suggesting) setParams({ suggested: '1' }, { replace: true })
+      }}
+    />
+  )
   return (
     <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 py-8 lg:grid-cols-[1fr_300px]">
       <section className="min-w-0">
@@ -74,27 +96,7 @@ export function FeedsPage() {
           )}
         </div>
 
-        {podcasts && !sourceId && (
-          <div className="mb-3 flex gap-1.5" role="group" aria-label="Show">
-            {KINDS.map(([value, label]) => (
-              <button
-                key={label}
-                type="button"
-                aria-pressed={kind === value}
-                onClick={() => {
-                  const next = new URLSearchParams(params)
-                  if (value) next.set('show', value)
-                  else next.delete('show')
-                  setParams(next)
-                }}
-                className={`rounded-full border px-3 py-1 text-sm ${kind === value ? 'border-fg bg-fg text-bg' : 'border-border hover:bg-surface-2'}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
-        {current?.podcast && (
+        {podcasts && current && (
           <input
             type="search"
             value={find}
@@ -126,20 +128,37 @@ export function FeedsPage() {
           </p>
         )}
 
-        {sources === undefined || result === undefined ? (
+        {sources === undefined || suggestions === undefined || result === undefined ? (
           <Spinner />
-        ) : sources.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-border p-8 text-center text-muted">
-            <Rss className="mx-auto mb-3 size-6" aria-hidden />
-            <p className="font-medium text-fg">No feeds yet</p>
-            <p className="mt-2 text-sm">
-              Follow a newsletter, blog or news site, or{' '}
-              <Link to="/feeds/manage#import" className="underline hover:text-fg">
-                import an OPML file
-              </Link>
-              . Articles are read here, in full when the feed carries them.
-            </p>
-          </div>
+        ) : suggesting || sources.length === 0 ? (
+          <>
+            {!suggesting && (
+              <>
+                <div className="rounded-lg border border-dashed border-border p-8 text-center text-muted">
+                  {podcasts ? (
+                    <Podcast className="mx-auto mb-3 size-6" aria-hidden />
+                  ) : (
+                    <Rss className="mx-auto mb-3 size-6" aria-hidden />
+                  )}
+                  <p className="font-medium text-fg">No {podcasts ? 'podcasts' : 'feeds'} yet</p>
+                  <p className="mt-2 text-sm">
+                    Follow{' '}
+                    {podcasts ? 'a show by its site or link' : 'a newsletter, blog or news site'},
+                    or{' '}
+                    <Link to="/feeds/manage#import" className="underline hover:text-fg">
+                      import an OPML file
+                    </Link>
+                    .{' '}
+                    {podcasts
+                      ? 'Episodes play here, and carry on while you read.'
+                      : 'Articles are read here, in full when the feed carries them.'}
+                  </p>
+                </div>
+                <h2 className="mt-8 mb-1 font-serif text-xl">Some to start from</h2>
+              </>
+            )}
+            {suggested}
+          </>
         ) : result.articles.length === 0 ? (
           <p className="text-sm text-muted">
             {find ? 'No episode has that in it.' : refreshing ? 'Fetching…' : 'Nothing here yet.'}
@@ -157,7 +176,7 @@ export function FeedsPage() {
             ))}
           </ul>
         )}
-        {result?.articles.length === limit && (
+        {!suggesting && result?.articles.length === limit && (
           <button
             type="button"
             onClick={() => setMore({ view, limit: limit + MANY })}
@@ -170,8 +189,12 @@ export function FeedsPage() {
 
       <aside className="lg:sticky lg:top-[calc(5rem+var(--tabs)+var(--music,0px))] lg:self-start">
         <Sidebar
+          podcasts={podcasts}
           sources={sources}
-          selected={sourceId ? { source: sourceId } : tag ? { tag } : {}}
+          suggestions={suggestions?.length ?? 0}
+          selected={
+            sourceId ? { source: sourceId } : tag ? { tag } : suggesting ? { suggested: '1' } : {}
+          }
           onSelect={(next) => setParams(next)}
         />
       </aside>
@@ -194,7 +217,7 @@ function ArticleRow({
   const length = a.audio && lengthOf(a, heard)
   return (
     <li className="flex items-center gap-4">
-      <Link to={`/feeds/${a.id}`} className="group flex min-w-0 flex-1 gap-4 py-4">
+      <Link to={articlePath(a.id, source)} className="group flex min-w-0 flex-1 gap-4 py-4">
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-1.5 text-xs text-muted">
             {unread && <span className="size-1.5 rounded-full bg-accent" aria-label="Unread" />}
@@ -250,7 +273,7 @@ function ListenButton({ article, source }: { article: Article; source?: Source }
   )
 }
 
-type Selection = { source?: string; tag?: string }
+type Selection = { source?: string; tag?: string; suggested?: string }
 
 const rowClass = (active: boolean) =>
   `flex w-full min-w-0 items-center gap-2 rounded px-2 py-1.5 text-left ${active ? 'bg-surface-2 font-medium' : 'hover:bg-surface-2'}`
@@ -260,16 +283,21 @@ function Count({ n }: { n: number | undefined }) {
 }
 
 function Sidebar({
+  podcasts,
   sources,
+  suggestions,
   selected,
   onSelect,
 }: {
+  podcasts: boolean
   sources: Source[] | undefined
+  /** How many suggestions aren't followed yet. */
+  suggestions: number
   selected: Selection
   onSelect: (next: Selection) => void
 }) {
   const unread = useUnreadCounts()
-  const tags = useTags()
+  const tags = useTags()?.filter((t) => sources?.some((s) => s.tags.includes(t)))
   const navigate = useNavigate()
   const [input, setInput] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -289,7 +317,8 @@ function Sidebar({
     try {
       const source = await addSource(input)
       setInput('')
-      onSelect({ source: source.id })
+      // A show added from Feeds opens in Podcasts, and the other way round.
+      void navigate(sourcePath(source))
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -297,15 +326,7 @@ function Sidebar({
     }
   }
 
-  const shows = (sources ?? []).filter((s) => s.podcast)
-  const others = (sources ?? []).filter((s) => !s.podcast)
-  const groups = (
-    [
-      ['Podcasts', shows],
-      [shows.length ? 'To read' : 'Sources', others],
-    ] as const
-  ).filter(([, list]) => list.length)
-  const total = [...(unread?.values() ?? [])].reduce((a, b) => a + b, 0)
+  const total = (sources ?? []).reduce((sum, s) => sum + (unread?.get(s.id) ?? 0), 0)
   const tagCount = (tag: string) =>
     (sources ?? [])
       .filter((s) => s.tags.includes(tag))
@@ -317,7 +338,7 @@ function Sidebar({
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Site, feed or podcast link"
+          placeholder={podcasts ? 'Site or podcast link' : 'Site or feed address'}
           aria-label="Site, feed address, Apple Podcasts link or Substack name"
           className="min-w-0 flex-1 rounded-md border border-border bg-bg px-3 py-2 text-sm focus:border-accent focus:outline-none"
         />
@@ -336,18 +357,24 @@ function Sidebar({
       </form>
       {error && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{error}</p>}
       <p className="mt-2 text-xs text-muted">
-        Paste a site's address and Urdr finds its feed. A bare name like <code>astralcodexten</code>{' '}
-        means a Substack. For a podcast, its Apple Podcasts link works too.
+        {podcasts ? (
+          <>Paste a show's site, its feed or its Apple Podcasts link.</>
+        ) : (
+          <>
+            Paste a site's address and Urdr finds its feed. A bare name like{' '}
+            <code>astralcodexten</code> means a Substack.
+          </>
+        )}
       </p>
 
       {sources && sources.length > 0 && (
-        <nav className="mt-4 space-y-4 text-sm" aria-label="Feeds">
+        <nav className="mt-4 space-y-4 text-sm" aria-label={podcasts ? 'Shows' : 'Sources'}>
           <button
             type="button"
             onClick={() => onSelect({})}
-            className={rowClass(!selected.source && !selected.tag)}
+            className={rowClass(!selected.source && !selected.tag && !selected.suggested)}
           >
-            <span className="flex-1">All feeds</span>
+            <span className="flex-1">{podcasts ? 'All podcasts' : 'All feeds'}</span>
             <Count n={total} />
           </button>
 
@@ -374,40 +401,48 @@ function Sidebar({
             </div>
           )}
 
-          {groups.map(([name, list]) => (
-            <div key={name}>
-              <h2 className="mb-1 px-2 text-xs font-medium tracking-wide text-muted uppercase">
-                {name}
-              </h2>
-              <ul className="space-y-0.5">
-                {list.map((s) => (
-                  <li key={s.id}>
-                    <button
-                      type="button"
-                      onClick={() => onSelect({ source: s.id })}
-                      className={rowClass(selected.source === s.id)}
-                    >
-                      {s.icon ? (
-                        <img
-                          src={s.icon}
-                          alt=""
-                          className="size-4 shrink-0 rounded-sm"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <Rss className="size-4 shrink-0 text-muted" aria-hidden />
-                      )}
-                      <span className="min-w-0 flex-1 truncate">{s.title}</span>
-                      <Count n={unread?.get(s.id)} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+          <div>
+            <h2 className="mb-1 px-2 text-xs font-medium tracking-wide text-muted uppercase">
+              {podcasts ? 'Shows' : 'Sources'}
+            </h2>
+            <ul className="space-y-0.5">
+              {sources.map((s) => (
+                <li key={s.id}>
+                  <button
+                    type="button"
+                    onClick={() => onSelect({ source: s.id })}
+                    className={rowClass(selected.source === s.id)}
+                  >
+                    {s.icon ? (
+                      <img
+                        src={s.icon}
+                        alt=""
+                        className="size-4 shrink-0 rounded-sm"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <Rss className="size-4 shrink-0 text-muted" aria-hidden />
+                    )}
+                    <span className="min-w-0 flex-1 truncate">{s.title}</span>
+                    <Count n={unread?.get(s.id)} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
         </nav>
       )}
 
+      {sources && sources.length > 0 && suggestions > 0 && (
+        <button
+          type="button"
+          onClick={() => onSelect({ suggested: '1' })}
+          className={`mt-4 text-sm ${rowClass(Boolean(selected.suggested))}`}
+        >
+          <Plus className="size-4 shrink-0 text-muted" aria-hidden />
+          {podcasts ? 'Suggested podcasts' : 'Suggested feeds'}
+        </button>
+      )}
       <Link
         to="/feeds/manage"
         className="mt-4 flex items-center gap-2 border-t border-border px-2 pt-3 text-sm text-muted hover:text-fg"

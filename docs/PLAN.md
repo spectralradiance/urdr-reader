@@ -34,7 +34,7 @@ works.
   in-app with the reader's typography, in full when the feed carries the whole article
   (Substack does, apart from paywalled posts). Tags, filter rules and OPML import/export
   on `/feeds/manage`, plus following everything a Substack profile lists under Reads.
-- **Podcasts (Dec 31):** followed as feeds, played in the app, with transcripts to follow word
+- **Podcasts (Dec 31):** followed as feeds, in a section of their own, played in the app, with transcripts to follow word
   by word: the show's own, or made on this computer in the desktop app. See Listening.
 - **Hosting:** a Cloudflare Worker serves the app and library as static assets, with an
   `/proxy/*`: a feed-only relay for the web build, and Gutendex.

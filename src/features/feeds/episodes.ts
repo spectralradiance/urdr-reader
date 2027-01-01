@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { escapeHtml } from '../../books/textBook.ts'
 import { db, type Article, type Heard, type Source } from '../../db/db.ts'
 import { prepareArticle } from '../../feeds/article.ts'
+import { articlePath } from '../../feeds/paths.ts'
 import { inDesktopApp } from '../../fylgja/storage/folderFileStore.ts'
 import { readingTime } from '../../lib/format.ts'
 import type { Recording } from '../listen/listener.ts'
@@ -25,7 +26,7 @@ export function recordingOf(
     title: article.title ?? 'Untitled',
     by: source?.title,
     picture: article.image ?? source?.icon,
-    page: `/feeds/${article.id}`,
+    page: articlePath(article.id, source),
     tracks: [made ? `/speech/${article.id}/audio` : article.audio.url],
   }
 }

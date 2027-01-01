@@ -37,6 +37,7 @@ const NAMES: Record<string, string> = {
   add: 'Add a book',
   import: 'Import',
   feeds: 'Feeds',
+  podcasts: 'Podcasts',
   music: 'Music',
 }
 export const defaultTitle = (url: string) => NAMES[url.split(/[/?#]/)[1] ?? ''] ?? 'Urdr'

@@ -324,6 +324,28 @@ body {
 .reader-content p + p {
   text-indent: var(--reader-indent, 0);
 }
+/* Many EPUBs set their paragraphs as plain divs: one with no blocks inside it is spaced like a
+   paragraph. Lines of verse, index entries and series lists stay close. */
+.reader-content:not(.article-content)
+  div:where(
+    :not(
+      :has(div, p, h1, h2, h3, h4, h5, h6, ul, ol, dl, table, blockquote, pre, figure, section),
+      .poem *,
+      .poetry *,
+      .stanza *,
+      .verse *,
+      li *,
+      td *,
+      th *,
+      [class*='line' i],
+      [class*='verse' i],
+      [class*='index' i],
+      [class*='series' i],
+      [data-repeat]
+    )
+  ) {
+  margin-bottom: 0.9em;
+}
 .reader-content p.verse {
   text-indent: 0;
   text-align: start;

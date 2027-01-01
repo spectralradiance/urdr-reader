@@ -12,6 +12,9 @@ searched, sorted, filtered and renamed; PDFs open page by page, as printed, or r
 text for those that read better that way. Next come full-text extraction for excerpt-only feeds, Wikipedia and
 offline reading. It has no social features and keeps your data on your device.
 
+Books and other texts open on a page of the app, under its usual menu. **Focus** (`f`) opens the reader view,
+with just the text, by the page or scrolling; `Esc` goes back. Poems are always on the page.
+
 In the desktop app, pages open in tabs (the button beside Settings, Ctrl+T, Ctrl+W, Ctrl+Tab, or Ctrl+click a link), and notes
 can sit beside the book while you read (`n`); they are the book's own notes in the library.
 

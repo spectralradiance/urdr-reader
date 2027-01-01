@@ -33,6 +33,15 @@ function openingLines(content: Element): Element[] {
   return lines
 }
 
+const namesOf = (bookTitle: string) =>
+  new Set([bookTitle, shortTitle(bookTitle), bookTitle.split(':')[0]].map(key))
+
+/** Whether a text opens with its own title. One that doesn't needs it put above. */
+export function opensWithTitle(content: Element, title: string): boolean {
+  const names = namesOf(title)
+  return openingLines(content).some((el) => names.has(key(el.textContent)))
+}
+
 /**
  * Many ebooks open with the book's title several times over, or put it above every chapter.
  * Keeps one, and none above the chapter's own heading. Repeats are marked, not taken
@@ -40,7 +49,7 @@ function openingLines(content: Element): Element[] {
  */
 export function markRepeatedTitles(content: Element, bookTitle: string, chapterTitle: string) {
   const lines = openingLines(content).map((el) => ({ el, key: key(el.textContent) }))
-  const book = new Set([bookTitle, shortTitle(bookTitle), bookTitle.split(':')[0]].map(key))
+  const book = namesOf(bookTitle)
   const chapter = key(chapterTitle)
   const mark = (repeats: { el: Element }[]) => {
     for (const { el } of repeats) {

@@ -63,7 +63,8 @@ export function SettingsPage() {
       <section className="mt-10 text-sm">
         <h2 className="mb-1 text-base font-medium">Reading books</h2>
         <p className="mb-4 text-[var(--muted)]">
-          These hold on this device. The font and text size are in the reader’s own settings.
+          How Focus shows a book, on this device. The font and text size are beside the Focus
+          button.
         </p>
         <PageSettings settings={settings} update={updateSettings} canSpread />
       </section>

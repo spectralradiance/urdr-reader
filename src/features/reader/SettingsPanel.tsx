@@ -7,14 +7,19 @@ export function SettingsPanel({
   settings,
   update,
   canSpread,
+  focused,
+  poem,
 }: {
   settings: ReaderSettings
   update: (patch: Partial<ReaderSettings>) => void
   canSpread: boolean
+  /** In the reader view, which alone has pages to turn. */
+  focused: boolean
+  poem: boolean
 }) {
   return (
     <div className="space-y-6 p-2 text-sm">
-      <PageSettings settings={settings} update={update} canSpread={canSpread} />
+      {focused && <PageSettings settings={settings} update={update} canSpread={canSpread} />}
 
       <Row label="Theme">
         <ThemePicker settings={settings} update={update} />
@@ -71,16 +76,26 @@ export function SettingsPanel({
         onChange={(justify) => update({ justify })}
       />
 
-      <p className="text-xs text-muted touch:hidden">
-        Keys:{' '}
-        {settings.mode === 'paged' && (
-          <>
-            <kbd>←</kbd> <kbd>→</kbd> or <kbd>space</kbd> turn pages · <kbd>Esc</kbd> shows the bars
-            ·{' '}
-          </>
-        )}
-        <kbd>[</kbd> <kbd>]</kbd> chapters · <kbd>t</kbd> contents
-      </p>
+      {!poem && (
+        <p className="text-xs text-muted touch:hidden">
+          Keys:{' '}
+          {focused && settings.mode === 'paged' && (
+            <>
+              <kbd>←</kbd> <kbd>→</kbd> or <kbd>space</kbd> turn pages ·{' '}
+            </>
+          )}
+          {focused ? (
+            <>
+              <kbd>Esc</kbd> leaves focus
+            </>
+          ) : (
+            <>
+              <kbd>f</kbd> focus
+            </>
+          )}{' '}
+          · <kbd>[</kbd> <kbd>]</kbd> chapters · <kbd>t</kbd> contents
+        </p>
+      )}
     </div>
   )
 }

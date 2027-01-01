@@ -62,12 +62,12 @@ export const router = createBrowserRouter([
           { path: 'podcasts', element: <FeedsPage key="podcasts" podcasts /> },
           { path: 'podcasts/:articleId', element: <ArticlePage /> },
           { path: 'music', element: <MusicPage /> },
+          // Without the header and footer once it's in the reader view.
+          { path: 'read/:id/:chapter?', element: <ReaderPage /> },
           { path: 'room', element: <Navigate to="/feeds" replace /> },
           { path: '*', element: <NotFound /> },
         ],
       },
-      // The reader has its own full-screen chrome.
-      { path: 'read/:id/:chapter?', element: <ReaderPage /> },
     ],
   },
 ])

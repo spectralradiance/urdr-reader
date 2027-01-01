@@ -7,6 +7,8 @@ import {
   FileText,
   Headphones,
   List,
+  Maximize2,
+  Minimize2,
   NotebookPen,
   ScrollText,
   Type,
@@ -23,11 +25,11 @@ import {
   type CSSProperties,
   type MouseEvent,
 } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useNavigationType, useParams } from 'react-router'
 import { useBookImages, useChapterHtml, useManifest } from '../../books/hosted.ts'
 import { isSavedCopy } from '../../books/saved.ts'
 import type { BookManifest } from '../../books/types.ts'
-import { useCopyNamed } from '../../fylgja/features/topics/useCopyNamed.ts'
+import { useCopyNamed, useReadingOf } from '../../fylgja/features/topics/useCopyNamed.ts'
 import { db, type Quote, type ReadingPosition } from '../../db/db.ts'
 import { displayHeading, knownLanguage, readingTime, shortTitle } from '../../lib/format.ts'
 import { ErrorNote, Spinner } from '../../ui/AppShell.tsx'
@@ -48,6 +50,7 @@ import { SpeechPlayer } from '../tts/SpeechPlayer.tsx'
 import { useSpeech } from '../tts/useSpeech.ts'
 import { bookHome } from './bookHome.ts'
 import { prepareChapter } from './content.ts'
+import { focus, isPoem, shellTop, useFocused } from './focus.ts'
 import { PageControls } from './PageControls.tsx'
 import { FINISHED, isAtRest, savePlace, usePlaceFromElsewhere, type Rest } from './place.ts'
 import {
@@ -62,6 +65,7 @@ import {
 } from './position.ts'
 import { FONTS, useSettings, type ReaderSettings } from './settings.ts'
 import { SelectionToolbar, type Selected } from './SelectionToolbar.tsx'
+import { opensWithTitle } from './titles.ts'
 import { SettingsPanel } from './SettingsPanel.tsx'
 import { reflowManifest, setPdfView } from '../../books/pdfReflow.ts'
 import { PdfReader } from '../pdf/PdfReader.tsx'
@@ -70,7 +74,7 @@ import { TocList } from './TocList.tsx'
 import { usePageTurning } from './usePageTurning.ts'
 import { useQuoteHighlights } from './useQuoteHighlights.ts'
 
-/** The bar at the top, and the tabs under it when there are any. */
+/** The reader view's bar at the top, and the tabs under it when there are any. */
 const headerHeight = () => tabsHeight() + scaled(56)
 const footerHeight = () => scaled(56)
 const GAP = 48
@@ -89,9 +93,13 @@ export function ReaderPage() {
   const navigate = useNavigate()
   const manifest = useManifest(id)
   const book = useCopyNamed(manifest.data)
+  const poem = isPoem(useReadingOf(id)?.kind)
   useTabTitle(book && shortTitle(book.title))
   // Saved position as of opening the book (null = never read). Loaded once, not live.
   const [saved, setSaved] = useState<{ id: string; position: ReadingPosition | null } | null>(null)
+
+  // The next text opens on the page again.
+  useEffect(() => () => focus.leave(), [id])
 
   // After the manifest: opening a book can redo its chapters and move the place to match.
   const opened = manifest.data?.id === id
@@ -112,27 +120,51 @@ export function ReaderPage() {
   if (pdf && reflow && book.pdfView === 'reflow') {
     const text = reflowManifest({ ...book, reflow })
     const index = Math.min(Math.max(0, Number(chapter) || 0), text.chapters.length - 1)
-    return <Reader key={`${book.id}-reflow`} book={text} index={index} saved={saved.position} />
+    return (
+      <Reader
+        key={`${book.id}-reflow`}
+        book={text}
+        index={index}
+        saved={saved.position}
+        poem={poem}
+      />
+    )
   }
   if (pdf) {
     const page = Math.min(Math.max(0, Number(chapter) || 0), pdf.pages - 1)
-    return <PdfReader key={book.id} book={{ ...book, pdf }} page={page} saved={saved.position} />
+    return (
+      <PdfReader
+        key={book.id}
+        book={{ ...book, pdf }}
+        page={page}
+        saved={saved.position}
+        poem={poem}
+      />
+    )
   }
   const index = Math.min(Math.max(0, Number(chapter) || 0), book.chapters.length - 1)
-  return <Reader book={book} index={index} saved={saved.position} />
+  return <Reader book={book} index={index} saved={saved.position} poem={poem} />
 }
 
+/**
+ * A book's chapter or another text: on a page of the app, or in the reader view, which has the
+ * window to itself and can turn pages.
+ */
 function Reader({
   book,
   index,
   saved,
+  poem,
 }: {
   book: BookManifest
   index: number
   saved: ReadingPosition | null
+  /** Just the poem on a page, which is the only way it's shown. */
+  poem: boolean
 }) {
   const navigate = useNavigate()
   const location = useLocation()
+  const arrival = useNavigationType()
   const [settings, updateSettings] = useSettings()
   const chapter = book.chapters[index]
   const raw = useChapterHtml(book.id, chapter.file)
@@ -146,10 +178,19 @@ function Reader({
     [book.id, book.title, chapter.title, raw.data, imageUrls],
   )
 
+  /** A Markdown text's title is taken out of it, as its name. */
+  const untitled = useMemo(() => {
+    if (!html || book.chapters.length > 1) return false
+    const text = document.implementation.createHTMLDocument('').body
+    text.innerHTML = html
+    return !opensWithTitle(text, book.title)
+  }, [html, book.chapters.length, book.title])
+
   const contentRef = useRef<HTMLDivElement>(null)
-  useQuoteHighlights(contentRef, book.id, index, html)
   const anchorRef = useRef<Anchor>({ block: 0, offset: 0 })
   const laidOutHtml = useRef('')
+  /** The step of the history the text was last placed for. */
+  const arrivedBy = useRef('')
   /** Where the last layout put the text, until the reader moves from there. */
   const rest = useRef<Rest | null>(null)
   const saveTimer = useRef<number>(undefined)
@@ -169,11 +210,36 @@ function Reader({
   const viewport = { w: screen.w - notesWidth, h: screen.h }
   const place = displayHeading(chapter.title) || `Part ${index + 1}`
 
-  const paged = settings.mode === 'paged'
+  const focused = useFocused() === book.id
+  const paged = focused && settings.mode === 'paged'
+  useQuoteHighlights(contentRef, book.id, index, html, paged)
   const fullPage = paged && settings.fullPage
   const hasFoot = fullPage && settings.foot !== 'none'
   /** Where the read-aloud controls sit. */
-  const speechBottom = !fullPage || bars ? footerHeight() + 12 : (hasFoot ? footLine() : 0) + 8
+  const speechBottom = !focused
+    ? // Clear of the menu at the foot of a phone.
+      screen.w < 640
+      ? 72
+      : 16
+    : !fullPage || bars
+      ? footerHeight() + 12
+      : (hasFoot ? footLine() : 0) + 8
+  const pageBar = useRef<HTMLDivElement>(null)
+  /** What covers the top of a text that scrolls. */
+  const topInset = useCallback(
+    () =>
+      focused ? headerHeight() : shellTop() + (poem ? 0 : (pageBar.current?.offsetHeight ?? 0)),
+    [focused, poem],
+  )
+  /** The start of a text on the page is the top of the page, not the text's first line. */
+  const scrollTo = useCallback(
+    (content: HTMLElement, anchor: Anchor) => {
+      if (!focused && anchor.block === 0 && anchor.offset === 0)
+        window.scrollTo({ top: 0, behavior: 'instant' })
+      else scrollToAnchor(content, anchor, topInset())
+    },
+    [focused, topInset],
+  )
   // Drawn again when the tabs come or go, which moves the page.
   useTabsHeight()
   /** Set when this text has a recording, which is then listened to instead of a voice. */
@@ -227,8 +293,12 @@ function Reader({
         anchorRef.current = at ?? readPagedAnchor(content, currentPage, layout.step, layout.width)
         fraction = totalPages > 1 ? currentPage / (totalPages - 1) : 1
       } else {
-        anchorRef.current = readScrollAnchor(content, headerHeight())
-        const max = document.documentElement.scrollHeight - window.innerHeight
+        anchorRef.current = readScrollAnchor(content, topInset())
+        // On the page the text ends before the page does.
+        const end = focused
+          ? document.documentElement.scrollHeight
+          : window.scrollY + content.getBoundingClientRect().bottom
+        const max = end - window.innerHeight
         fraction = max > 0 ? Math.min(1, window.scrollY / max) : 1
       }
       setChapterFraction(fraction)
@@ -258,6 +328,8 @@ function Reader({
       index,
       chapter.words,
       wordsBefore,
+      focused,
+      topInset,
       paged,
       page,
       pages,
@@ -286,18 +358,20 @@ function Reader({
     const content = contentRef.current
     if (!content || !html) return
 
-    // New chapter: where should we land? Same chapter re-layout: stay on the current anchor.
-    const isNewChapter = laidOutHtml.current !== html
+    // New chapter, or a link to another place in this one: where should we land? Same chapter
+    // re-layout: stay on the current anchor.
+    const isNewChapter = laidOutHtml.current !== html || arrivedBy.current !== location.key
+    arrivedBy.current = location.key
     const isFirstLayout = laidOutHtml.current === ''
     laidOutHtml.current = html
-    const arrival = location.state as NavState
+    const sentWith = location.state as NavState
     // A reload brings back how this chapter was first reached; where it was left since counts more.
     const outdated =
       isFirstLayout &&
       saved !== null &&
-      (arrival?.at !== undefined ||
-        (!!arrival?.restore?.updatedAt && arrival.restore.updatedAt < saved.updatedAt))
-    const state = outdated ? null : arrival
+      (sentWith?.at !== undefined ||
+        (!!sentWith?.restore?.updatedAt && sentWith.restore.updatedAt < saved.updatedAt))
+    const state = outdated ? null : sentWith
     const hashTarget =
       isNewChapter && location.hash
         ? content.querySelector(`[id="${CSS.escape(location.hash.slice(1))}"]`)
@@ -333,16 +407,21 @@ function Reader({
       const at = target === 'end' || target instanceof Element ? undefined : target
       capture(clamped, total, at, laidOut)
     } else {
-      if (target === 'end')
+      // Back and Forward have scrolled to where that chapter was left.
+      const returned = isNewChapter && !isFirstLayout && arrival === 'POP'
+      if (returned) anchorRef.current = readScrollAnchor(content, topInset())
+      else if (target === 'end')
         window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })
-      else if (target instanceof Element) scrollToElement(target, headerHeight() + 16)
-      else scrollToAnchor(content, target, headerHeight())
+      else if (target instanceof Element) scrollToElement(target, topInset() + 16)
+      else scrollTo(content, target)
       capture(undefined, undefined, undefined, laidOut)
     }
-    // capture/location intentionally excluded: this runs on content or layout changes only.
+    // capture and the rest intentionally excluded: this runs on arriving and on layout changes only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     html,
+    location.key,
+    focused,
     paged,
     layout.width,
     layout.height,
@@ -451,10 +530,10 @@ function Reader({
           const p = pageOfElement(content, el, layout.step)
           setPage(p)
           capture(p, pages)
-        } else scrollToElement(el, headerHeight() + 16)
+        } else scrollToElement(el, topInset() + 16)
       } else if (ch !== undefined) navigate(`/read/${book.id}/${ch}#${targetId}`)
     },
-    [book, index, paged, layout.step, pages, capture, navigate],
+    [book, index, paged, layout.step, pages, capture, navigate, topInset],
   )
 
   const goBack = () => {
@@ -472,7 +551,7 @@ function Reader({
       const content = contentRef.current
       if (!content) return
       if (paged) setPage(pageOfAnchor(content, back.anchor, layout.step))
-      else scrollToAnchor(content, back.anchor, headerHeight())
+      else scrollTo(content, back.anchor)
     } else navigate(`/read/${book.id}/${back.chapter}`, { state: { restore } satisfies NavState })
   }
 
@@ -501,7 +580,7 @@ function Reader({
       setPage(p)
       capture(p, pages, { block: there.block, offset: there.offset }, true)
     } else {
-      scrollToAnchor(content, there, headerHeight())
+      scrollTo(content, there)
       capture(undefined, undefined, undefined, true)
     }
   })
@@ -522,16 +601,25 @@ function Reader({
     if (fullPage && !foundBars) updateSettings({ foundBars: true })
   }, [fullPage, foundBars, updateSettings])
 
+  /** The reader view, and back, at the same place. */
+  const toggleFocus = useCallback(() => {
+    // Scrolling notes the place only a moment later.
+    if (!paged) capture()
+    setBars(null)
+    focus.toggle(book.id)
+  }, [book.id, paged, capture])
+
   // Keyboard
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof Element && e.target.closest('input, select, textarea')) return
       if (e.key === 'Escape') {
         if (panel) setPanel(null)
-        else if (fullPage) toggleBars()
+        else if (focused) toggleFocus()
         else return
       } else if (e.key === 't') setPanel((p) => (p === 'toc' ? null : 'toc'))
       else if (e.key === 'n' && !e.ctrlKey && !e.altKey && !e.metaKey) notesPanel.toggle()
+      else if (e.key === 'f' && !poem && !e.ctrlKey && !e.altKey && !e.metaKey) toggleFocus()
       else if (e.key === ']') goChapter(index + 1)
       else if (e.key === '[') goChapter(index - 1)
       else if (paged && ['ArrowRight', 'ArrowDown', 'PageDown'].includes(e.key)) turn(1)
@@ -542,7 +630,7 @@ function Reader({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [paged, fullPage, panel, toggleBars, turn, goChapter, index])
+  }, [paged, focused, poem, panel, toggleFocus, turn, goChapter, index])
 
   // Keep the screen awake while reading.
   useEffect(() => {
@@ -593,7 +681,7 @@ function Reader({
       return
     }
     const r = range.getBoundingClientRect()
-    if (r.top < headerHeight() + 8 || r.bottom > window.innerHeight - footerHeight() - 96)
+    if (r.top < topInset() + 8 || r.bottom > window.innerHeight - footerHeight() - 96)
       window.scrollTo({
         top: Math.max(0, window.scrollY + r.top - window.innerHeight / 3),
         behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -712,106 +800,163 @@ function Reader({
     none: '',
   }[settings.foot]
 
-  return (
-    <div className="min-h-dvh bg-bg text-fg" style={{ paddingRight: notesWidth }}>
-      {/* Top bar */}
-      <header
-        className={`fixed top-0 left-0 z-30 border-b border-border bg-bg/95 backdrop-blur transition-transform duration-200 motion-reduce:transition-none ${showChrome ? '' : '-translate-y-full focus-within:translate-y-0'}`}
-        style={{ right: notesWidth }}
+  /** In the bar of the page and of the reader view. */
+  const tools = (
+    <>
+      {book.source.name === 'PDF' && (
+        <button
+          type="button"
+          onClick={() => void toPageView()}
+          className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
+          aria-label="Show as pages"
+          title="Show as pages"
+        >
+          <FileText className="size-5" aria-hidden />
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={toggleSpeech}
+        className={`grid size-10 place-items-center rounded-full hover:bg-surface-2 ${speaking || listening ? 'text-accent' : ''}`}
+        aria-label={
+          recorded.recording
+            ? listening
+              ? 'Stop the recording'
+              : 'Listen to the recording'
+            : speaking
+              ? 'Stop reading aloud'
+              : 'Read aloud'
+        }
+        aria-pressed={speaking || listening}
+        title={recorded.recording ? 'Listen to the recording' : 'Read aloud'}
       >
-        <div className="flex h-14 items-center gap-2 px-2">
-          <Link
-            to={bookHome(book.id)}
-            className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
-            aria-label="Back"
-          >
-            <ArrowLeft className="size-5" aria-hidden />
-          </Link>
-          <div className="min-w-0 flex-1 text-center">
-            {displayHeading(chapter.title).toLowerCase() !==
-              shortTitle(book.title).toLowerCase() && (
-              <p className="truncate text-xs text-muted">{shortTitle(book.title)}</p>
-            )}
-            <p className="truncate text-sm font-medium">{displayHeading(chapter.title)}</p>
+        <Headphones className="size-5" aria-hidden />
+      </button>
+      <button
+        type="button"
+        onClick={notesPanel.toggle}
+        className={`grid size-10 place-items-center rounded-full hover:bg-surface-2 ${notes.open ? 'text-accent' : ''}`}
+        aria-label="Notes beside the page (n)"
+        aria-pressed={notes.open}
+        title="Notes beside the page (n)"
+      >
+        <NotebookPen className="size-5" aria-hidden />
+      </button>
+      {(focused || book.toc.length > 1) && (
+        <button
+          type="button"
+          onClick={() => setPanel(panel === 'toc' ? null : 'toc')}
+          className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
+          aria-label="Table of contents (t)"
+        >
+          <List className="size-5" aria-hidden />
+        </button>
+      )}
+    </>
+  )
+  const textButton = (
+    <button
+      type="button"
+      onClick={() => setPanel(panel === 'settings' ? null : 'settings')}
+      className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
+      aria-label="Reading settings"
+    >
+      <Type className="size-5" aria-hidden />
+    </button>
+  )
+
+  return (
+    <div
+      className="min-h-dvh bg-bg text-fg"
+      // The page makes room for the notes itself.
+      style={{ paddingRight: focused ? notesWidth : 0 }}
+    >
+      {!focused && (
+        <div
+          ref={pageBar}
+          className={`bg-bg ${poem ? '' : 'sticky top-[calc(3.5rem+var(--tabs)+var(--music,0px))] z-10 border-b border-border'}`}
+        >
+          <div className="mx-auto flex h-12 max-w-6xl items-center px-2">
+            <Link
+              to={bookHome(book.id)}
+              className="flex h-10 min-w-0 items-center gap-1 rounded-full px-2 text-sm text-muted hover:text-fg"
+            >
+              <ArrowLeft className="size-4 shrink-0" aria-hidden />
+              <span className="truncate">{poem ? 'Back' : shortTitle(book.title)}</span>
+            </Link>
+            <div className="ml-auto flex shrink-0 items-center">
+              {tools}
+              {textButton}
+              {!poem && (
+                <button
+                  type="button"
+                  onClick={toggleFocus}
+                  className="mx-1 flex h-9 items-center gap-1.5 rounded-full border border-border px-3 text-sm hover:bg-surface-2"
+                  title="Just the text, without the rest of Urdr (f)"
+                >
+                  <Maximize2 className="size-4" aria-hidden /> Focus
+                </button>
+              )}
+            </div>
           </div>
-          <MiniPlayer />
-          {/* On a phone it's among the settings, to leave room for the title. */}
-          <AmbientButton
-            className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-surface-2 max-sm:hidden"
-            icon="size-5"
-          />
-          {book.source.name === 'PDF' && (
+        </div>
+      )}
+      {/* The reader view's top bar */}
+      {focused && (
+        <header
+          className={`fixed top-0 left-0 z-30 border-b border-border bg-bg/95 backdrop-blur transition-transform duration-200 motion-reduce:transition-none ${showChrome ? '' : '-translate-y-full focus-within:translate-y-0'}`}
+          style={{ right: notesWidth }}
+        >
+          <div className="flex h-14 items-center gap-2 px-2">
+            <Link
+              to={bookHome(book.id)}
+              className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
+              aria-label="Back"
+            >
+              <ArrowLeft className="size-5" aria-hidden />
+            </Link>
+            <div className="min-w-0 flex-1 text-center">
+              {displayHeading(chapter.title).toLowerCase() !==
+                shortTitle(book.title).toLowerCase() && (
+                <p className="truncate text-xs text-muted">{shortTitle(book.title)}</p>
+              )}
+              <p className="truncate text-sm font-medium">{displayHeading(chapter.title)}</p>
+            </div>
+            <MiniPlayer />
+            {/* On a phone it's among the settings, to leave room for the title. */}
+            <AmbientButton
+              className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-surface-2 max-sm:hidden"
+              icon="size-5"
+            />
+            {tools}
             <button
               type="button"
-              onClick={() => void toPageView()}
+              onClick={toggleMode}
               className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
-              aria-label="Show as pages"
-              title="Show as pages"
+              aria-label={paged ? 'Read by scrolling' : 'Read by the page'}
+              title={paged ? 'Read by scrolling' : 'Read by the page'}
             >
-              <FileText className="size-5" aria-hidden />
+              {paged ? (
+                <ScrollText className="size-5" aria-hidden />
+              ) : (
+                <BookOpen className="size-5" aria-hidden />
+              )}
             </button>
-          )}
-          <button
-            type="button"
-            onClick={toggleSpeech}
-            className={`grid size-10 place-items-center rounded-full hover:bg-surface-2 ${speaking || listening ? 'text-accent' : ''}`}
-            aria-label={
-              recorded.recording
-                ? listening
-                  ? 'Stop the recording'
-                  : 'Listen to the recording'
-                : speaking
-                  ? 'Stop reading aloud'
-                  : 'Read aloud'
-            }
-            aria-pressed={speaking || listening}
-            title={recorded.recording ? 'Listen to the recording' : 'Read aloud'}
-          >
-            <Headphones className="size-5" aria-hidden />
-          </button>
-          <button
-            type="button"
-            onClick={notesPanel.toggle}
-            className={`grid size-10 place-items-center rounded-full hover:bg-surface-2 ${notes.open ? 'text-accent' : ''}`}
-            aria-label="Notes beside the page (n)"
-            aria-pressed={notes.open}
-            title="Notes beside the page (n)"
-          >
-            <NotebookPen className="size-5" aria-hidden />
-          </button>
-          <button
-            type="button"
-            onClick={() => setPanel(panel === 'toc' ? null : 'toc')}
-            className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
-            aria-label="Table of contents (t)"
-          >
-            <List className="size-5" aria-hidden />
-          </button>
-          <button
-            type="button"
-            onClick={toggleMode}
-            className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
-            aria-label={paged ? 'Read by scrolling' : 'Read by the page'}
-            title={paged ? 'Read by scrolling' : 'Read by the page'}
-          >
-            {paged ? (
-              <ScrollText className="size-5" aria-hidden />
-            ) : (
-              <BookOpen className="size-5" aria-hidden />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => setPanel(panel === 'settings' ? null : 'settings')}
-            className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
-            aria-label="Reading settings"
-          >
-            <Type className="size-5" aria-hidden />
-          </button>
-          <NewTabButton className="grid size-10 place-items-center rounded-full hover:bg-surface-2 touch:max-lg:hidden" />
-        </div>
-        <TabStrip />
-      </header>
+            {textButton}
+            <NewTabButton className="grid size-10 place-items-center rounded-full hover:bg-surface-2 touch:max-lg:hidden" />
+            <button
+              type="button"
+              onClick={toggleFocus}
+              className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-surface-2"
+              aria-label="Leave focus (Esc)"
+              title="Leave focus (Esc)"
+            >
+              <Minimize2 className="size-5" aria-hidden />
+            </button>
+          </div>
+          <TabStrip />
+        </header>
+      )}
 
       {raw.isLoading ? (
         <Spinner />
@@ -871,9 +1016,17 @@ function Reader({
         </div>
       ) : (
         <article
-          className="mx-auto px-5 pt-[calc(5rem+var(--tabs))] pb-36"
+          className={`mx-auto px-5 ${focused ? 'pt-[calc(5rem+var(--tabs))] pb-36' : poem ? 'pt-4 pb-10' : 'pt-10 pb-10'}`}
           style={{ maxWidth: `calc(${settings.width} * ${settings.size}px + 40px)` }}
         >
+          {!focused && untitled && (
+            <h1
+              className="mb-6 text-3xl leading-tight font-semibold"
+              style={{ fontFamily: FONTS[settings.font].stack }}
+            >
+              {shortTitle(book.title)}
+            </h1>
+          )}
           {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- delegates clicks on in-book links, which are focusable and fire click on Enter */}
           <div
             ref={contentRef}
@@ -883,77 +1036,86 @@ function Reader({
             onClick={onContentClick}
             dangerouslySetInnerHTML={{ __html: html }}
           />
-          <nav className="mt-16 flex items-center justify-between gap-4 border-t border-border pt-6 text-sm">
-            {index > 0 ? (
-              <button
-                type="button"
-                onClick={() => goChapter(index - 1)}
-                className="flex items-center gap-1 text-muted hover:text-fg"
-              >
-                <ChevronLeft className="size-4" aria-hidden /> Previous
-              </button>
-            ) : (
-              <span />
-            )}
-            {index < book.chapters.length - 1 ? (
-              <button
-                type="button"
-                onClick={() => goChapter(index + 1)}
-                className="flex items-center gap-1 rounded-full bg-accent px-5 py-2 font-medium text-accent-fg"
-              >
-                {displayHeading(book.chapters[index + 1].title)}{' '}
-                <ChevronRight className="size-4" aria-hidden />
-              </button>
-            ) : (
-              <Link
-                to={bookHome(book.id)}
-                className="rounded-full bg-accent px-5 py-2 font-medium text-accent-fg"
-              >
-                {isSavedCopy(book.id) ? 'Finished · back' : 'Finished · back to book'}
-              </Link>
-            )}
-          </nav>
+          {!poem && (
+            <nav className="mt-16 flex items-center justify-between gap-4 border-t border-border pt-6 text-sm">
+              {index > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => goChapter(index - 1)}
+                  className="flex items-center gap-1 text-muted hover:text-fg"
+                >
+                  <ChevronLeft className="size-4" aria-hidden /> Previous
+                </button>
+              ) : (
+                <span />
+              )}
+              {!focused && book.chapters.length > 1 && (
+                <span className="text-xs text-muted tabular-nums">
+                  {index + 1} of {book.chapters.length} · {bookPercent}%
+                </span>
+              )}
+              {index < book.chapters.length - 1 ? (
+                <button
+                  type="button"
+                  onClick={() => goChapter(index + 1)}
+                  className="flex items-center gap-1 rounded-full bg-accent px-5 py-2 font-medium text-accent-fg"
+                >
+                  {displayHeading(book.chapters[index + 1].title)}{' '}
+                  <ChevronRight className="size-4" aria-hidden />
+                </button>
+              ) : (
+                <Link
+                  to={bookHome(book.id)}
+                  className="rounded-full bg-accent px-5 py-2 font-medium text-accent-fg"
+                >
+                  {isSavedCopy(book.id) ? 'Finished · back' : 'Finished · back to book'}
+                </Link>
+              )}
+            </nav>
+          )}
         </article>
       )}
 
-      {/* Bottom bar */}
-      <footer
-        className={`fixed bottom-0 left-0 z-30 border-t border-border bg-bg/95 backdrop-blur transition-transform duration-200 motion-reduce:transition-none ${showChrome ? '' : 'translate-y-full focus-within:translate-y-0'}`}
-        style={{ height: footerHeight(), right: notesWidth }}
-      >
-        <div className="mx-auto flex h-full max-w-3xl items-center gap-3 px-3 text-xs text-muted">
-          <button
-            type="button"
-            onClick={() => turn(-1)}
-            disabled={atStart}
-            className="grid size-9 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-30"
-            aria-label={paged ? 'Previous page' : 'Previous chapter'}
-          >
-            <ChevronLeft className="size-5" aria-hidden />
-          </button>
-          <div className="min-w-0 flex-1">
-            <ChapterScrubber book={book} index={index} onCommit={goChapter} />
-            <div className="mt-1 flex justify-between gap-2">
-              <span className="truncate">
-                Ch. {index + 1} of {book.chapters.length}
-                {paged && ` · page ${page + 1} of ${pages}`}
-              </span>
-              <span className="shrink-0">
-                {minutesLeft} left in chapter · {bookPercent}%
-              </span>
+      {/* And its bottom bar */}
+      {focused && (
+        <footer
+          className={`fixed bottom-0 left-0 z-30 border-t border-border bg-bg/95 backdrop-blur transition-transform duration-200 motion-reduce:transition-none ${showChrome ? '' : 'translate-y-full focus-within:translate-y-0'}`}
+          style={{ height: footerHeight(), right: notesWidth }}
+        >
+          <div className="mx-auto flex h-full max-w-3xl items-center gap-3 px-3 text-xs text-muted">
+            <button
+              type="button"
+              onClick={() => turn(-1)}
+              disabled={atStart}
+              className="grid size-9 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-30"
+              aria-label={paged ? 'Previous page' : 'Previous chapter'}
+            >
+              <ChevronLeft className="size-5" aria-hidden />
+            </button>
+            <div className="min-w-0 flex-1">
+              <ChapterScrubber book={book} index={index} onCommit={goChapter} />
+              <div className="mt-1 flex justify-between gap-2">
+                <span className="truncate">
+                  Ch. {index + 1} of {book.chapters.length}
+                  {paged && ` · page ${page + 1} of ${pages}`}
+                </span>
+                <span className="shrink-0">
+                  {minutesLeft} left in chapter · {bookPercent}%
+                </span>
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={() => turn(1)}
+              disabled={atEnd}
+              className="grid size-9 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-30"
+              aria-label={paged ? 'Next page' : 'Next chapter'}
+            >
+              <ChevronRight className="size-5" aria-hidden />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() => turn(1)}
-            disabled={atEnd}
-            className="grid size-9 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-30"
-            aria-label={paged ? 'Next page' : 'Next chapter'}
-          >
-            <ChevronRight className="size-5" aria-hidden />
-          </button>
-        </div>
-      </footer>
+        </footer>
+      )}
 
       {speaking && (
         <SpeechPlayer
@@ -963,7 +1125,8 @@ function Reader({
         />
       )}
 
-      {listening && (
+      {/* On the page its controls are in the app's header. */}
+      {listening && focused && (
         <ListenPill
           onHere={() => following.playFrom(anchorRef.current)}
           style={{ bottom: speechBottom, left: viewport.w / 2, maxWidth: viewport.w - 16 }}
@@ -1044,6 +1207,8 @@ function Reader({
             settings={settings}
             update={updateSettings}
             canSpread={viewport.w >= 1000}
+            focused={focused}
+            poem={poem}
           />
         </Sheet>
       )}

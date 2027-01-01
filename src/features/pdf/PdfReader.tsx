@@ -5,6 +5,8 @@ import {
   BookOpen,
   Headphones,
   List,
+  Maximize2,
+  Minimize2,
   Minus,
   Moon,
   NotebookPen,
@@ -35,6 +37,7 @@ import { NewTabButton, TabStrip } from '../../ui/TabStrip.tsx'
 import { NotesPanel } from '../notes/NotesPanel.tsx'
 import { notesPanel, passageNote, useNotesPanel, useNotesWidth } from '../notes/panel.ts'
 import { bookHome } from '../reader/bookHome.ts'
+import { focus, useFocused } from '../reader/focus.ts'
 import { PageControls } from '../reader/PageControls.tsx'
 import { savePlace, usePlaceFromElsewhere } from '../reader/place.ts'
 import { SelectionToolbar } from '../reader/SelectionToolbar.tsx'
@@ -61,10 +64,13 @@ export function PdfReader({
   book,
   page,
   saved,
+  poem,
 }: {
   book: BookManifest & { pdf: PdfInfo }
   page: number
   saved: ReadingPosition | null
+  /** Without a reader view, as every poem is. */
+  poem: boolean
 }) {
   const navigate = useNavigate()
   const notes = useNotesPanel()
@@ -118,7 +124,8 @@ export function PdfReader({
   const layout = pageLayout(book.pdf.sizes, fitWidth, zoom)
 
   // ---- Reading by the page: one or two whole pages at a time, which zooming makes larger ----
-  const paged = settings.pdfMode === 'paged'
+  const focused = useFocused() === book.id
+  const paged = focused && settings.pdfMode === 'paged'
   const fullPage = paged && settings.fullPage
   /** Whether the bars are shown over a full page. */
   const [bars, setBars] = useState(false)
@@ -176,6 +183,24 @@ export function PdfReader({
       el.scrollTop = after.tops[at] + offset * after.heights[at]
     })
   }
+
+  // And when the pages change size, as they do with the window, the notes and the reader view.
+  const before = useRef(layout)
+  useLayoutEffect(() => {
+    const el = scroller.current
+    const { tops, heights } = before.current
+    if (!el || !placed.current || paged) return
+    const at = Math.max(
+      0,
+      tops.findLastIndex((top) => top <= el.scrollTop),
+    )
+    el.scrollTop = layout.tops[at] + ((el.scrollTop - tops[at]) / heights[at]) * layout.heights[at]
+    // Zooming keeps the place by itself, above.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [fitWidth])
+  useLayoutEffect(() => {
+    before.current = layout
+  })
 
   // Reading position: saved a moment after scrolling settles, and the URL kept in step.
   const saveTimer = useRef<number>(undefined)
@@ -240,14 +265,26 @@ export function PdfReader({
     el.scrollTop = paged ? 0 : layout.tops[currentRef.current] - GAP
   }, [paged, layout.tops])
 
+  /** The reader view, and back, at the same page. */
+  const toggleFocus = () => {
+    setBars(false)
+    // As when switching between pages and scrolling.
+    if (settings.pdfMode === 'paged') setZoom(1)
+    focus.toggle(book.id)
+  }
+
   const onKey = useEffectEvent((e: KeyboardEvent) => {
-    if (!paged || panel || e.ctrlKey || e.altKey || e.metaKey) return
+    if (panel || e.ctrlKey || e.altKey || e.metaKey) return
     const on = e.target instanceof Element ? e.target : null
     if (on?.closest('input, select, textarea')) return
+    if ((e.key === 'Escape' && focused) || (e.key === 'f' && !poem)) {
+      toggleFocus()
+      return e.preventDefault()
+    }
+    if (!paged) return
     // Up, down and space move about in a page that's larger than the window.
     const still = zoom <= 1
-    if (e.key === 'Escape' && fullPage) toggleBars()
-    else if (['ArrowRight', 'PageDown'].includes(e.key) || (still && e.key === 'ArrowDown')) turn(1)
+    if (['ArrowRight', 'PageDown'].includes(e.key) || (still && e.key === 'ArrowDown')) turn(1)
     else if (['ArrowLeft', 'PageUp'].includes(e.key) || (still && e.key === 'ArrowUp')) turn(-1)
     else if (still && e.key === ' ' && !on?.closest('button, a')) turn(e.shiftKey ? -1 : 1)
     else return
@@ -365,8 +402,13 @@ export function PdfReader({
 
   return (
     <div
-      className="fixed top-0 bottom-0 left-0 flex flex-col bg-surface-2 text-fg"
-      style={{ right: notesWidth }}
+      className={`flex flex-col bg-surface-2 text-fg ${
+        focused
+          ? 'fixed top-0 bottom-0 left-0'
+          : // What the app's header, and the menu at the foot of a phone, leave of the window.
+            'relative h-[calc(100dvh-6.75rem-var(--tabs)-var(--music,0px))] min-h-96 max-sm:h-[calc(100dvh-10.75rem-var(--tabs)-var(--music,0px))]'
+      }`}
+      style={focused ? { right: notesWidth } : undefined}
     >
       <div
         className={
@@ -392,11 +434,16 @@ export function PdfReader({
               onGo={(p) => navigate(`/read/${book.id}/${p}`, { replace: true })}
             />
           </div>
-          <MiniPlayer />
-          <AmbientButton
-            className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-surface-2"
-            icon="size-5"
-          />
+          {/* On the page these are in the app's header. */}
+          {focused && (
+            <>
+              <MiniPlayer />
+              <AmbientButton
+                className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-surface-2"
+                icon="size-5"
+              />
+            </>
+          )}
           <div className="flex items-center gap-1 max-sm:w-full max-sm:justify-between">
             <button
               type="button"
@@ -449,19 +496,21 @@ export function PdfReader({
             >
               <Headphones className="size-5" aria-hidden />
             </button>
-            <button
-              type="button"
-              onClick={toggleMode}
-              className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
-              aria-label={paged ? 'Read by scrolling' : 'Read by the page'}
-              title={paged ? 'Read by scrolling' : 'Read by the page'}
-            >
-              {paged ? (
-                <ScrollText className="size-5" aria-hidden />
-              ) : (
-                <BookOpen className="size-5" aria-hidden />
-              )}
-            </button>
+            {focused && (
+              <button
+                type="button"
+                onClick={toggleMode}
+                className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
+                aria-label={paged ? 'Read by scrolling' : 'Read by the page'}
+                title={paged ? 'Read by scrolling' : 'Read by the page'}
+              >
+                {paged ? (
+                  <ScrollText className="size-5" aria-hidden />
+                ) : (
+                  <BookOpen className="size-5" aria-hidden />
+                )}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void toTextView()}
@@ -492,10 +541,34 @@ export function PdfReader({
                 <List className="size-5" aria-hidden />
               </button>
             )}
-            <NewTabButton className="grid size-10 place-items-center rounded-full hover:bg-surface-2" />
+            {focused ? (
+              <>
+                <NewTabButton className="grid size-10 place-items-center rounded-full hover:bg-surface-2" />
+                <button
+                  type="button"
+                  onClick={toggleFocus}
+                  className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-surface-2"
+                  aria-label="Leave focus (Esc)"
+                  title="Leave focus (Esc)"
+                >
+                  <Minimize2 className="size-5" aria-hidden />
+                </button>
+              </>
+            ) : (
+              !poem && (
+                <button
+                  type="button"
+                  onClick={toggleFocus}
+                  className="mx-1 flex h-9 items-center gap-1.5 rounded-full border border-border px-3 text-sm hover:bg-surface-2"
+                  title="Just the text, without the rest of Urdr (f)"
+                >
+                  <Maximize2 className="size-4" aria-hidden /> Focus
+                </button>
+              )
+            )}
           </div>
         </header>
-        <TabStrip />
+        {focused && <TabStrip />}
       </div>
 
       <div className="relative min-h-0 flex-1">
@@ -503,7 +576,7 @@ export function PdfReader({
         <div
           ref={scroller}
           onScroll={onScroll}
-          className={`absolute inset-0 overflow-auto overscroll-contain ${paged && zoom <= 1 ? 'touch-pinch-zoom' : ''}`}
+          className={`absolute inset-0 overflow-auto ${focused ? 'overscroll-contain' : ''} ${paged && zoom <= 1 ? 'touch-pinch-zoom' : ''}`}
           style={{ bottom: paged && text.speaking ? SPEECH : 0 }}
           {...(paged && doc ? turning : null)}
           role="document"

@@ -15,6 +15,8 @@ export function useQuoteHighlights(
   bookId: string,
   chapterIndex: number,
   html: string,
+  /** By the page or not, which draw the text anew. */
+  paged: boolean,
 ) {
   const quotes = useLiveQuery(
     () => db.quotes.where('[bookId+chapterIndex]').equals([bookId, chapterIndex]).toArray(),
@@ -29,5 +31,5 @@ export function useQuoteHighlights(
     return () => {
       CSS.highlights.delete(HIGHLIGHT)
     }
-  }, [contentRef, quotes, html])
+  }, [contentRef, quotes, html, paged])
 }

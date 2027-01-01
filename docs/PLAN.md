@@ -361,7 +361,9 @@ This is the heart of the app. It applies to books, Wikipedia articles and feed a
 - **Themes:** light and dark, each in six palettes (Urdr, Parchment, Slate,
   Mono, Ink, Blazon) shared by name with Verdandi and Skuldr. These are CSS variables, so
   user settings don't fight Tailwind.
-- **Focus mode:** hides all chrome. Tap the center to show it again.
+- **Focus:** a text opens on a page of the app, scrolling, with the app's header and footer. The
+  Focus button opens the reader view, which has the window to itself, hides its bars and can turn
+  pages; tap the center to show them, `Esc` to leave. Poems have no reader view.
 - **Screen and motion:** Screen Wake Lock while reading, and `prefers-reduced-motion`
   respected for page-turn animation.
 - **Book content:** footnotes open as popovers instead of jumping, and images and poetry

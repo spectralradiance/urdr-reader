@@ -1,7 +1,7 @@
 import { parseHTML } from 'linkedom'
 import { describe, expect, it } from 'vitest'
 import { buildSegments } from '../tts/segments.ts'
-import { REPEAT, markRepeatedTitles } from './titles.ts'
+import { REPEAT, markRepeatedTitles, opensWithTitle } from './titles.ts'
 
 function page(html: string, book: string, chapter: string) {
   const { document } = parseHTML(`<html><body><main>${html}</main></body></html>`)
@@ -13,6 +13,13 @@ function page(html: string, book: string, chapter: string) {
   return { main, shown: buildSegments(main).map((s) => s.text) }
 }
 const body = `<p>${'Our present ideas about motion date back to Galileo and Newton. '.repeat(4)}</p>`
+
+it('knows a text that leaves out its own title', () => {
+  const poem = '<p>Mary Oliver</p><p>You do not have to be good.</p>'
+  const opens = (html: string) => opensWithTitle(page(html, '', '').main, 'Wild Geese')
+  expect(opens(poem)).toBe(false)
+  expect(opens(`<h2>Wild geese</h2>${poem}`)).toBe(true)
+})
 
 describe('repeated titles', () => {
   it('shows the book’s title once where it opens with it three times', () => {

@@ -1,12 +1,14 @@
 import { BookOpen, Disc3, Podcast, Quote, Rss, Settings, type LucideIcon } from 'lucide-react'
 import { useEffect } from 'react'
-import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router'
+import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useMatch } from 'react-router'
 import { useLibrary, useLibraryVersion } from '../fylgja/library/LibraryContext.tsx'
 import { SyncIndicator } from '../fylgja/ui/SyncIndicator.tsx'
 import { AmbientButton } from '../features/ambient/AmbientButton.tsx'
 import { BandcampDock } from '../features/music/BandcampDock.tsx'
 import { ListenBar } from '../features/listen/ListenPlayer.tsx'
 import { MusicBar, MusicButton } from '../features/music/MusicBar.tsx'
+import { useNotesWidth } from '../features/notes/panel.ts'
+import { SHELL_TOP, useFocused } from '../features/reader/focus.ts'
 import { useAppDark, useSettings } from '../features/reader/settings.ts'
 import { SectionNav } from './SectionNav.tsx'
 import { hasMusic, sectionOf, type Section } from './sections.ts'
@@ -28,9 +30,10 @@ export function RootLayout() {
   useTabKeeping()
   return (
     <>
+      {/* Before the page, so that a text opened at a place has the last word on it. */}
+      <ScrollRestoration />
       <Outlet />
       <BandcampDock />
-      <ScrollRestoration />
     </>
   )
 }
@@ -60,59 +63,83 @@ function useSection() {
 
 export function AppShell() {
   const section = useSection()
-  const onMusic = useLocation().pathname === '/music'
+  const reading = useMatch('/read/:id/*')?.params.id
+  const focused = useFocused()
+  const notesWidth = useNotesWidth()
+  /** The reader view: the same page, so that the text goes on where it is, and is still read aloud. */
+  const alone = reading !== undefined && reading === focused
   return (
-    <div className="min-h-dvh pb-16 sm:pb-0">
-      <header className="sticky top-0 z-20 border-b border-border bg-bg/85 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4">
-          <Link to="/" className="flex items-center gap-2 text-fg touch:py-2">
-            <BookOpen className="size-6 text-accent" aria-hidden />
-            <span className="font-serif text-xl font-semibold tracking-tight">Urdr</span>
-          </Link>
-          <nav className="hidden gap-1 sm:flex" aria-label="Main">
-            {NAV.map((n) => (
-              <Link
-                key={n.to}
-                to={n.to}
-                aria-current={n.section === section ? 'true' : undefined}
-                className={`rounded-full px-3 py-1.5 text-sm transition-colors touch:py-2.5 ${n.section === section ? 'bg-surface-2 text-fg' : 'text-muted hover:text-fg'}`}
-              >
-                {n.label}
-              </Link>
-            ))}
-          </nav>
-          <div className="ml-auto flex min-w-0 items-center gap-1">
-            {/* The Music page always has the bar. */}
-            {hasMusic && !onMusic && <MusicButton />}
-            <AmbientButton
-              className="rounded-md p-1.5"
-              quiet="text-muted hover:text-fg"
-              icon="size-4.5"
-            />
-            <SyncIndicator />
-            <NewTabButton className="rounded-md p-1.5 text-muted hover:text-fg" />
-            <NavLink
-              to="/settings"
-              aria-label="Settings"
-              title="Settings"
-              className={({ isActive }) =>
-                `rounded-md p-1.5 ${isActive ? 'text-fg' : 'text-muted hover:text-fg'}`
-              }
-            >
-              <Settings aria-hidden className="size-4.5" />
-            </NavLink>
-          </div>
-        </div>
-        <TabStrip />
-        {hasMusic && <MusicBar always={onMusic} />}
-        <ListenBar />
-      </header>
-
-      <SectionNav section={section} />
+    <div
+      className={alone ? '' : 'min-h-dvh pb-16 sm:pb-0'}
+      // The notes beside a text are as tall as the window.
+      style={{ paddingRight: reading && !alone ? notesWidth : 0 }}
+    >
+      {!alone && <Header section={section} />}
+      {!alone && <SectionNav section={section} />}
       <main>
         <Outlet />
       </main>
+      {!alone && <Footer section={section} />}
+    </div>
+  )
+}
 
+function Header({ section }: { section: Section | null }) {
+  const onMusic = useLocation().pathname === '/music'
+  return (
+    <header
+      id={SHELL_TOP}
+      className="sticky top-0 z-20 border-b border-border bg-bg/85 backdrop-blur-md"
+    >
+      <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4">
+        <Link to="/" className="flex items-center gap-2 text-fg touch:py-2">
+          <BookOpen className="size-6 text-accent" aria-hidden />
+          <span className="font-serif text-xl font-semibold tracking-tight">Urdr</span>
+        </Link>
+        <nav className="hidden gap-1 sm:flex" aria-label="Main">
+          {NAV.map((n) => (
+            <Link
+              key={n.to}
+              to={n.to}
+              aria-current={n.section === section ? 'true' : undefined}
+              className={`rounded-full px-3 py-1.5 text-sm transition-colors touch:py-2.5 ${n.section === section ? 'bg-surface-2 text-fg' : 'text-muted hover:text-fg'}`}
+            >
+              {n.label}
+            </Link>
+          ))}
+        </nav>
+        <div className="ml-auto flex min-w-0 items-center gap-1">
+          {/* The Music page always has the bar. */}
+          {hasMusic && !onMusic && <MusicButton />}
+          <AmbientButton
+            className="rounded-md p-1.5"
+            quiet="text-muted hover:text-fg"
+            icon="size-4.5"
+          />
+          <SyncIndicator />
+          <NewTabButton className="rounded-md p-1.5 text-muted hover:text-fg" />
+          <NavLink
+            to="/settings"
+            aria-label="Settings"
+            title="Settings"
+            className={({ isActive }) =>
+              `rounded-md p-1.5 ${isActive ? 'text-fg' : 'text-muted hover:text-fg'}`
+            }
+          >
+            <Settings aria-hidden className="size-4.5" />
+          </NavLink>
+        </div>
+      </div>
+      <TabStrip />
+      {hasMusic && <MusicBar always={onMusic} />}
+      <ListenBar />
+    </header>
+  )
+}
+
+function Footer({ section }: { section: Section | null }) {
+  return (
+    <>
       <footer className="mx-auto max-w-6xl px-4 py-10 text-xs text-muted">
         Books from{' '}
         <a className="underline" href="https://www.gutenberg.org" target="_blank" rel="noreferrer">
@@ -138,7 +165,7 @@ export function AppShell() {
           </Link>
         ))}
       </nav>
-    </div>
+    </>
   )
 }
 

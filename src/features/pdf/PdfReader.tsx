@@ -2,16 +2,25 @@ import { useQueryClient } from '@tanstack/react-query'
 import {
   AlignLeft,
   ArrowLeft,
+  BookOpen,
   Headphones,
   List,
   Minus,
   Moon,
   NotebookPen,
   Plus,
+  ScrollText,
   Sun,
 } from 'lucide-react'
 import type { PDFDocumentProxy, RenderTask, TextLayer } from 'pdfjs-dist'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+} from 'react'
 import { Link, useNavigate } from 'react-router'
 import { originalFile } from '../../books/local.ts'
 import { loadPdfjs, openPdf } from '../../books/pdf.ts'
@@ -25,12 +34,14 @@ import { NewTabButton, TabStrip } from '../../ui/TabStrip.tsx'
 import { NotesPanel } from '../notes/NotesPanel.tsx'
 import { notesPanel, passageNote, useNotesPanel, useNotesWidth } from '../notes/panel.ts'
 import { bookHome } from '../reader/bookHome.ts'
+import { PageControls } from '../reader/PageControls.tsx'
 import { savePlace, usePlaceFromElsewhere } from '../reader/place.ts'
 import { SelectionToolbar } from '../reader/SelectionToolbar.tsx'
 import { switchPdfTheme, useAppDark, useSettings, type Palette } from '../reader/settings.ts'
 import { Sheet } from '../reader/Sheet.tsx'
+import { usePageTurning } from '../reader/usePageTurning.ts'
 import { drawPhotos, pictureQuads, type Quad } from './dark.ts'
-import { GAP, pageAt, pageLayout } from './layout.ts'
+import { GAP, pageAt, pageLayout, placeSpread, roomForTwo, spreadOf } from './layout.ts'
 import { TocList } from '../reader/TocList.tsx'
 import { SpeechPlayer } from '../tts/SpeechPlayer.tsx'
 import { steadySelection, type Layers } from './selection.ts'
@@ -41,8 +52,10 @@ const MAX_FIT = 960
 const ZOOMS = [0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 3]
 /** Pages this far outside the screen are drawn ahead, and dropped beyond it to free memory. */
 const MARGIN = '1500px 0px'
+/** What the read-aloud controls take at the foot. */
+const SPEECH = 84
 
-/** A PDF shown page by page, as printed. `page` is 0-based, from the URL. */
+/** A PDF's pages as printed, to scroll through or turn. `page` is 0-based, from the URL. */
 export function PdfReader({
   book,
   page,
@@ -103,6 +116,22 @@ export function PdfReader({
   const fitWidth = Math.max(200, Math.min(box.w - 24, MAX_FIT))
   const layout = pageLayout(book.pdf.sizes, fitWidth, zoom)
 
+  // ---- Reading by the page: one or two whole pages at a time, which zooming makes larger ----
+  const paged = settings.pdfMode === 'paged'
+  const fullPage = paged && settings.fullPage
+  /** Whether the bars are shown over a full page. */
+  const [bars, setBars] = useState(false)
+  const two = paged && settings.spread && roomForTwo(book.pdf.sizes, box)
+  const shown = spreadOf(Math.min(current, pages - 1), pages, two)
+  const atStart = shown[0] === 0
+  const atEnd = shown.at(-1) === pages - 1
+  const spread = (at: number[]) =>
+    placeSpread(
+      at.map((i) => book.pdf.sizes[i]),
+      box,
+      zoom,
+    )
+
   // Go to the page in the URL: on open, and when the contents or the page box sends us there.
   // Scrolling also writes the URL, so only jump when it names a page we're not on.
   const placed = useRef(false)
@@ -115,6 +144,14 @@ export function PdfReader({
     const resting = !placed.current || restingPage.current === page
     placed.current = true
     currentRef.current = page
+    if (paged) {
+      if (resting) restingPage.current = page
+      // Turning writes the URL as well, so this can't be worked out from it while drawing.
+      // oxlint-disable-next-line react/set-state-in-effect
+      setCurrent(page)
+      el.scrollTop = 0
+      return
+    }
     el.scrollTop = layout.tops[Math.min(page, pages - 1)] - GAP
     // Near the end, or with short pages, the one that counts as current can be another.
     if (resting) restingPage.current = pageAt(layout.tops, el.scrollTop, el.clientHeight)
@@ -130,6 +167,10 @@ export function PdfReader({
     setZoom(next)
     requestAnimationFrame(() => {
       if (!el) return
+      if (paged) {
+        el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2
+        return
+      }
       const after = pageLayout(book.pdf.sizes, fitWidth, next)
       el.scrollTop = after.tops[at] + offset * after.heights[at]
     })
@@ -137,10 +178,7 @@ export function PdfReader({
 
   // Reading position: saved a moment after scrolling settles, and the URL kept in step.
   const saveTimer = useRef<number>(undefined)
-  const onScroll = () => {
-    const el = scroller.current
-    if (!el) return
-    const p = pageAt(layout.tops, el.scrollTop, el.clientHeight)
+  const moveTo = (p: number) => {
     currentRef.current = p
     if (p !== current) setCurrent(p)
     window.clearTimeout(saveTimer.current)
@@ -159,9 +197,66 @@ export function PdfReader({
       navigate(`/read/${book.id}/${at}`, { replace: true })
     }, 400)
   }
+  const onScroll = () => {
+    const el = scroller.current
+    if (el && !paged) moveTo(pageAt(layout.tops, el.scrollTop, el.clientHeight))
+  }
   useEffect(() => () => window.clearTimeout(saveTimer.current), [])
 
   const zoomIndex = ZOOMS.indexOf(zoom)
+
+  const turn = (dir: 1 | -1) => {
+    setBars(false)
+    if (dir < 0 ? atStart : atEnd) return
+    moveTo(dir < 0 ? spreadOf(shown[0] - 1, pages, two)[0] : shown.at(-1)! + 1)
+    if (scroller.current) scroller.current.scrollTop = 0
+  }
+  const toggleBars = () => {
+    if (fullPage) setBars((on) => !on)
+  }
+  const turning = usePageTurning({
+    turn,
+    onMiddle: toggleBars,
+    sides: settings.tapToTurn,
+    width: box.w,
+    still: zoom <= 1,
+  })
+
+  /** Keeps the bars up, so that it can be switched straight back. */
+  const toggleMode = (e: MouseEvent<HTMLButtonElement>) => {
+    // The bars stay while something in them has the focus, which a click needn't leave there.
+    if (e.detail) e.currentTarget.blur()
+    void updateSettings({ pdfMode: paged ? 'scroll' : 'paged' })
+    setZoom(1)
+    setBars(true)
+  }
+  // Switched: the same page, from its top.
+  const wasPaged = useRef(paged)
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!el || !placed.current || wasPaged.current === paged) return
+    wasPaged.current = paged
+    el.scrollTop = paged ? 0 : layout.tops[currentRef.current] - GAP
+  }, [paged, layout.tops])
+
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
+    if (!paged || panel || e.ctrlKey || e.altKey || e.metaKey) return
+    const on = e.target instanceof Element ? e.target : null
+    if (on?.closest('input, select, textarea')) return
+    // Up, down and space move about in a page that's larger than the window.
+    const still = zoom <= 1
+    if (e.key === 'Escape' && fullPage) toggleBars()
+    else if (['ArrowRight', 'PageDown'].includes(e.key) || (still && e.key === 'ArrowDown')) turn(1)
+    else if (['ArrowLeft', 'PageUp'].includes(e.key) || (still && e.key === 'ArrowUp')) turn(-1)
+    else if (still && e.key === ' ' && !on?.closest('button, a')) turn(e.shiftKey ? -1 : 1)
+    else return
+    e.preventDefault()
+  })
+  useEffect(() => {
+    const listener = (e: KeyboardEvent) => onKey(e)
+    window.addEventListener('keydown', listener)
+    return () => window.removeEventListener('keydown', listener)
+  }, [])
 
   // ---- The text on the pages: selecting it, and reading it aloud ---------------------------
   const layers = useRef<Layers>(new Map())
@@ -170,6 +265,7 @@ export function PdfReader({
     doc,
     layers,
     place: () => {
+      if (paged) return { page: currentRef.current, down: 0 }
       const y = scroller.current?.scrollTop ?? 0
       const at = Math.max(
         0,
@@ -180,6 +276,21 @@ export function PdfReader({
     reveal: (at, top, bottom) => {
       const el = scroller.current
       if (!el) return
+      if (paged) {
+        if (!spreadOf(currentRef.current, pages, two).includes(at)) moveTo(at)
+        if (zoom <= 1) return
+        const whole = spreadOf(at, pages, two)
+        const { top: from, height } = spread(whole).places[whole.indexOf(at)]
+        if (
+          from + top * height < el.scrollTop ||
+          from + bottom * height > el.scrollTop + el.clientHeight
+        )
+          // Once the page it's on is drawn.
+          requestAnimationFrame(() => {
+            el.scrollTop = from + top * height - el.clientHeight / 4
+          })
+        return
+      }
       const y = layout.tops[at] + top * layout.heights[at]
       const end = layout.tops[at] + bottom * layout.heights[at]
       // Clear of the controls at the foot.
@@ -256,146 +367,208 @@ export function PdfReader({
       className="fixed top-0 bottom-0 left-0 flex flex-col bg-surface-2 text-fg"
       style={{ right: notesWidth }}
     >
-      {/* On a phone the buttons have a row of their own. */}
-      <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-border bg-bg px-2 max-sm:flex-wrap max-sm:py-1">
-        <Link
-          to={bookHome(book.id)}
-          className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
-          aria-label="Back"
-        >
-          <ArrowLeft className="size-5" aria-hidden />
-        </Link>
-        <div className="min-w-0 flex-1 px-1 max-sm:basis-2/3">
-          <p className="truncate text-sm font-medium">{shortTitle(book.title)}</p>
-          <PageBox
-            current={current}
-            pages={pages}
-            onGo={(p) => navigate(`/read/${book.id}/${p}`, { replace: true })}
-          />
-        </div>
-        <MiniPlayer />
-        <div className="flex items-center gap-1 max-sm:w-full max-sm:justify-between">
-          <button
-            type="button"
-            onClick={() => changeZoom(ZOOMS[zoomIndex - 1])}
-            disabled={zoomIndex <= 0}
-            className="grid size-9 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-40"
-            aria-label="Zoom out"
-          >
-            <Minus className="size-4" aria-hidden />
-          </button>
-          <button
-            type="button"
-            onClick={() => changeZoom(1)}
-            className="w-12 rounded-md py-1 text-xs tabular-nums hover:bg-surface-2 max-sm:hidden"
-            aria-label="Fit to width"
-            title="Fit to width"
-          >
-            {Math.round(zoom * 100)}%
-          </button>
-          <button
-            type="button"
-            onClick={() => changeZoom(ZOOMS[zoomIndex + 1])}
-            disabled={zoomIndex >= ZOOMS.length - 1}
-            className="grid size-9 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-40"
-            aria-label="Zoom in"
-          >
-            <Plus className="size-4" aria-hidden />
-          </button>
-          <button
-            type="button"
-            onClick={() => void updateSettings({ pdfTheme: switchPdfTheme(dark, appDark) })}
+      <div
+        className={
+          fullPage
+            ? `absolute inset-x-0 top-0 z-30 transition-transform duration-200 motion-reduce:transition-none ${bars || panel ? '' : '-translate-y-full focus-within:translate-y-0'}`
+            : 'shrink-0'
+        }
+      >
+        {/* On a phone the buttons have a row of their own. */}
+        <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-border bg-bg px-2 max-sm:flex-wrap max-sm:py-1">
+          <Link
+            to={bookHome(book.id)}
             className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
-            aria-label={dark ? 'Light pages' : 'Dark pages'}
-            title={dark ? 'Light pages' : 'Dark pages'}
+            aria-label="Back"
           >
-            {dark ? (
-              <Sun className="size-5" aria-hidden />
-            ) : (
-              <Moon className="size-5" aria-hidden />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={text.toggle}
-            disabled={!doc}
-            className={`grid size-10 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-40 ${text.speaking ? 'text-accent' : ''}`}
-            aria-label="Read aloud"
-            aria-pressed={text.speaking}
-            title="Read aloud"
-          >
-            <Headphones className="size-5" aria-hidden />
-          </button>
-          <button
-            type="button"
-            onClick={() => void toTextView()}
-            disabled={building !== null}
-            className="grid size-10 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-40"
-            aria-label="Show as text"
-            title={book.reflow ? 'Show as text' : 'Show as text (lays out the text once)'}
-          >
-            <AlignLeft className="size-5" aria-hidden />
-          </button>
-          <button
-            type="button"
-            onClick={notesPanel.toggle}
-            className={`grid size-10 place-items-center rounded-full hover:bg-surface-2 ${notes.open ? 'text-accent' : ''}`}
-            aria-label="Notes beside the page"
-            aria-pressed={notes.open}
-            title="Notes beside the page"
-          >
-            <NotebookPen className="size-5" aria-hidden />
-          </button>
-          {book.toc.length > 0 && (
+            <ArrowLeft className="size-5" aria-hidden />
+          </Link>
+          <div className="min-w-0 flex-1 px-1 max-sm:basis-2/3">
+            <p className="truncate text-sm font-medium">{shortTitle(book.title)}</p>
+            <PageBox
+              current={current}
+              pages={pages}
+              onGo={(p) => navigate(`/read/${book.id}/${p}`, { replace: true })}
+            />
+          </div>
+          <MiniPlayer />
+          <div className="flex items-center gap-1 max-sm:w-full max-sm:justify-between">
             <button
               type="button"
-              onClick={() => setPanel(true)}
-              className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
-              aria-label="Contents"
+              onClick={() => changeZoom(ZOOMS[zoomIndex - 1])}
+              disabled={zoomIndex <= 0}
+              className="grid size-9 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-40"
+              aria-label="Zoom out"
             >
-              <List className="size-5" aria-hidden />
+              <Minus className="size-4" aria-hidden />
             </button>
-          )}
-          <NewTabButton className="grid size-10 place-items-center rounded-full hover:bg-surface-2" />
-        </div>
-      </header>
-      <TabStrip />
-
-      <div
-        ref={scroller}
-        onScroll={onScroll}
-        className="relative flex-1 overflow-auto overscroll-contain"
-        role="document"
-        aria-label={book.title}
-      >
-        {error ? (
-          <ErrorNote error={error} />
-        ) : !doc || !box.w ? (
-          <Spinner label="Opening PDF…" />
-        ) : (
-          <div
-            className="relative mx-auto"
-            style={{ height: layout.total, width: Math.max(...layout.widths) + 24 }}
-          >
-            {layout.tops.map((top, i) => (
-              <PdfPage
-                key={i}
-                doc={doc}
-                index={i}
-                root={scroller}
-                dark={dark}
-                palette={settings.palette}
-                layers={layers}
-                onLayer={text.onLayer}
-                style={{
-                  top,
-                  height: layout.heights[i],
-                  width: layout.widths[i],
-                  left: `calc(50% - ${layout.widths[i] / 2}px)`,
-                }}
-              />
-            ))}
+            <button
+              type="button"
+              onClick={() => changeZoom(1)}
+              className="w-12 rounded-md py-1 text-xs tabular-nums hover:bg-surface-2 max-sm:hidden"
+              aria-label={paged ? 'Fit to the window' : 'Fit to width'}
+              title={paged ? 'Fit to the window' : 'Fit to width'}
+            >
+              {Math.round(zoom * 100)}%
+            </button>
+            <button
+              type="button"
+              onClick={() => changeZoom(ZOOMS[zoomIndex + 1])}
+              disabled={zoomIndex >= ZOOMS.length - 1}
+              className="grid size-9 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-40"
+              aria-label="Zoom in"
+            >
+              <Plus className="size-4" aria-hidden />
+            </button>
+            <button
+              type="button"
+              onClick={() => void updateSettings({ pdfTheme: switchPdfTheme(dark, appDark) })}
+              className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
+              aria-label={dark ? 'Light pages' : 'Dark pages'}
+              title={dark ? 'Light pages' : 'Dark pages'}
+            >
+              {dark ? (
+                <Sun className="size-5" aria-hidden />
+              ) : (
+                <Moon className="size-5" aria-hidden />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={text.toggle}
+              disabled={!doc}
+              className={`grid size-10 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-40 ${text.speaking ? 'text-accent' : ''}`}
+              aria-label="Read aloud"
+              aria-pressed={text.speaking}
+              title="Read aloud"
+            >
+              <Headphones className="size-5" aria-hidden />
+            </button>
+            <button
+              type="button"
+              onClick={toggleMode}
+              className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
+              aria-label={paged ? 'Read by scrolling' : 'Read by the page'}
+              title={paged ? 'Read by scrolling' : 'Read by the page'}
+            >
+              {paged ? (
+                <ScrollText className="size-5" aria-hidden />
+              ) : (
+                <BookOpen className="size-5" aria-hidden />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => void toTextView()}
+              disabled={building !== null}
+              className="grid size-10 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-40"
+              aria-label="Show as text"
+              title={book.reflow ? 'Show as text' : 'Show as text (lays out the text once)'}
+            >
+              <AlignLeft className="size-5" aria-hidden />
+            </button>
+            <button
+              type="button"
+              onClick={notesPanel.toggle}
+              className={`grid size-10 place-items-center rounded-full hover:bg-surface-2 ${notes.open ? 'text-accent' : ''}`}
+              aria-label="Notes beside the page"
+              aria-pressed={notes.open}
+              title="Notes beside the page"
+            >
+              <NotebookPen className="size-5" aria-hidden />
+            </button>
+            {book.toc.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setPanel(true)}
+                className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
+                aria-label="Contents"
+              >
+                <List className="size-5" aria-hidden />
+              </button>
+            )}
+            <NewTabButton className="grid size-10 place-items-center rounded-full hover:bg-surface-2" />
           </div>
+        </header>
+        <TabStrip />
+      </div>
+
+      <div className="relative min-h-0 flex-1">
+        {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- tap zones; the keyboard turns pages with the arrows, space and PageUp/PageDown */}
+        <div
+          ref={scroller}
+          onScroll={onScroll}
+          className={`absolute inset-0 overflow-auto overscroll-contain ${paged && zoom <= 1 ? 'touch-pinch-zoom' : ''}`}
+          style={{ bottom: paged && text.speaking ? SPEECH : 0 }}
+          {...(paged && doc ? turning : null)}
+          role="document"
+          aria-label={book.title}
+        >
+          {error ? (
+            <ErrorNote error={error} />
+          ) : !doc || !box.w ? (
+            <Spinner label="Opening PDF…" />
+          ) : paged ? (
+            <div
+              className="relative"
+              style={{ width: spread(shown).width, height: spread(shown).height }}
+            >
+              {/* The ones before and after are drawn already, so that turning to them is instant. */}
+              {[
+                atStart ? [] : spreadOf(shown[0] - 1, pages, two),
+                shown,
+                atEnd ? [] : spreadOf(shown.at(-1)! + 1, pages, two),
+              ].flatMap((at) => {
+                if (!at.length) return []
+                const { places } = spread(at)
+                return at.map((i, n) => (
+                  <PdfPage
+                    key={i}
+                    doc={doc}
+                    index={i}
+                    root={scroller}
+                    dark={dark}
+                    palette={settings.palette}
+                    layers={layers}
+                    onLayer={text.onLayer}
+                    style={{ ...places[n], visibility: at === shown ? 'visible' : 'hidden' }}
+                  />
+                ))
+              })}
+            </div>
+          ) : (
+            <div
+              className="relative mx-auto"
+              style={{ height: layout.total, width: Math.max(...layout.widths) + 24 }}
+            >
+              {layout.tops.map((top, i) => (
+                <PdfPage
+                  key={i}
+                  doc={doc}
+                  index={i}
+                  root={scroller}
+                  dark={dark}
+                  palette={settings.palette}
+                  layers={layers}
+                  onLayer={text.onLayer}
+                  style={{
+                    top,
+                    height: layout.heights[i],
+                    width: layout.widths[i],
+                    left: `calc(50% - ${layout.widths[i] / 2}px)`,
+                  }}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+        {paged && doc && (
+          <PageControls
+            pageRef={scroller}
+            width={box.w}
+            sides={settings.tapToTurn}
+            can={{ previous: !atStart, next: !atEnd, menu: fullPage }}
+          />
         )}
       </div>
 

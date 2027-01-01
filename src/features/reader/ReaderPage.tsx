@@ -22,8 +22,6 @@ import {
   useState,
   type CSSProperties,
   type MouseEvent,
-  type PointerEvent,
-  type WheelEvent,
 } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { useBookImages, useChapterHtml, useManifest } from '../../books/hosted.ts'
@@ -49,6 +47,7 @@ import { SpeechPlayer } from '../tts/SpeechPlayer.tsx'
 import { useSpeech } from '../tts/useSpeech.ts'
 import { bookHome } from './bookHome.ts'
 import { prepareChapter } from './content.ts'
+import { PageControls } from './PageControls.tsx'
 import { FINISHED, isAtRest, savePlace, usePlaceFromElsewhere, type Rest } from './place.ts'
 import {
   countPages,
@@ -67,6 +66,7 @@ import { reflowManifest, setPdfView } from '../../books/pdfReflow.ts'
 import { PdfReader } from '../pdf/PdfReader.tsx'
 import { Sheet } from './Sheet.tsx'
 import { TocList } from './TocList.tsx'
+import { usePageTurning } from './usePageTurning.ts'
 import { useQuoteHighlights } from './useQuoteHighlights.ts'
 
 /** The bar at the top, and the tabs under it when there are any. */
@@ -562,46 +562,15 @@ function Reader({
   }, [])
 
   // Pages: tapping the sides, swiping and the mouse wheel
-  const swipeStart = useRef<{ x: number; y: number } | null>(null)
-  /** The click to come only ends a swipe, or lets go of selected text. */
-  const spentClick = useRef(false)
-  const onPointerDown = (e: PointerEvent) => {
-    spentClick.current = !!window.getSelection()?.toString()
-    swipeStart.current =
-      e.pointerType !== 'mouse' && e.isPrimary && !spentClick.current
-        ? { x: e.clientX, y: e.clientY }
-        : null
-  }
-  const onPointerUp = (e: PointerEvent) => {
-    const start = swipeStart.current
-    swipeStart.current = null
-    if (!start || window.getSelection()?.toString()) return
-    const dx = e.clientX - start.x
-    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(e.clientY - start.y)) {
-      turn(dx < 0 ? 1 : -1)
-      spentClick.current = true
-    }
-  }
-  const onPagedClick = (e: MouseEvent) => {
-    if (spentClick.current) return void (spentClick.current = false)
-    if ((e.target as Element).closest('a') || window.getSelection()?.toString()) return
-    const x = e.clientX / viewport.w
-    if (settings.tapToTurn && x < 0.3) turn(-1)
-    else if (settings.tapToTurn && x > 0.7) turn(1)
-    else if (fullPage) toggleBars()
-  }
-  /** One page a notch; a trackpad's long glide is one page too. */
-  const wheel = useRef({ last: 0, turned: 0 })
-  const onWheel = (e: WheelEvent) => {
-    const by = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX
-    if (e.ctrlKey || !by) return
-    const { last, turned } = wheel.current
-    const now = e.timeStamp
-    wheel.current.last = now
-    if (now - last < 150 && (Math.abs(by) < 100 || now - turned < 200)) return
-    wheel.current.turned = now
-    turn(by > 0 ? 1 : -1)
-  }
+  const pageRef = useRef<HTMLDivElement>(null)
+  const turning = usePageTurning({
+    turn,
+    onMiddle: () => {
+      if (fullPage) toggleBars()
+    },
+    sides: settings.tapToTurn,
+    width: viewport.w,
+  })
 
   // ---- Read aloud --------------------------------------------------------------------------
 
@@ -697,7 +666,9 @@ function Reader({
   }
 
   /** Keeps the bars up, so that it can be switched straight back. */
-  const toggleMode = () => {
+  const toggleMode = (e: MouseEvent<HTMLButtonElement>) => {
+    // The bars stay while something in them has the focus, which a click needn't leave there.
+    if (e.detail) e.currentTarget.blur()
     updateSettings({ mode: paged ? 'scroll' : 'paged' })
     setBars(true)
   }
@@ -731,6 +702,8 @@ function Reader({
     ((wordsBefore + chapterFraction * chapter.words) / Math.max(1, book.totalWords)) * 100,
   )
   const showChrome = (bars ?? !fullPage) || panel !== null || (paged && !fullPage)
+  const atStart = index === 0 && (!paged || page === 0)
+  const atEnd = index === book.chapters.length - 1 && (!paged || page >= pages - 1)
   const foot = {
     page: `${page + 1} of ${pages}`,
     time: `${minutesLeft} left in chapter`,
@@ -841,13 +814,10 @@ function Reader({
       ) : paged ? (
         // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- tap zones; the keyboard turns pages with the arrows, space and PageUp/PageDown
         <div
+          ref={pageRef}
           className="fixed inset-y-0 left-0 touch-pinch-zoom select-text"
           style={{ right: notesWidth }}
-          onClick={onPagedClick}
-          onPointerDown={onPointerDown}
-          onPointerUp={onPointerUp}
-          onPointerCancel={() => (swipeStart.current = null)}
-          onWheel={onWheel}
+          {...turning}
         >
           <div
             className="reader-paged absolute"
@@ -886,6 +856,12 @@ function Reader({
               <span className="shrink-0 tabular-nums">{foot}</span>
             </p>
           )}
+          <PageControls
+            pageRef={pageRef}
+            width={viewport.w}
+            sides={settings.tapToTurn}
+            can={{ previous: !atStart, next: !atEnd, menu: fullPage }}
+          />
         </div>
       ) : (
         <article
@@ -943,7 +919,7 @@ function Reader({
           <button
             type="button"
             onClick={() => turn(-1)}
-            disabled={index === 0 && (!paged || page === 0)}
+            disabled={atStart}
             className="grid size-9 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-30"
             aria-label={paged ? 'Previous page' : 'Previous chapter'}
           >
@@ -964,7 +940,7 @@ function Reader({
           <button
             type="button"
             onClick={() => turn(1)}
-            disabled={index === book.chapters.length - 1 && (!paged || page >= pages - 1)}
+            disabled={atEnd}
             className="grid size-9 place-items-center rounded-full hover:bg-surface-2 disabled:opacity-30"
             aria-label={paged ? 'Next page' : 'Next chapter'}
           >

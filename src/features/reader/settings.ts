@@ -102,6 +102,8 @@ export const FONT_KINDS = [
 
 export type ReaderSettings = {
   mode: ReadingMode
+  /** The same for PDFs, whose pages can be too small to read whole on some screens. */
+  pdfMode: ReadingMode
   theme: Theme
   palette: Palette
   /** Light or dark PDF pages, when it isn't as the app is. */
@@ -133,6 +135,7 @@ export type ReaderSettings = {
 
 export const DEFAULT_SETTINGS: ReaderSettings = {
   mode: 'paged',
+  pdfMode: 'scroll',
   theme: 'system',
   palette: 'default',
   font: 'literata',

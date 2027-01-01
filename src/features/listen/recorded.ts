@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { isSavedCopy, savedCopyName } from '../../books/saved.ts'
-import { inDesktopApp } from '../../fylgja/storage/folderFileStore.ts'
+import { hasComputer } from '../../fylgja/storage/computer.ts'
 import type { Recording } from './listener.ts'
 import { isTimings } from './timings.ts'
 
@@ -12,7 +12,7 @@ const headers = { 'x-urdr': '1' }
 export function useRecordedCopies(): ReadonlySet<string> {
   const { data } = useQuery({
     queryKey: ['recorded-copies'],
-    enabled: inDesktopApp(),
+    enabled: hasComputer(),
     queryFn: async () => {
       const answer = await fetch('/resources', { headers })
       return new Set(answer.ok ? ((await answer.json()) as string[]) : [])
@@ -28,7 +28,7 @@ export function useRecordingOf(book: { id: string; title: string; authors: strin
   const by = book.authors.join(', ') || undefined
   const { data: timings } = useQuery({
     queryKey: ['recording-of', id],
-    enabled: isSavedCopy(id) && inDesktopApp(),
+    enabled: isSavedCopy(id) && hasComputer(),
     queryFn: async () => {
       const name = savedCopyName(id)
       const listed = await fetch('/resources', { headers })

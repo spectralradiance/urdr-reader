@@ -443,7 +443,9 @@ export class BookSync {
       await this.add(target, batch, `Add ${n === 1 ? 'a book' : `${n} books`} from Urdr`)
       for (const [id, stored] of sent) this.books.set(id, stored)
       this.setStored()
-      logSync(`${n === 1 ? 'That ebook is' : `Those ${n} ebooks are`} now in the repository`)
+      logSync(
+        `${n === 1 ? 'That ebook is' : `Those ${n} ebooks are`} now there for your other devices`,
+      )
       batch = []
       sent = []
       bytes = 0

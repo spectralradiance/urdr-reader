@@ -12,9 +12,13 @@ import { LibraryProvider } from './fylgja/library/LibraryContext.tsx'
 import { ReaderBridge } from './fylgja/readerBridge.ts'
 import { MemoryFileStore, OpfsFileStore, type FileStore } from './fylgja/storage/fileStore.ts'
 import { FolderFileStore, inDesktopApp } from './fylgja/storage/folderFileStore.ts'
+import { Join } from './fylgja/features/settings/Join.tsx'
+import { fromComputer, isLetIn } from './fylgja/storage/computer.ts'
+import { RecordStore } from './fylgja/storage/recordStore.ts'
 import { desktopBooks } from './books/bookFolder.ts'
 import { BookSync } from './fylgja/sync/bookSync.ts'
 import { SyncProvider } from './fylgja/sync/SyncContext.tsx'
+import { connectExchange, watchExchange } from './fylgja/sync/exchange.ts'
 import { createSyncController, syncInBrowser } from './fylgja/sync/syncController.ts'
 import { router } from './router.tsx'
 
@@ -34,7 +38,7 @@ async function openFiles(): Promise<{ fs: FileStore; persistent: boolean }> {
   if (inDesktopApp())
     return { fs: await FolderFileStore.open(() => OpfsFileStore.open()), persistent: true }
   try {
-    const fs = await OpfsFileStore.open()
+    const fs = fromComputer() ? await RecordStore.open() : await OpfsFileStore.open()
     // Ask the browser not to clear the library under storage pressure. Not every browser
     // grants it; the files stay either way unless the user clears site data.
     void navigator.storage.persist?.()
@@ -47,6 +51,8 @@ async function openFiles(): Promise<{ fs: FileStore; persistent: boolean }> {
 
 async function start() {
   const root = createRoot(document.getElementById('root')!)
+  // Nothing is made here before the library arrives, or it would be there twice.
+  if (fromComputer() && !isLetIn()) return root.render(<Join />)
   try {
     const [{ fs, persistent }, SQL] = await Promise.all([
       openFiles(),
@@ -70,7 +76,14 @@ async function start() {
     )
     // The first sync comes before the bridge, however long it takes, so a new device meets the
     // books already in the repository instead of making its own copies of them.
-    const synced = syncInBrowser(sync).then(() => new ReaderBridge(library).start())
+    const joined =
+      fromComputer() && !sync.connected
+        ? connectExchange(sync).catch((e: unknown) => console.warn('Not connected yet', e))
+        : Promise.resolve()
+    watchExchange(sync)
+    const synced = joined
+      .then(() => syncInBrowser(sync))
+      .then(() => new ReaderBridge(library).start())
     await Promise.race([synced, new Promise((done) => setTimeout(done, 20_000))])
     books.start()
   } catch (e) {

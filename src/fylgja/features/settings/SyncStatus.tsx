@@ -2,9 +2,12 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useSyncExternalStore } from 'react'
 import { isLocalBook } from '../../../books/local.ts'
 import { db } from '../../../db/db.ts'
+import { forgetComputer } from '../../storage/computer.ts'
+import { inDesktopApp } from '../../storage/folderFileStore.ts'
 import { useLibrary, useLibraryVersion } from '../../library/LibraryContext.tsx'
 import { bookProgress } from '../../sync/bookSync.ts'
 import { useBookSync, useBookSyncState, useSyncState } from '../../sync/SyncContext.tsx'
+import { isExchange } from '../../sync/exchange.ts'
 import { syncLog } from '../../sync/syncLog.ts'
 import { timeAgo } from '../../ui/time.ts'
 
@@ -48,24 +51,44 @@ export function Status() {
                   : `Saving ${count(files.total)} records on this device…`)}
             {status.state === 'idle' && (last ? `Up to date. Checked ${last}.` : 'Not synced yet.')}
             {status.state === 'offline' &&
-              `Offline. Changes are kept here and sync when you’re back online.${last ? ` Last synced ${last}.` : ''}`}
+              `${isExchange(repo) ? 'Your computer can’t be reached. Changes are kept here and sync when it can.' : 'Offline. Changes are kept here and sync when you’re back online.'}${last ? ` Last synced ${last}.` : ''}`}
             {status.state === 'error' && (
               <span className="text-[var(--fg)]">
                 Sync failed: {status.message}
                 {status.needsReconnect &&
-                  ` Disconnect and ${drive ? 'sign in again' : 'connect again with a new token'}.`}
+                  (isExchange(repo) ? (
+                    <button
+                      type="button"
+                      className="ml-1 underline"
+                      onClick={() => {
+                        // What this device last agreed on with the computer stays, so nothing
+                        // deleted since then comes back.
+                        forgetComputer()
+                        location.reload()
+                      }}
+                    >
+                      Enter a new code
+                    </button>
+                  ) : (
+                    ` Disconnect and ${drive ? 'sign in again' : 'connect again with a new token'}.`
+                  ))}
               </span>
             )}
           </span>
           {files && <Bar {...files} label="Library records" />}
         </dd>
       </div>
-      <Ebooks carried={!repo?.host || repo.host === 'github'} />
+      {!(isExchange(repo) && inDesktopApp()) && (
+        <Ebooks
+          carried={!repo?.host || repo.host === 'github' || isExchange(repo)}
+          computer={isExchange(repo)}
+        />
+      )}
     </dl>
   )
 }
 
-function Ebooks({ carried }: { carried: boolean }) {
+function Ebooks({ carried, computer }: { carried: boolean; computer: boolean }) {
   const books = useBookSync()
   const state = useBookSyncState()
   const library = useLibrary()
@@ -87,8 +110,8 @@ function Ebooks({ carried }: { carried: boolean }) {
         {carried ? (
           <>
             <p>
-              {count(mine)} of {count(wanted.length)} on this device, {count(stored)} in the
-              repository.
+              {count(mine)} of {count(wanted.length)} on this device, {count(stored)}{' '}
+              {computer ? 'on your computer' : 'in the repository'}.
             </p>
             {doing && (
               <>
@@ -106,8 +129,9 @@ function Ebooks({ carried }: { carried: boolean }) {
             )}
             {!doing && stored < wanted.length && mine < wanted.length && (
               <p className="mt-1">
-                {stored === 0 ? 'None have' : 'Some haven’t'} been uploaded yet. That happens from
-                the device that has them: open Urdr there and leave it open.
+                {computer
+                  ? 'The rest have no file on your computer.'
+                  : `${stored === 0 ? 'None have' : 'Some haven’t'} been uploaded yet. That happens from the device that has them: open Urdr there and leave it open.`}
               </p>
             )}
             <label className="mt-3 flex items-center gap-2 text-[var(--fg)]">

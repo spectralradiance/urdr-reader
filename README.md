@@ -43,7 +43,8 @@ download or delete. A free book you haven't opened has a shorter one until it jo
 It also keeps your library, which used to be a separate app, Fylgja: every book you own, want
 or have read, with categories, ratings, reviews, dates, series, quotes, a yearly goal and a year
 in books. Books can be laid out under the categories of any group, with every filter still working. Each book shows which copies you have (physical, Google Play, Kobo or a local file), read from categories such as "Kobo" or "Print: Poetry shelf", and can be filtered and grouped by them, or by what is missing: books with no local file, and books you have no copy of at all. Books you open in the reader join it by themselves. It imports a Goodreads export or
-any CSV, and can sync through a Git repository of your own, Dropbox or Google Drive.
+any CSV, and can sync straight between your computer and your other devices, or through a Git repository
+of your own, Dropbox or Google Drive.
 
 Urdr is one of three Norn apps: **Verdandi Writer** is for writing and **Skuldr Social** for
 publishing and people. See [docs/PLAN.md](docs/PLAN.md) for the plan.
@@ -88,6 +89,38 @@ you can choose. Reading progress and quotes sync. Feeds don't. Nor do music play
 desktop app keeps in `music.json` in the library folder, or what you've listened to, which it adds to
 `listening.jsonl` there; Bandcamp albums are library items, and do.
 
+### Straight from your computer
+
+A phone or tablet can use the library on your computer with no service in between. In the desktop app,
+turn on **Settings → Your other devices**. Urdr then also serves itself on port 47836, to this computer
+only (`desktop/share.ts`), and a private network that your devices share passes them on to it. With
+[Tailscale](https://tailscale.com), install it on both, sign in to the same account, and run this once:
+
+```
+tailscale serve --bg 47836
+```
+
+Anything else that gives the computer an HTTPS address only your devices can reach works too; a phone
+needs HTTPS to install the app and use it offline. Don't put it on the open internet (Tailscale's
+`funnel` would).
+
+Open the address Settings shows on the device, type the code from **Add a device**, and add the page to
+the home screen. Without a code a device gets nothing but the app itself. Each device has a secret of
+its own, so one can be removed alone; `devices.json` in the app data holds only hashes of them.
+
+- The **library** is kept whole on the device, and works away from the computer. Devices and the desktop
+  window all sync with an exchange in the app data (`desktop/exchange.ts`), merging as with a repository.
+- **Ebooks** are fetched when you ask for one, or all of them if you choose so in Settings. One added on
+  the device goes into the computer's `books/` folder.
+- **Saved copies** open from the computer, and those you've opened stay on the device. Your place in
+  them doesn't sync.
+- **Music** plays from the computer. **Download** on an album or a playlist keeps it on the device.
+  Playlists, favourites and what you've heard are the same everywhere, and are changed only while the
+  computer can be reached.
+
+All of this needs Urdr open on the computer, and the computer awake. This is the only way to sync for
+now while it's on: turn it off to use a repository or a drive instead.
+
 ### Podcasts and recordings
 
 Podcasts are feeds with a page of their own, under **Listen**: there, paste a show's site, its feed or
@@ -131,8 +164,8 @@ Whatever no list leads to is under **On no list yet**. A title opens its page in
 library has on it, the lists it's on and a link to the original website. **Read** opens a book or a
 saved copy in the reader; **Online** opens the website of what has only a link.
 
-Saved copies are files in the `resources` folder in the library folder, for the desktop app. They don't
-sync. PDF, Markdown and text copies open in the reader; other kinds open in your own program for them.
+Saved copies are files in the `resources` folder in the library folder, for the desktop app and the
+devices it's shared with. They don't sync through a repository or a drive. PDF, Markdown and text copies open in the reader; other kinds open in your own program for them.
 They aren't added to your books unless you save a quote or notes from one, which need a page to be kept
 on.
 

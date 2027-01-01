@@ -237,11 +237,20 @@ db.version(8)
 export const LEGACY_DB_NAME = 'echtra'
 
 /**
+ * Dexie finds out by making the database and deleting it again. A page left in the middle of that
+ * holds on to it, and the next one would wait for it without end, so the browser is asked instead.
+ */
+async function exists(name: string): Promise<boolean> {
+  if (!('databases' in indexedDB)) return Dexie.exists(name)
+  return (await indexedDB.databases()).some((d) => d.name === name)
+}
+
+/**
  * Copies a database left under the old name into this one, then deletes the old one, so
  * nothing is copied twice. Rows already here win over old ones with the same key.
  */
 export async function migrateLegacyDatabase(target: Dexie, legacyName = LEGACY_DB_NAME) {
-  if (!(await Dexie.exists(legacyName))) return
+  if (!(await exists(legacyName))) return
   const legacy = new Dexie(legacyName)
   await legacy.open()
   const tables = await Promise.all(

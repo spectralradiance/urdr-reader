@@ -215,9 +215,11 @@ function textBook(id: string, fileName: string, data: ArrayBuffer, kind: 'md' | 
 
 /** A saved copy as a book the reader can open, worked out again only when its file changes. */
 async function savedManifest(id: string): Promise<BookManifest> {
-  const stamp = await savedCopyStamp(id)
   const known = await db.savedCopies.get(id)
-  if (known?.stamp === stamp) return known.manifest
+  // A computer that's asleep never answers, and there's no need to wait long for it then.
+  const stamp = await savedCopyStamp(id, known ? 2000 : 15_000)
+  if (known && (stamp === null || known.stamp === stamp)) return known.manifest
+  if (stamp === null) throw new Error('Your computer can’t be reached, and this isn’t kept here')
   const name = savedCopyName(id)
   const kind = kindOfCopy(name)
   if (!kind) throw new Error(`Urdr can’t show “${name}” itself`)

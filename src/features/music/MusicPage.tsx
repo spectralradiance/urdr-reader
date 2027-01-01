@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, FolderOpen, Image, ListPlus, Play, RefreshCw, Shuffle, X } from 'lucide-react'
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import { hasComputer } from '../../fylgja/storage/computer.ts'
 import { inDesktopApp } from '../../fylgja/storage/folderFileStore.ts'
 import { Cover } from '../../fylgja/ui/Cover.tsx'
 import { fieldClass } from '../../fylgja/ui/controls.tsx'
@@ -28,6 +29,8 @@ import {
 } from './collection.ts'
 import { coversFound } from './coverVersion.ts'
 import { albumGenres, artistGenres, byGenre, isMetalGenre, isNobody } from './genres.ts'
+import { DownloadAlbum, DownloadStatus } from './DownloadAlbum.tsx'
+import { canDownload, useDownloads } from './downloads.ts'
 import { hideGenre, useHiddenGenres } from './hidden.ts'
 import { listeningTotals } from './listening.ts'
 import { isMetal } from './links.ts'
@@ -45,15 +48,17 @@ import type { MusicStatus, Track } from './types.ts'
 const LIKED = 'liked'
 const HERE = 'here'
 const MISSING = 'missing'
+const DOWNLOADED = 'downloaded'
 
 /** Songs added since last time are looked for once each time the app is opened. */
 let lookedThisTime = false
 
 export function MusicPage() {
-  if (!inDesktopApp())
+  if (!hasComputer())
     return (
       <p className="mx-auto max-w-xl px-4 py-24 text-center text-muted">
-        Music is in the desktop app: a web page can’t read your music folder.
+        Music is in the desktop app, and on devices it’s shared with: a web page can’t read your
+        music folder.
       </p>
     )
   return <Music />
@@ -84,7 +89,8 @@ function Music() {
 
   useEffect(() => {
     // The first time too: it only reads, and another folder can be chosen at any point.
-    if (!data?.exists || lookedThisTime) return
+    // The computer does it for its other devices.
+    if (!inDesktopApp() || !data?.exists || lookedThisTime) return
     lookedThisTime = true
     void startScan().then((s) => queryClient.setQueryData(['music-status'], s))
   }, [data, queryClient])
@@ -140,6 +146,7 @@ function Collection({
   const artist = params.get('artist')
   const { notice, failed } = usePlayer()
   const { error } = useSaved()
+  const { kept: downloaded } = useDownloads()
 
   /** Changes part of the address; opening something is a step Back can undo, typing isn't. */
   const go = (changes: Record<string, string | null>, replace = false) =>
@@ -156,12 +163,20 @@ function Collection({
     )
 
   const folders = useMemo(() => topFolders(every), [every])
+  const show = params.get('show') ?? ''
   const tracks = useMemo(
-    () => searchTracks(folder ? every.filter((t) => t.path.startsWith(folder)) : every, query),
-    [every, folder, query],
+    () =>
+      searchTracks(
+        every.filter(
+          (t) =>
+            t.path.startsWith(folder) &&
+            (show !== DOWNLOADED || (downloaded?.has(t.path) ?? false)),
+        ),
+        query,
+      ),
+    [every, folder, query, show, downloaded],
   )
   const kept = useKept()
-  const show = params.get('show') ?? ''
   const byArtists = params.get('by') === 'artist'
   /** In the address, so that coming back from an album shows the same assortment. */
   const mix = params.get('mix')
@@ -184,7 +199,7 @@ function Collection({
     const wanted = (a: Entry) =>
       show === LIKED
         ? a.kept?.liked || kept.artists.get(nameKey(a.artist))?.liked
-        : show === HERE
+        : show === HERE || show === DOWNLOADED
           ? a.tracks.length > 0
           : show === MISSING
             ? !a.tracks.length
@@ -218,6 +233,7 @@ function Collection({
     : [...kept.artists.values()]
         .filter(
           (a) =>
+            show !== DOWNLOADED &&
             (!show || (show === LIKED ? a.liked : show === MISSING || has(a.marks, show))) &&
             fold(a.name).includes(fold(query).trim()) &&
             !merged.some((m) => nameKey(m.artist) === nameKey(a.name)),
@@ -250,6 +266,7 @@ function Collection({
                   {m}
                 </option>
               ))}
+              {canDownload() && <option value={DOWNLOADED}>Downloaded here</option>}
               <option value={HERE}>In your folder</option>
               <option value={MISSING}>Not in your folder</option>
             </select>
@@ -279,6 +296,7 @@ function Collection({
             `${status.done.toLocaleString()} of ${status.total.toLocaleString()} songs`}
         </p>
       )}
+      <DownloadStatus />
       {(status.error || error) && (
         <p role="alert" className="mt-4 rounded-md border border-border p-3 text-sm">
           {status.error ?? error}
@@ -310,9 +328,11 @@ function Collection({
             There’s no folder at {status.folder}. Albums in your catalogue can be played on
             Bandcamp.
           </span>
-          <button type="button" onClick={onChoose} className="underline">
-            Choose where your music is
-          </button>
+          {inDesktopApp() && (
+            <button type="button" onClick={onChoose} className="underline">
+              Choose where your music is
+            </button>
+          )}
         </div>
       )}
 
@@ -320,7 +340,14 @@ function Collection({
         {view === 'bandcamp' ? (
           <BandcampView query={query} onAdded={() => go({ q: null }, true)} />
         ) : !albumsOnly && (!status.known || !status.exists) ? (
-          !status.scanning && <Welcome status={status} onScan={onScan} onChoose={onChoose} />
+          !status.scanning &&
+          (inDesktopApp() ? (
+            <Welcome status={status} onScan={onScan} onChoose={onChoose} />
+          ) : (
+            <p className="py-12 text-center text-sm text-muted">
+              Your computer has no music to share yet. Choose the folder in Urdr there.
+            </p>
+          ))
         ) : loading ? (
           <Spinner />
         ) : view === 'playlists' ? (
@@ -479,23 +506,27 @@ function Collection({
               `, and ${status.unplayable.toLocaleString()} files (such as WMA) that can’t be played here`}
           </span>
           <Listened />
-          <button
-            type="button"
-            onClick={onScan}
-            disabled={status.scanning}
-            className="flex items-center gap-1.5 hover:text-fg"
-          >
-            <RefreshCw className="size-3.5" aria-hidden /> Look for new music
-          </button>
-          <button
-            type="button"
-            onClick={onChoose}
-            disabled={status.scanning}
-            className="flex items-center gap-1.5 hover:text-fg"
-          >
-            <FolderOpen className="size-3.5" aria-hidden /> Use another folder
-          </button>
-          <FindCovers status={status} onFind={onFindCovers} />
+          {inDesktopApp() && (
+            <>
+              <button
+                type="button"
+                onClick={onScan}
+                disabled={status.scanning}
+                className="flex items-center gap-1.5 hover:text-fg"
+              >
+                <RefreshCw className="size-3.5" aria-hidden /> Look for new music
+              </button>
+              <button
+                type="button"
+                onClick={onChoose}
+                disabled={status.scanning}
+                className="flex items-center gap-1.5 hover:text-fg"
+              >
+                <FolderOpen className="size-3.5" aria-hidden /> Use another folder
+              </button>
+              <FindCovers status={status} onFind={onFindCovers} />
+            </>
+          )}
         </footer>
       )}
     </>
@@ -1003,6 +1034,7 @@ function AlbumPage({
               />
             )}
             <LikeAlbum album={album} />
+            <DownloadAlbum tracks={album.tracks} />
           </div>
           <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1">
             <AlbumLinks
@@ -1151,6 +1183,7 @@ function Playlists({
       <Back label="All playlists" title={list.name} onBack={() => onChoose(null)} />
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <Actions tracks={here} />
+        <DownloadAlbum tracks={here} />
         {own && <EditPlaylist key={list.id} {...list} onDeleted={() => onChoose(null)} />}
       </div>
       {missing > 0 && (

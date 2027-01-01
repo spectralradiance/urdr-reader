@@ -6,7 +6,7 @@ import { pipeline } from 'node:stream/promises'
 import type { ReadableStream as NodeStream } from 'node:stream/web'
 
 /** A plain file name of a kind the reader opens: no folders, nothing hidden. */
-const isBook = (name: string) =>
+export const isBook = (name: string) =>
   /^[^./\\:*?"<>|][^/\\:*?"<>|]*\.(epub|pdf|md|markdown|txt)$/i.test(name) && name.length < 250
 
 /**
@@ -28,7 +28,7 @@ export async function serveBooks(
   try {
     if (encoded === undefined) {
       if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 })
-      return Response.json(await list(folder))
+      return Response.json(await listBooks(folder))
     }
     const name = decodeURIComponent(encoded)
     if (rest.length || !isBook(name)) return new Response('Not found', { status: 404 })
@@ -56,7 +56,7 @@ export async function serveBooks(
       case 'POST': {
         const next = decodeURIComponent(request.headers.get('x-urdr-name') ?? '')
         if (!isBook(next)) return new Response('Bad name', { status: 400 })
-        if ((await list(folder)).some((f) => f.name.toLowerCase() === next.toLowerCase()))
+        if ((await listBooks(folder)).some((f) => f.name.toLowerCase() === next.toLowerCase()))
           return new Response('That name is taken', { status: 409 })
         await rename(path, join(folder, next))
         break
@@ -75,7 +75,7 @@ export async function serveBooks(
   }
 }
 
-async function list(folder: string): Promise<{ name: string; size: number }[]> {
+export async function listBooks(folder: string): Promise<{ name: string; size: number }[]> {
   let names: string[]
   try {
     names = (await readdir(folder, { withFileTypes: true }))

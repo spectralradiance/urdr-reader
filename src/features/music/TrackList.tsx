@@ -1,8 +1,9 @@
-import { Heart, ListPlus, Pause, Play, X } from 'lucide-react'
+import { ArrowDownToLine, Heart, ListPlus, Pause, Play, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DoneButton, Dialog } from '../../fylgja/ui/Dialog.tsx'
 import { fieldClass } from '../../fylgja/ui/controls.tsx'
 import { clock } from './collection.ts'
+import { useDownloads } from './downloads.ts'
 import { player, usePlayer } from './player.ts'
 import { RowScope } from './RowScope.tsx'
 import { addToPlaylist, newPlaylist, toggleFavorite, useSaved } from './saved.ts'
@@ -30,6 +31,7 @@ export function TrackList({
   const current = queue[at]?.path
   const { saved } = useSaved()
   const favorites = new Set(saved?.favorites)
+  const { kept: downloaded } = useDownloads()
 
   useLayoutEffect(() => {
     const measure = () => {
@@ -103,6 +105,12 @@ export function TrackList({
                   <span className="hidden min-w-0 flex-1 truncate text-xs text-muted sm:block">
                     {t.album}
                   </span>
+                )}
+                {downloaded?.has(t.path) && (
+                  <ArrowDownToLine
+                    className="size-3.5 shrink-0 text-muted"
+                    aria-label="Downloaded"
+                  />
                 )}
                 <span className="w-12 shrink-0 text-right text-xs text-muted tabular-nums">
                   {t.seconds ? clock(t.seconds) : ''}

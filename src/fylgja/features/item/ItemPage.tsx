@@ -13,7 +13,7 @@ import { AlbumLinks } from '../../../features/music/AlbumLinks.tsx'
 import { PlayOnBandcamp } from '../../../features/music/PlayOnBandcamp.tsx'
 import { useEditions } from '../../library/editions.ts'
 import { shortTitle } from '../../../lib/format.ts'
-import { inDesktopApp } from '../../storage/folderFileStore.ts'
+import { hasComputer } from '../../storage/computer.ts'
 import { useTabTitle } from '../../../ui/tabs.ts'
 import { CREATOR_ROLE, type ItemPatch, type Library } from '../../library/library.ts'
 import { useFields, useLibrary, useLibraryVersion } from '../../library/LibraryContext.tsx'
@@ -243,8 +243,8 @@ function ItemView({ item }: { item: Item }) {
                 album={item.title}
                 bandcamp={item.externalIds.bandcamp ? item.link : undefined}
               />
-              {/* In the desktop app its page in Listen knows whether the songs are here. */}
-              {!inDesktopApp() && (
+              {/* Where there's music its page in Listen knows whether the songs are here. */}
+              {!hasComputer() && (
                 <div className="flex flex-wrap gap-2">
                   <PlayOnBandcamp
                     title={item.title}
@@ -262,7 +262,7 @@ function ItemView({ item }: { item: Item }) {
                   />
                 </div>
               )}
-              {inDesktopApp() && (
+              {hasComputer() && (
                 <Link
                   to={`/music?${new URLSearchParams({ album: `item:${item.id}` })}`}
                   className="text-sm underline"

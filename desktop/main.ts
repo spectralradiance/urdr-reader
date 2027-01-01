@@ -2,12 +2,15 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, Menu, protocol, screen, session, shell } from 'electron'
 import { serveBooks } from './books.ts'
+import { Devices } from './devices.ts'
+import { Exchange } from './exchange.ts'
 import { serveFile } from './files.ts'
 import { serveGoogleSignIn } from './googleSignIn.ts'
 import { serveLibrary } from './library.ts'
 import { Music } from './music.ts'
 import { checkHost, localRelay } from './relay.ts'
 import { openResource } from './resources.ts'
+import { PORT, serveSharing, Share } from './share.ts'
 import { Speech } from './speech.ts'
 
 /**
@@ -84,6 +87,22 @@ const speech = new Speech({
 })
 app.on('will-quit', () => speech.close())
 
+/** Syncing with the user's other devices, which is off until they turn it on. */
+const sharePort = Number(process.env.URDR_SHARE_PORT) || PORT
+const devices = new Devices(join(app.getPath('userData'), 'devices.json'))
+const exchange = new Exchange({ folder: join(app.getPath('userData'), 'exchange'), booksFolder })
+const share = new Share({
+  devices,
+  root,
+  port: sharePort,
+  exchange: (request) => exchange.serve(request),
+  music: (request) => music.serve(request),
+  resources: (request) =>
+    openResource(resourcesFolder, request, async () => 'Only on the computer itself'),
+  relay: localRelay,
+})
+app.on('will-quit', () => share.stop())
+
 // Two copies can't share one library.
 if (app.requestSingleInstanceLock()) {
   app.on('second-instance', () => {
@@ -121,6 +140,8 @@ if (app.requestSingleInstanceLock()) {
         (await openResource(resourcesFolder, request, (path) => shell.openPath(path))) ??
         (await serveGoogleSignIn(request, (url) => shell.openExternal(url))) ??
         (await music.serve(request)) ??
+        (await exchange.serve(request)) ??
+        (await serveSharing(request, share, devices, sharePort)) ??
         (await speech.serve(request)) ??
         (await localRelay(request)) ??
         serveFile(root, pathname)
@@ -129,6 +150,10 @@ if (app.requestSingleInstanceLock()) {
     allowOnly(['clipboard-sanitized-write', 'fullscreen', 'persistent-storage'])
     if (process.platform !== 'darwin') Menu.setApplicationMenu(menu())
     open()
+    devices.isOn().then(
+      (on) => (on ? share.start() : undefined),
+      (e: unknown) => console.error('Sharing with other devices couldn’t start', e),
+    )
   })
 } else app.quit()
 

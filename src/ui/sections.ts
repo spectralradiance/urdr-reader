@@ -1,4 +1,4 @@
-import { inDesktopApp } from '../fylgja/storage/folderFileStore.ts'
+import { hasComputer } from '../fylgja/storage/computer.ts'
 
 export type Section = 'read' | 'listen'
 export const SECTION_LABEL: Record<Section, string> = { read: 'Read', listen: 'Listen' }
@@ -40,8 +40,8 @@ export const musicView = (params: URLSearchParams): MusicView => {
   return asked in MUSIC_VIEWS ? (asked as MusicView) : 'albums'
 }
 
-/** The songs are on the user's computer, which a browser page can't reach. */
-export const hasMusic = inDesktopApp()
+/** The songs are on the user's computer, which only it and the devices it let in can reach. */
+export const hasMusic = hasComputer()
 
 /** Where each part of the app opens. */
 export const SECTION_HOME: Record<Section, string> = {

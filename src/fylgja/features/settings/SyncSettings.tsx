@@ -10,7 +10,9 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import type { ItemPatch } from '../../library/library.ts'
 import { useLibrary } from '../../library/LibraryContext.tsx'
+import { forgetComputer, fromComputer } from '../../storage/computer.ts'
 import { inDesktopApp } from '../../storage/folderFileStore.ts'
+import { isExchange } from '../../sync/exchange.ts'
 import { googleReady, googleSignIn } from '../../sync/googleSignIn.ts'
 import type { SyncConflict } from '../../sync/mergeRecords.ts'
 import { DRIVE_FOLDER } from '../../sync/syncController.ts'
@@ -21,6 +23,7 @@ import {
   useSyncController,
   useSyncState,
 } from '../../sync/SyncContext.tsx'
+import { OtherDevices } from './OtherDevices.tsx'
 import { Status, SyncActivity } from './SyncStatus.tsx'
 import { fieldClass } from '../../ui/controls.tsx'
 
@@ -30,12 +33,23 @@ const buttonClass =
 export function SyncSettings() {
   const { status, repo } = useSyncState()
   return (
-    <section id="sync" className="mt-10">
-      <h2 className="font-medium">Sync</h2>
-      {status.state === 'off' || !repo ? <ConnectForm /> : <Connected />}
-      <SyncActivity />
-      <Conflicts />
-    </section>
+    <>
+      {inDesktopApp() && <OtherDevices />}
+      <section id="sync" className="mt-10">
+        <h2 className="font-medium">Sync</h2>
+        {repo && status.state !== 'off' ? (
+          <Connected />
+        ) : fromComputer() ? (
+          <p className="mt-1 text-sm text-[var(--muted)]">
+            Your computer can’t be reached yet. Urdr tries again by itself.
+          </p>
+        ) : (
+          <ConnectForm />
+        )}
+        <SyncActivity />
+        <Conflicts />
+      </section>
+    </>
   )
 }
 
@@ -302,15 +316,20 @@ function Connected() {
   const [confirming, setConfirming] = useState(false)
   if (!repo) return null
   const drive = repo.host === 'dropbox' || repo.host === 'googledrive'
+  const computer = isExchange(repo)
   const busy = status.state === 'syncing' || bookProgress(bookState) !== null
 
   return (
     <div className="mt-2 grid gap-3 text-sm">
       <p>
         Syncing with{' '}
-        <a href={repo.webUrl} target="_blank" rel="noreferrer" className="underline">
-          {repo.name}
-        </a>
+        {computer ? (
+          repo.name
+        ) : (
+          <a href={repo.webUrl} target="_blank" rel="noreferrer" className="underline">
+            {repo.name}
+          </a>
+        )}
         .
       </p>
       {!repo.isPrivate && (
@@ -329,17 +348,22 @@ function Connected() {
         >
           {busy ? 'Syncing…' : 'Sync now'}
         </button>
-        {confirming ? (
+        {/* On the computer itself, that's done where sharing is turned on. */}
+        {computer && inDesktopApp() ? null : confirming ? (
           <>
             <span>
-              Stop syncing on this device? Your library stays here and in the{' '}
-              {drive ? 'drive' : 'repository'}.
+              Stop syncing on this device? Your library stays here and{' '}
+              {computer ? 'on your computer' : drive ? 'in the drive' : 'in the repository'}.
             </span>
             <button
               type="button"
               className="underline"
               onClick={() => {
-                void controller.disconnect()
+                void controller.disconnect().then(() => {
+                  if (!computer) return
+                  forgetComputer()
+                  location.reload()
+                })
                 setConfirming(false)
               }}
             >

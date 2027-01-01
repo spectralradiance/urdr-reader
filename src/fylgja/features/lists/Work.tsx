@@ -1,9 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import type { Item, Reading } from '../../model/types.ts'
-import { inDesktopApp } from '../../storage/folderFileStore.ts'
 import { ReadButton } from '../../ui/ReadButton.tsx'
-import { SavedCopy } from '../../ui/SavedCopy.tsx'
+import { canOpenCopy, SavedCopy } from '../../ui/SavedCopy.tsx'
 import { OPEN } from '../../ui/controls.tsx'
 import { webAddress } from './lists.ts'
 
@@ -45,7 +44,7 @@ export function Work({
   const { pathname, search } = useLocation()
   const [whole, setWhole] = useState(false)
   const long = Boolean(about && about.length > LONG)
-  const file = inDesktopApp() ? reading?.file : undefined
+  const file = reading?.file && canOpenCopy(reading.file) ? reading.file : undefined
   const web = webAddress(reading?.link ?? item?.link)
   const page = item ? `/item/${item.id}` : reading && `/reading/${reading.id}`
   const kind = reading?.kind ?? (item && KIND[item.type])

@@ -26,11 +26,12 @@ export function savedCopyName(id: string): string {
   return new TextDecoder().decode(Uint8Array.from(letters, (c) => c.charCodeAt(0)))
 }
 
-async function ask(id: string, method: string) {
+async function ask(id: string, method: string, signal?: AbortSignal) {
   const name = savedCopyName(id)
   const response = await fetch(`/resources/${encodeURIComponent(name)}`, {
     method,
     headers: { 'x-urdr': '1' },
+    signal,
   })
   if (response.ok) return response
   throw new Error(
@@ -42,8 +43,17 @@ async function ask(id: string, method: string) {
 
 export const savedCopyFile = async (id: string) => (await ask(id, 'GET')).blob()
 
-/** Changes when the file does, so a copy replaced by a better one is read again. */
-export async function savedCopyStamp(id: string): Promise<string> {
-  const { headers } = await ask(id, 'HEAD')
+/**
+ * Changes when the file does, so a copy replaced by a better one is read again. Null when the
+ * computer it's on can't be reached, as from a tablet that's away from it.
+ */
+export async function savedCopyStamp(id: string, patience: number): Promise<string | null> {
+  const answer = await ask(id, 'HEAD', AbortSignal.timeout(patience)).catch((e: unknown) => {
+    if (e instanceof TypeError || (e instanceof DOMException && e.name === 'TimeoutError'))
+      return null
+    throw e
+  })
+  if (!answer) return null
+  const { headers } = answer
   return `${headers.get('content-length')} ${headers.get('last-modified')}`
 }

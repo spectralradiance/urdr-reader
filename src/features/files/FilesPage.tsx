@@ -73,8 +73,7 @@ export function FilesPage() {
       </div>
       <p className="mt-1 text-sm text-muted">
         Books you can open in Urdr: your own files, and the free ones. To add more, open Discover,
-        or drop files here. Your files sync to your other devices if you’ve connected a GitHub
-        repository.
+        or drop files here. Settings says how to have them on your other devices too.
       </p>
 
       {titled.length > 0 && (

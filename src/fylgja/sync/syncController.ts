@@ -6,13 +6,14 @@ import {
   type SyncStore,
 } from '@norn-apps/git-sync'
 import type { Library } from '../library/library.ts'
+import { hosts as allHosts, syncedWith } from './exchange.ts'
 import type { SyncConflict } from './mergeRecords.ts'
 import { syncLibrary } from './syncLibrary.ts'
 import { logSync } from './syncLog.ts'
 
 /**
- * Keeps the library in step with the user's Git repository, Dropbox or Google Drive (docs/PLAN.md,
- * phase 4). The controller itself is @norn-apps/git-sync's, shared with Verdandi Writer; here are
+ * Keeps the library in step with the user's own computer (exchange.ts), Git repository, Dropbox or
+ * Google Drive (docs/PLAN.md, phase 4). The controller itself is @norn-apps/git-sync's, shared with Verdandi Writer; here are
  * Urdr's files, storage and log. Settings live in this browser; the token is stored apart from them
  * and never in the library files.
  */
@@ -63,7 +64,7 @@ const count = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'change' : 'chan
 
 export function createSyncController(
   library: Library,
-  hosts?: SyncControllerOptions<SyncConflict>['hosts'],
+  hosts: SyncControllerOptions<SyncConflict>['hosts'] = allHosts,
 ): SyncController {
   /** True while sync writes into the library, so those writes don't schedule another sync. */
   let applying = false
@@ -83,7 +84,8 @@ export function createSyncController(
           applying = false
         }
       }),
-    onSynced: ({ pulled, pushed }) => {
+    onSynced: ({ pulled, pushed, base }) => {
+      syncedWith(base.commit)
       const parts = [
         pulled.length && `${count(pulled.length)} received`,
         pushed.length && `${count(pushed.length)} sent`,
@@ -93,7 +95,7 @@ export function createSyncController(
     onFailed: (e, offline) =>
       logSync(
         offline
-          ? 'Couldn’t reach the repository; it will try again'
+          ? 'Couldn’t reach the other side; it will try again'
           : `Library sync failed: ${e instanceof Error ? e.message : String(e)}`,
         true,
       ),

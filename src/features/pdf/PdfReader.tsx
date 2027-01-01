@@ -29,6 +29,7 @@ import type { BookManifest, PdfInfo } from '../../books/types.ts'
 import type { ReadingPosition } from '../../db/db.ts'
 import { shortTitle } from '../../lib/format.ts'
 import { ErrorNote, Spinner } from '../../ui/AppShell.tsx'
+import { AmbientButton } from '../ambient/AmbientButton.tsx'
 import { MiniPlayer } from '../music/MiniPlayer.tsx'
 import { NewTabButton, TabStrip } from '../../ui/TabStrip.tsx'
 import { NotesPanel } from '../notes/NotesPanel.tsx'
@@ -392,6 +393,10 @@ export function PdfReader({
             />
           </div>
           <MiniPlayer />
+          <AmbientButton
+            className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-surface-2"
+            icon="size-5"
+          />
           <div className="flex items-center gap-1 max-sm:w-full max-sm:justify-between">
             <button
               type="button"

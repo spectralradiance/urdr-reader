@@ -209,7 +209,7 @@ export function makeEffects(ctx: BaseAudioContext) {
 }
 
 /** The sound of a large room: noise dying away over two seconds, different in each ear. */
-function hall(ctx: BaseAudioContext): AudioBuffer {
+export function hall(ctx: BaseAudioContext): AudioBuffer {
   const seconds = 2.2
   const length = Math.round(ctx.sampleRate * seconds)
   const buffer = new AudioBuffer({ numberOfChannels: 2, length, sampleRate: ctx.sampleRate })

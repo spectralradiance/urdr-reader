@@ -35,6 +35,7 @@ import { listener, useListener } from '../listen/listener.ts'
 import { ListenPill } from '../listen/ListenPlayer.tsx'
 import { useRecordingOf } from '../listen/recorded.ts'
 import { useFollowing } from '../listen/useFollowing.ts'
+import { AmbientButton } from '../ambient/AmbientButton.tsx'
 import { MiniPlayer } from '../music/MiniPlayer.tsx'
 import { NewTabButton, TabStrip } from '../../ui/TabStrip.tsx'
 import { tabsHeight, useTabsHeight, useTabTitle } from '../../ui/tabs.ts'
@@ -734,6 +735,11 @@ function Reader({
             <p className="truncate text-sm font-medium">{displayHeading(chapter.title)}</p>
           </div>
           <MiniPlayer />
+          {/* On a phone it's among the settings, to leave room for the title. */}
+          <AmbientButton
+            className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-surface-2 max-sm:hidden"
+            icon="size-5"
+          />
           {book.source.name === 'PDF' && (
             <button
               type="button"
@@ -1027,6 +1033,13 @@ function Reader({
       )}
       {panel === 'settings' && (
         <Sheet side="right" title="Reading settings" onClose={() => setPanel(null)}>
+          <div className="p-2 sm:hidden">
+            <AmbientButton
+              className="flex w-full items-center gap-2 rounded-md border border-border px-3 py-2 text-sm"
+              icon="size-5"
+              label="Background sounds"
+            />
+          </div>
           <SettingsPanel
             settings={settings}
             update={updateSettings}

@@ -23,6 +23,9 @@ same list whether or not you have the files, with links to Bandcamp, Encyclopaed
 DarkLyrics. An album whose files aren't there can be played on Bandcamp, where its page is found through
 MusicBrainz or pasted in; album pages on the website have this too.
 
+Rain, waves, fire and other background sounds can play while you read, alone or mixed. They are made by
+the browser as they play, so there is nothing to download.
+
 It also keeps your library, which used to be a separate app, Fylgja: every book you own, want
 or have read, with categories, ratings, reviews, dates, series, quotes, a yearly goal and a year
 in books. Books can be laid out under the categories of any group, with every filter still working. Books you open in the reader join it by themselves. It imports a Goodreads export or
@@ -180,6 +183,7 @@ src/db/                  Dexie (IndexedDB): positions, shelf, quotes, followed f
 src/feeds/               feed engine: RSS/Atom parsing, sources and articles in Dexie, article cleanup
 src/features/            discover, files, reader, quotes, feeds, listen (recordings and their words)
 src/features/music/      the music pages and player (the folder itself is read by desktop/music.ts)
+src/features/ambient/    the background sounds
 src/features/notes/      notes beside the page
 src/ui/tabs.ts           the desktop app's tabs
 src/fylgja/              the library: files, search index, import, Git sync, reader bridge, pages

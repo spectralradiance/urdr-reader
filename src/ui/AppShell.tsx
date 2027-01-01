@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { useLibrary, useLibraryVersion } from '../fylgja/library/LibraryContext.tsx'
 import { SyncIndicator } from '../fylgja/ui/SyncIndicator.tsx'
+import { AmbientButton } from '../features/ambient/AmbientButton.tsx'
 import { BandcampDock } from '../features/music/BandcampDock.tsx'
 import { ListenBar } from '../features/listen/ListenPlayer.tsx'
 import { MusicBar, MusicButton } from '../features/music/MusicBar.tsx'
@@ -82,6 +83,11 @@ export function AppShell() {
           <div className="ml-auto flex min-w-0 items-center gap-1">
             {/* The Music page always has the bar. */}
             {hasMusic && !onMusic && <MusicButton />}
+            <AmbientButton
+              className="rounded-md p-1.5"
+              quiet="text-muted hover:text-fg"
+              icon="size-4.5"
+            />
             <SyncIndicator />
             <NewTabButton className="rounded-md p-1.5 text-muted hover:text-fg" />
             <NavLink

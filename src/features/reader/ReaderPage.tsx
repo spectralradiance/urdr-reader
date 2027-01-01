@@ -1,12 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query'
 import {
   ArrowLeft,
+  BookOpen,
   ChevronLeft,
   ChevronRight,
   FileText,
   Headphones,
   List,
   NotebookPen,
+  ScrollText,
   Type,
   Undo2,
   X,
@@ -694,6 +696,12 @@ function Reader({
     navigate(`/read/${book.id}/${pdfPage}`, { replace: true })
   }
 
+  /** Keeps the bars up, so that it can be switched straight back. */
+  const toggleMode = () => {
+    updateSettings({ mode: paged ? 'scroll' : 'paged' })
+    setBars(true)
+  }
+
   const toggleSpeech = () => {
     if (recorded.recording) {
       if (listening) listener.stop()
@@ -799,6 +807,19 @@ function Reader({
             aria-label="Table of contents (t)"
           >
             <List className="size-5" aria-hidden />
+          </button>
+          <button
+            type="button"
+            onClick={toggleMode}
+            className="grid size-10 place-items-center rounded-full hover:bg-surface-2"
+            aria-label={paged ? 'Read by scrolling' : 'Read by the page'}
+            title={paged ? 'Read by scrolling' : 'Read by the page'}
+          >
+            {paged ? (
+              <ScrollText className="size-5" aria-hidden />
+            ) : (
+              <BookOpen className="size-5" aria-hidden />
+            )}
           </button>
           <button
             type="button"

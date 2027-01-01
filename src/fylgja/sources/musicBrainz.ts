@@ -11,7 +11,7 @@ import type { Provider, ResultDetails, SearchResult } from './provider.ts'
  * browsers don't let a page set; an installed build should send
  * "fylgja-library/<version> (https://github.com/spectralradiance/fylgja-library)".
  */
-const API = 'https://musicbrainz.org/ws/2'
+export const API = 'https://musicbrainz.org/ws/2'
 
 interface ArtistCredit {
   name: string
@@ -133,6 +133,13 @@ export function createMusicBrainz(getJson: GetJson): Provider {
   }
 }
 
-export const musicBrainz = createMusicBrainz(
-  createFetcher({ source: 'MusicBrainz', minIntervalMs: 1100, cache: defaultCache() }),
-)
+/** Everything asked of MusicBrainz goes through here, which keeps to its pace. */
+export const askMusicBrainz = createFetcher({
+  source: 'MusicBrainz',
+  minIntervalMs: 1100,
+  cache: defaultCache(),
+  // It's often busy for a few seconds.
+  retries: 4,
+})
+
+export const musicBrainz = createMusicBrainz(askMusicBrainz)

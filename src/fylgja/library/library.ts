@@ -888,6 +888,24 @@ export class Library {
     })
   }
 
+  /** Keeps where an album is on Bandcamp. A link the user gave it to anywhere else is left alone. */
+  linkBandcamp(id: string, release: { id: string; url: string }): Promise<void> {
+    return this.serial(async () => {
+      const old = this.itemFiles.get(id)
+      if (!old) throw new Error('That item is no longer in the library.')
+      await this.writeItem({
+        ...old,
+        link:
+          !old.link || /^https?:\/\/([^/]+\.)?bandcamp\.com(\/|$)/i.test(old.link)
+            ? release.url
+            : old.link,
+        externalIds: { ...old.externalIds, bandcamp: release.id },
+        updatedAt: this.now().toISOString(),
+      })
+      this.changed()
+    })
+  }
+
   /**
    * The book one of the user's files is likely to be, when its label leaves out or adds a subtitle
    * or some of the people. Only when no other book by them shares its main title, with a file or

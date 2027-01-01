@@ -1,5 +1,5 @@
 import type { BandcampRelease } from '../src/features/music/types.ts'
-import { fetchPublic, type HostCheck } from '../worker/feed.ts'
+import { fetchPublic, type HostCheck } from './feed.ts'
 
 /**
  * Reads one Bandcamp album or song page, when the user adds it, for its name, its picture's
@@ -64,6 +64,7 @@ export function parseRelease(html: string, url: string): BandcampRelease | null 
       artist: at > 0 ? named.slice(at + 5) : (meta('og:site_name') ?? ''),
       url,
       image: image && /^https:\/\/[\w.-]+\.bcbits\.com\//.test(image) ? image : undefined,
+      ...(/public_embeddable(&quot;|"):false/.test(html) && { embeds: false as const }),
     }
   } catch {
     return null

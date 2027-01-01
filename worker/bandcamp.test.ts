@@ -23,6 +23,12 @@ describe('a Bandcamp page', () => {
     expect(parseRelease(page('Song, by X', 't'), '')?.id).toBe('track/42')
   })
 
+  it('says when its player would be refused', () => {
+    const info = (on: boolean) => `<script data-embed="{&quot;public_embeddable&quot;:${on}}">`
+    expect(parseRelease(page('Song, by X') + info(false), '')?.embeds).toBe(false)
+    expect(parseRelease(page('Song, by X') + info(true), '')).not.toHaveProperty('embeds')
+  })
+
   it('is nothing when the page isn’t an album', () => {
     expect(parseRelease('<title>Hi</title>', '')).toBeNull()
     expect(parseRelease(page('A band', 'i'), '')).toBeNull()

@@ -80,4 +80,6 @@ export interface BandcampRelease {
   artist: string
   url: string
   image?: string
+  /** False when the artist lets it be played only on Bandcamp itself. */
+  embeds?: false
 }

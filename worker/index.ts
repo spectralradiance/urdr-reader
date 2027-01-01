@@ -2,9 +2,11 @@
 // routes for things the browser can't fetch itself (CORS):
 //   /proxy/feed       any RSS or Atom feed, for the web build's feed reader (see feed.ts)
 //   /proxy/substack-profile   the publications a Substack user shows publicly (substackProfile.ts)
+//   /proxy/bandcamp   what an album's page on Bandcamp says its player needs (bandcamp.ts)
 //   /proxy/gutendex   Gutendex, for on-demand imports later (fixed host, cached)
 // None is an open proxy. All are GET only and store nothing about the reader.
 
+import { lookUpBandcamp } from './bandcamp.ts'
 import { checkHostName, relayFeed } from './feed.ts'
 import { relaySubstackProfile } from './substackProfile.ts'
 
@@ -40,6 +42,9 @@ export default {
 
     if (url.pathname === '/proxy/substack-profile')
       return relaySubstackProfile(url.searchParams.get('handle'))
+
+    if (url.pathname === '/proxy/bandcamp')
+      return lookUpBandcamp(url.searchParams.get('url'), checkHostName)
 
     const upstream = UPSTREAMS[match[1]]
     if (!upstream) return new Response('Unknown upstream', { status: 404 })

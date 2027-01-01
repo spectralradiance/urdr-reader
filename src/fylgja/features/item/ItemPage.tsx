@@ -2,6 +2,7 @@ import { ArrowLeft, Check, ExternalLink, FolderPlus, Pencil, Trash2 } from 'luci
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { AlbumLinks } from '../../../features/music/AlbumLinks.tsx'
+import { PlayOnBandcamp } from '../../../features/music/PlayOnBandcamp.tsx'
 import { useEditions } from '../../library/editions.ts'
 import { shortTitle } from '../../../lib/format.ts'
 import { inDesktopApp } from '../../storage/folderFileStore.ts'
@@ -207,6 +208,25 @@ function ItemView({ item }: { item: Item }) {
                 album={item.title}
                 bandcamp={item.externalIds.bandcamp ? item.link : undefined}
               />
+              {/* In the desktop app its page in Music knows whether the songs are here. */}
+              {!inDesktopApp() && (
+                <div className="flex flex-wrap gap-2">
+                  <PlayOnBandcamp
+                    title={item.title}
+                    artist={credits.map((c) => c.person.name).join(' & ')}
+                    kept={{
+                      id: item.id,
+                      bandcamp: item.externalIds.bandcamp
+                        ? {
+                            id: item.externalIds.bandcamp,
+                            url: item.link ?? 'https://bandcamp.com',
+                          }
+                        : undefined,
+                    }}
+                    main
+                  />
+                </div>
+              )}
               {inDesktopApp() && (
                 <Link
                   to={`/music?${new URLSearchParams({ album: `item:${item.id}` })}`}

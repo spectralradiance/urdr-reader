@@ -40,6 +40,36 @@ function options() {
 }
 
 describe('Library', () => {
+  it('keeps where an album is on Bandcamp, without losing a link the user gave', async () => {
+    const fs = new MemoryFileStore()
+    const library = await Library.open(fs, SQL, options())
+    const mantle: ResultDetails = {
+      ...dune,
+      type: 'album',
+      title: 'The Mantle',
+      externalIds: { musicBrainz: 'mb' },
+      credits: [{ name: 'Agalloch', role: 'artist', externalIds: {} }],
+    }
+    const { id } = await library.save(mantle)
+    await library.linkBandcamp(id, { id: 'album/1', url: 'https://a.bandcamp.com/album/b' })
+    expect(parseItem(fs.files.get(`items/${id}.json`)!)).toMatchObject({
+      title: 'The Mantle',
+      link: 'https://a.bandcamp.com/album/b',
+      externalIds: { musicBrainz: 'mb', bandcamp: 'album/1' },
+    })
+    await library.linkBandcamp(id, { id: 'album/9', url: 'https://a.bandcamp.com/album/z' })
+    expect(library.getItem(id)).toMatchObject({
+      link: 'https://a.bandcamp.com/album/z',
+      externalIds: { bandcamp: 'album/9' },
+    })
+    await library.update(id, { link: 'https://example.com/mine' })
+    await library.linkBandcamp(id, { id: 'album/2', url: 'https://a.bandcamp.com/album/c' })
+    expect(library.getItem(id)).toMatchObject({
+      link: 'https://example.com/mine',
+      externalIds: { bandcamp: 'album/2' },
+    })
+  })
+
   it('saves a book as files and finds it again after a restart', async () => {
     const fs = new MemoryFileStore()
     const library = await Library.open(fs, SQL, options())

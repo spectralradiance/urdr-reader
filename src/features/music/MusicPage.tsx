@@ -35,6 +35,7 @@ import { has, LikeAlbum, LikeArtist, useKept } from './marks.tsx'
 import { mergeAlbums, nameKey, type Entry } from './merge.ts'
 import { Art } from './NowPlaying.tsx'
 import { player, usePlayer } from './player.ts'
+import { PlayOnBandcamp } from './PlayOnBandcamp.tsx'
 import { deletePlaylist, removeFromPlaylist, renamePlaylist, useSaved } from './saved.ts'
 import { AddDialog, TrackList } from './TrackList.tsx'
 import type { MusicStatus, Track } from './types.ts'
@@ -101,7 +102,8 @@ function Music() {
   return (
     <div className="mx-auto max-w-6xl px-4 pt-6 pb-8">
       <Collection
-        tracks={tracks.data ?? NONE}
+        // Songs found before are still listed when the folder is gone, but can't be played.
+        tracks={data.exists ? (tracks.data ?? NONE) : NONE}
         status={data}
         loading={data.known && tracks.isLoading}
         onScan={() => void act(startScan)}
@@ -135,7 +137,7 @@ function Collection({
   const query = useDeferredValue(params.get('q') ?? '')
   const albumKey = params.get('album')
   const artist = params.get('artist')
-  const { notice } = usePlayer()
+  const { notice, failed } = usePlayer()
   const { error } = useSaved()
 
   /** Changes part of the address; opening something is a step Back can undo, typing isn't. */
@@ -199,6 +201,9 @@ function Collection({
     () => (show || hiddenGenres.length ? albums.flatMap((a) => a.tracks) : tracks),
     [show, hiddenGenres, albums, tracks],
   )
+  /** The folder is gone, such as a drive that isn't plugged in, but the library has albums. */
+  const albumsOnly =
+    !status.exists && kept.albums.length > 0 && (view === 'albums' || view === 'artists')
   // An album is shown whole, even when only some of its songs match the search.
   const album = albumKey
     ? merged.find((a) => a.key === albumKey || `item:${a.kept?.id}` === albumKey)
@@ -278,19 +283,38 @@ function Collection({
       {notice && (
         <p
           role="alert"
-          className="mt-4 flex items-center gap-2 rounded-md border border-border p-3 text-sm"
+          className="mt-4 flex flex-wrap items-center gap-2 rounded-md border border-border p-3 text-sm"
         >
           <span className="flex-1">{notice}</span>
+          {failed?.album && (
+            <PlayOnBandcamp
+              key={failed.path}
+              title={failed.album}
+              artist={failed.albumArtist || failed.artist}
+              kept={mergeAlbums(toAlbums([failed]), kept.albums).find((a) => a.tracks.length)?.kept}
+            />
+          )}
           <button type="button" onClick={() => player.dismissNotice()} aria-label="Dismiss">
             <X className="size-4" aria-hidden />
           </button>
         </p>
       )}
 
+      {!status.exists && albumsOnly && (
+        <div className="mt-4 flex flex-wrap items-center gap-2 rounded-md border border-border p-3 text-sm">
+          <span className="flex-1">
+            There’s no folder at {status.folder}. Albums in your library can be played on Bandcamp.
+          </span>
+          <button type="button" onClick={onChoose} className="underline">
+            Choose where your music is
+          </button>
+        </div>
+      )}
+
       <div className="mt-6">
         {view === 'bandcamp' ? (
           <BandcampView query={query} onAdded={() => go({ q: null }, true)} />
-        ) : !status.known || !status.exists ? (
+        ) : !albumsOnly && (!status.known || !status.exists) ? (
           !status.scanning && <Welcome status={status} onScan={onScan} onChoose={onChoose} />
         ) : loading ? (
           <Spinner />
@@ -897,14 +921,13 @@ function AlbumPage({
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <Actions tracks={album.tracks} />
-            {bandcamp && (
-              <button
-                type="button"
-                onClick={() => player.openBandcamp({ ...album, ...bandcamp })}
-                className="flex items-center gap-1.5 rounded-full border border-border px-4 py-1.5 text-sm hover:bg-surface-2"
-              >
-                <Play className="size-4" aria-hidden /> Play on Bandcamp
-              </button>
+            {(bandcamp || !album.tracks.length) && (
+              <PlayOnBandcamp
+                title={album.title}
+                artist={album.artist}
+                kept={album.kept}
+                main={!album.tracks.length}
+              />
             )}
             <LikeAlbum album={album} />
           </div>

@@ -20,7 +20,8 @@ changes, by genre, album, artist, song or playlist, and Bandcamp albums in Bandc
 goes on while you read. It has foobar2000's 18-band equalizer, which also opens its presets, a few
 other effects, and visualizations: spectrum, spectrogram, oscilloscope and level meters. Albums in your library, such as ones you like, are shown in the
 same list whether or not you have the files, with links to Bandcamp, Encyclopaedia Metallum and
-DarkLyrics.
+DarkLyrics. An album whose files aren't there can be played on Bandcamp, where its page is found through
+MusicBrainz or pasted in; album pages on the website have this too.
 
 It also keeps your library, which used to be a separate app, Fylgja: every book you own, want
 or have read, with categories, ratings, reviews, dates, series, quotes, a yearly goal and a year

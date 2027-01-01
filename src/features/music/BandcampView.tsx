@@ -5,15 +5,15 @@ import { useItems, useLibrary } from '../../fylgja/library/LibraryContext.tsx'
 import type { Library } from '../../fylgja/library/library.ts'
 import { Cover } from '../../fylgja/ui/Cover.tsx'
 import { fieldClass } from '../../fylgja/ui/controls.tsx'
+import { lookUpRelease } from './findBandcamp.ts'
 import { player } from './player.ts'
 import type { BandcampRelease } from './types.ts'
 
 /** Looks the album up on its page and keeps it in the library, where it syncs like a book. */
 async function addRelease(library: Library, address: string): Promise<BandcampRelease> {
-  const wanted = /^https?:\/\//i.test(address) ? address : `https://${address}`
-  const response = await fetch(`/proxy/bandcamp?url=${encodeURIComponent(wanted)}`)
-  if (!response.ok) throw new Error(await response.text())
-  const release = (await response.json()) as BandcampRelease
+  const release = await lookUpRelease(address)
+  if (release.embeds === false)
+    throw new Error('The artist lets this album be played only on Bandcamp itself.')
   // An album already in the library, by the same name and artist, is given its Bandcamp page.
   await library.importMany(
     [

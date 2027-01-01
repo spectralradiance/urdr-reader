@@ -20,6 +20,8 @@ export interface PlayerState {
   /** The Bandcamp release whose player is open, instead of the queue. */
   bandcamp: BandcampRelease | null
   notice: string | null
+  /** The song the notice is about: its file is gone, or can't be played. */
+  failed: Track | null
 }
 
 const VOLUME = 'urdr.volume'
@@ -43,6 +45,7 @@ class Player {
     volume: savedVolume(),
     bandcamp: null,
     notice: null,
+    failed: null,
   }
   private audio: HTMLAudioElement | undefined
   private readonly listeners = new Set<() => void>()
@@ -156,11 +159,11 @@ class Player {
   /** Opens Bandcamp's own player, and quietens this one. */
   openBandcamp(release: BandcampRelease | null) {
     if (release) this.audio?.pause()
-    this.set({ bandcamp: release })
+    this.set({ bandcamp: release, ...(release && { notice: null, failed: null }) })
   }
 
   dismissNotice() {
-    this.set({ notice: null })
+    this.set({ notice: null, failed: null })
   }
 
   stop() {
@@ -177,7 +180,7 @@ class Player {
     if (!track) return
     this.recorder.begin(track)
     this.element().src = trackUrl(track)
-    this.set({ at, notice: null })
+    this.set({ at, notice: null, failed: null })
     this.resume()
   }
 
@@ -220,7 +223,11 @@ class Player {
       const next = this.state.at + 1
       const goOn = this.failures < 3 && next < this.state.queue.length
       if (goOn) this.start(next)
-      this.set({ notice: `“${track.title}” couldn’t be played.`, playing: goOn })
+      this.set({
+        notice: `“${track.title}” couldn’t be played.`,
+        failed: track,
+        playing: goOn,
+      })
     })
     sound.use(audio, this.state.volume)
     return (this.audio = audio)

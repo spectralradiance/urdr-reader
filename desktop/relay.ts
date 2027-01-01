@@ -1,10 +1,10 @@
 import { lookup } from 'node:dns/promises'
-import { lookUpBandcamp } from './bandcamp.ts'
+import { lookUpBandcamp } from '../worker/bandcamp.ts'
 import { checkHostName, fetchPublic, isPrivateIp, relayFeed } from '../worker/feed.ts'
 import { relaySubstackProfile } from '../worker/substackProfile.ts'
 
 /**
- * The Worker's /proxy routes, and ones for Bandcamp and podcasts' transcripts, run on the user's own machine: by the desktop app, and by the
+ * The Worker's /proxy routes, and one for podcasts' transcripts, run on the user's own machine: by the desktop app, and by the
  * Vite dev server. From here a feed could name something on the home network, so each host is
  * also resolved, and private addresses are refused (SSRF).
  */

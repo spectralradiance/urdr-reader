@@ -1,4 +1,5 @@
 import type { Database, SqlJsStatic, SqlValue } from 'sql.js'
+import { copyFiltersOf, type CopyFilter } from './copies.ts'
 import type { ExternalIds, Item, MediaType, Ownership, Person, Status } from '../model/types.ts'
 
 /**
@@ -43,6 +44,8 @@ CREATE TABLE item_fields (
   field_id TEXT NOT NULL,
   value TEXT NOT NULL COLLATE NOCASE
 );
+-- What each book can be filtered by, for its copies (copies.ts).
+CREATE TABLE item_copies (item_id TEXT NOT NULL, kind TEXT NOT NULL);
 CREATE TABLE quotes (item_id TEXT NOT NULL, text TEXT NOT NULL, note TEXT);
 -- One row per source ID. Not unique: two devices can save the same title before they sync,
 -- and the index must still load.
@@ -57,6 +60,7 @@ CREATE INDEX person_categories_person ON person_categories (person_id);
 CREATE INDEX item_people_item ON item_people (item_id);
 CREATE INDEX item_tags_item ON item_tags (item_id);
 CREATE INDEX item_fields_item ON item_fields (item_id, field_id);
+CREATE INDEX item_copies_item ON item_copies (item_id);
 CREATE INDEX quotes_item ON quotes (item_id);
 `
 
@@ -95,16 +99,29 @@ export const SORTS = [
 ] as const
 export type Sort = (typeof SORTS)[number]
 
-const ORDER: Record<Sort, string> = {
-  added: 'i.created_at DESC, i.id',
-  title: 'i.title COLLATE NOCASE, i.year, i.id',
-  author: `(SELECT p.name FROM item_people ip JOIN people p ON p.id = ip.person_id
-    WHERE ip.item_id = i.id ORDER BY ip.position LIMIT 1) COLLATE NOCASE NULLS LAST, i.title COLLATE NOCASE, i.id`,
-  recent: 'coalesce(i.progress_at, i.updated_at) DESC, i.id',
-  finished: 'i.finished DESC NULLS LAST, i.title COLLATE NOCASE, i.id',
-  pages: 'i.pages DESC NULLS LAST, i.title COLLATE NOCASE, i.id',
-  year: 'i.year DESC NULLS LAST, i.title COLLATE NOCASE, i.id',
-  rating: 'i.rating DESC NULLS LAST, i.title COLLATE NOCASE, i.id',
+const BY_TITLE = 'i.title COLLATE NOCASE, i.id'
+
+/** What each sort goes by, whether the highest comes first, and what settles a tie. */
+const ORDER: Record<Sort, { by: string; down: boolean; tie: string }> = {
+  added: { by: 'i.created_at', down: true, tie: 'i.id' },
+  title: { by: 'i.title COLLATE NOCASE', down: false, tie: 'i.year, i.id' },
+  author: {
+    by: `(SELECT p.name FROM item_people ip JOIN people p ON p.id = ip.person_id
+      WHERE ip.item_id = i.id ORDER BY ip.position LIMIT 1) COLLATE NOCASE`,
+    down: false,
+    tie: BY_TITLE,
+  },
+  recent: { by: 'coalesce(i.progress_at, i.updated_at)', down: true, tie: 'i.id' },
+  finished: { by: 'i.finished', down: true, tie: BY_TITLE },
+  pages: { by: 'i.pages', down: true, tie: BY_TITLE },
+  year: { by: 'i.year', down: true, tie: BY_TITLE },
+  rating: { by: 'i.rating', down: true, tie: BY_TITLE },
+}
+
+/** Items with nothing to go by are last, whichever way round the rest are. */
+function orderBy(sort: Sort, reverse = false): string {
+  const { by, down, tie } = ORDER[sort]
+  return `${by} ${down !== reverse ? 'DESC' : 'ASC'} NULLS LAST, ${tie}`
 }
 
 export interface ItemFilter {
@@ -113,6 +130,8 @@ export interface ItemFilter {
   /** Exact tag name, ignoring case. */
   tag?: string
   ownership?: Ownership
+  /** Has a copy of this kind, or is without one. */
+  copy?: CopyFilter
   /** Flagged as one of the best. */
   best?: boolean
   /** Can be read in the reader. */
@@ -126,6 +145,8 @@ export interface ItemFilter {
   /** Words to find in the title, a credited name, the notes or a quote. */
   text?: string
   sort?: Sort
+  /** The other way round from how the sort usually goes. */
+  reverse?: boolean
 }
 
 /** Matches items with any option chosen in a field. */
@@ -240,6 +261,9 @@ export class SqlIndex {
         for (const [fieldId, values] of Object.entries(fields ?? {}))
           for (const value of values)
             this.run('INSERT INTO item_fields VALUES (?, ?, ?)', [item.id, fieldId, value])
+      this.run('DELETE FROM item_copies WHERE item_id = ?', [item.id])
+      for (const kind of copyFiltersOf(item))
+        this.run('INSERT INTO item_copies VALUES (?, ?)', [item.id, kind])
       this.run('DELETE FROM quotes WHERE item_id = ?', [item.id])
       for (const q of item.quotes ?? [])
         this.run('INSERT INTO quotes VALUES (?, ?, ?)', [item.id, q.text, q.note ?? null])
@@ -277,6 +301,7 @@ export class SqlIndex {
       this.run('DELETE FROM item_people WHERE item_id = ?', [id])
       this.run('DELETE FROM item_tags WHERE item_id = ?', [id])
       this.run('DELETE FROM item_fields WHERE item_id = ?', [id])
+      this.run('DELETE FROM item_copies WHERE item_id = ?', [id])
       this.run('DELETE FROM quotes WHERE item_id = ?', [id])
       this.run("DELETE FROM external_ids WHERE owner = 'item' AND owner_id = ?", [id])
     })
@@ -337,6 +362,10 @@ export class SqlIndex {
       where.push('i.ownership = ?')
       params.push(filter.ownership)
     }
+    if (filter.copy) {
+      where.push('EXISTS (SELECT 1 FROM item_copies c WHERE c.item_id = i.id AND c.kind = ?)')
+      params.push(filter.copy)
+    }
     if (filter.readable)
       where.push(
         "EXISTS (SELECT 1 FROM external_ids e WHERE e.owner = 'item' AND e.owner_id = i.id AND e.source = 'urdr')",
@@ -385,7 +414,7 @@ export class SqlIndex {
            WHERE it.item_id = i.id ORDER BY t.name)) AS tags
       FROM items i
       ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
-      ORDER BY ${ORDER[filter.sort ?? 'added']}`,
+      ORDER BY ${orderBy(filter.sort ?? 'added', filter.reverse)}`,
       params,
     )
     const list = (s: string | null) => (s ? s.split(SEP) : [])

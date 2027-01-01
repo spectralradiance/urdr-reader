@@ -31,7 +31,7 @@ the browser as they play, so there is nothing to download.
 
 It also keeps your library, which used to be a separate app, Fylgja: every book you own, want
 or have read, with categories, ratings, reviews, dates, series, quotes, a yearly goal and a year
-in books. Books can be laid out under the categories of any group, with every filter still working. Books you open in the reader join it by themselves. It imports a Goodreads export or
+in books. Books can be laid out under the categories of any group, with every filter still working. Each book shows which copies you have (physical, Google Play, Kobo or a local file), read from categories such as "Kobo" or "Print: Poetry shelf", and can be filtered and grouped by them, or by what is missing: books with no local file, and books you have no copy of at all. Books you open in the reader join it by themselves. It imports a Goodreads export or
 any CSV, and can sync through a Git repository of your own, Dropbox or Google Drive.
 
 Urdr is one of three Norn apps: **Verdandi Writer** is for writing and **Skuldr Social** for
@@ -106,7 +106,7 @@ words on the page, so the text may be corrected, or be a published one that diff
 
 A **reading list** is a playlist for reading: books, essays and poems in the order to read them, in
 sections if you like. **Next** is the first one you haven't read. A book finished in your library
-counts as read; anything else you tick. **Arrange** moves things and sections about, and edits them.
+counts as read; anything else you tick. The top of a list says how many of its books you own. **Arrange** moves things and sections about, and edits them.
 
 A section can also show everything in a category, below what you chose for it: books in your library,
 and essays, poems, talks and films that aren't library items. A new list can start with a section for
@@ -116,8 +116,9 @@ A list can be for something you're going to write, and is then shown by how far 
 Articles kept under Writing in earlier versions become lists like this when Urdr opens.
 
 Search the page to find anything by title, author or idea, or to see one kind of thing, such as poems.
-Whatever no list leads to is under **On no list yet**. **Read** opens a book or a saved copy in the
-reader; **Online** opens what has only a link.
+Whatever no list leads to is under **On no list yet**. A title opens its page in Urdr, with what the
+library has on it, the lists it's on and a link to the original website. **Read** opens a book or a
+saved copy in the reader; **Online** opens the website of what has only a link.
 
 Saved copies are files in the `resources` folder in the library folder, for the desktop app. They don't
 sync. PDF, Markdown and text copies open in the reader; other kinds open in your own program for them.

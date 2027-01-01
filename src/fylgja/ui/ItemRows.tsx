@@ -3,9 +3,11 @@ import { useState } from 'react'
 import { Link, useLocation } from 'react-router'
 import { CategoryPicker } from '../features/categories/CategoryPicker.tsx'
 import { useEditions } from '../library/editions.ts'
+import { copiesOf } from '../library/copies.ts'
 import { useFields, useLibrary } from '../library/LibraryContext.tsx'
 import type { ItemRow } from '../library/sqlIndex.ts'
 import { BookFlag } from './BookFlag.tsx'
+import { CopyBadges } from './CopyBadges.tsx'
 import { ItemCover } from './ItemCover.tsx'
 import { ProgressBar } from './ProgressEditor.tsx'
 import { FieldChips } from './FieldPicker.tsx'
@@ -122,6 +124,7 @@ function CoverEntry({ item }: { item: ItemRow }) {
         size={item.type === 'album' ? 'aspect-square w-full' : 'aspect-2/3 w-full pt-12'}
         byline={item.people.join(', ')}
       />
+      <CopyBadges id={item.id} className="mt-1.5" />
       <span className="mt-1.5 line-clamp-2 text-sm leading-snug font-medium">{item.title}</span>
       <span className="line-clamp-1 text-xs text-[var(--muted)]">{item.people.join(', ')}</span>
     </span>
@@ -131,14 +134,17 @@ function CoverEntry({ item }: { item: ItemRow }) {
 function ListEntry({ item }: { item: ItemRow }) {
   const library = useLibrary()
   const listed = useFields().filter((f) => f.showInList)
-  const values = library.getItem(item.id)?.fields
+  const saved = library.getItem(item.id)
+  const values = saved?.fields
+  // The copies themselves say it's owned.
+  const shown = item.ownership === 'owned' && saved && copiesOf(saved).length > 0
   const hasValues = listed.some((f) => values?.[f.id])
   const state = [
     item.status !== 'none' && STATUS_LABEL[item.type][item.status],
     item.status === 'done' &&
       item.finished &&
       new Date(`${item.finished}T12:00`).toLocaleDateString(undefined, { dateStyle: 'medium' }),
-    item.ownership && OWNERSHIP_LABEL[item.ownership],
+    item.ownership && !shown && OWNERSHIP_LABEL[item.ownership],
   ].filter(Boolean)
   return (
     <span className="flex w-full items-center gap-4 py-2.5">
@@ -148,6 +154,7 @@ function ListEntry({ item }: { item: ItemRow }) {
         <span className="block text-sm text-[var(--muted)]">
           {[item.people.join(', '), item.year].filter(Boolean).join(' · ')}
         </span>
+        <CopyBadges id={item.id} className="mt-1" />
         {(item.rating || item.tags.length > 0 || hasValues) && (
           <span className="mt-1 flex flex-wrap items-center gap-1.5">
             <Stars value={item.rating} />

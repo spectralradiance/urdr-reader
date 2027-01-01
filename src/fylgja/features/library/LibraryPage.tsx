@@ -1,6 +1,7 @@
-import { FolderPlus, LayoutGrid, List, Pencil, Plus, X } from 'lucide-react'
+import { ArrowDownUp, FolderPlus, LayoutGrid, List, Pencil, Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
+import { COPY_FILTERS, type CopyFilter } from '../../library/copies.ts'
 import type { CategoryRef, ItemPatch } from '../../library/library.ts'
 import {
   useFields,
@@ -27,13 +28,13 @@ import { MEDIA_LABELS } from '../../sources/index.ts'
 import { fieldFilter } from '../../ui/FieldFilters.tsx'
 import { ItemRows, type ItemLayout, type Selection } from '../../ui/ItemRows.tsx'
 import { fieldClass } from '../../ui/controls.tsx'
-import { OWNERSHIP_LABEL, STATUS_LABEL_ANY } from '../../ui/labels.ts'
+import { COPY_LABEL, OWNERSHIP_LABEL, STATUS_LABEL_ANY } from '../../ui/labels.ts'
 import { BookPicker } from '../categories/BookPicker.tsx'
 import { CategoryPicker } from '../categories/CategoryPicker.tsx'
 import { EditCategory } from '../categories/EditCategory.tsx'
 import { NewCategory } from '../categories/NewCategory.tsx'
 import { categoryUrl } from '../categories/categoryUrl.ts'
-import { BY_TAG, categoriesIn, groupItems, type Shelf } from './grouping.ts'
+import { BUILT_IN, BY_TAG, categoriesIn, groupItems, type Shelf } from './grouping.ts'
 import { ReadingNow } from './ReadingNow.tsx'
 import { Sidebar } from './Sidebar.tsx'
 
@@ -47,6 +48,9 @@ const SORT_LABEL: Record<Sort, string> = {
   year: 'Year',
   pages: 'Length',
 }
+
+/** The copies most often asked about, beside the search; every kind is in the sidebar. */
+const COPY_MENU: readonly CopyFilter[] = ['have', 'need-local', 'none']
 
 const LAYOUT_KEY = 'urdr.library.layout'
 
@@ -84,12 +88,14 @@ export function LibraryPage() {
     status: pick(STATUSES, params.get('status')),
     personCategory: params.get('cat') || undefined,
     ownership: pick(OWNERSHIPS, params.get('own')),
+    copy: pick(COPY_FILTERS, params.get('copy')),
     fields: fieldFilter(params, fields),
     tag: params.get('tag') || undefined,
     best: params.get('best') === '1' || undefined,
     readable: params.get('here') === '1' || undefined,
     text: params.get('q') || undefined,
     sort: pick(SORTS, params.get('sort')),
+    reverse: params.get('dir') === 'back' || undefined,
   }
   // Re-run on every render: the query is a few milliseconds of SQLite, and `version`
   // above re-renders this page whenever the library changes.
@@ -104,19 +110,26 @@ export function LibraryPage() {
     { id: BY_TAG, options: tags.map((t) => t.name) },
     ...fields.map((f) => ({ id: f.id, options: f.options })),
   ].find((g) => g.id === params.get('group'))
+  const builtIn = BUILT_IN.find((g) => g.id === params.get('group'))
   /** What's chosen within that same group, which leaves just the one heading. */
   const within = grouping?.id === BY_TAG ? filter.tag : filter.fields?.[grouping?.id ?? '']
   const narrowed = items.length < total
-  const shelves =
-    grouping &&
-    groupItems(
-      items,
-      within && within !== ANY_OPTION
-        ? grouping.options.filter((o) => o.toLowerCase() === within.toLowerCase())
-        : grouping.options,
-      categoriesIn(library, grouping.id),
+  const laidOut =
+    (builtIn && groupItems(items, builtIn.headings, builtIn.of(library))) ??
+    (grouping &&
+      groupItems(
+        items,
+        within && within !== ANY_OPTION
+          ? grouping.options.filter((o) => o.toLowerCase() === within.toLowerCase())
+          : grouping.options,
+        categoriesIn(library, grouping.id),
+      ))
+  const shelves = laidOut?.filter(
+    (s) =>
+      s.items.length > 0 ||
       // Empty headings show where books are wanting, but only get in the way of a search.
-    ).filter((s) => s.items.length > 0 || (s.name !== null && !narrowed))
+      (s.name !== null && !narrowed && !builtIn),
+  )
 
   const set = (name: string, value: string | undefined) => {
     const next = new URLSearchParams(params)
@@ -170,12 +183,13 @@ export function LibraryPage() {
     ...(filter.type ? [{ param: 'type', label: MEDIA_LABELS[filter.type].plural }] : []),
     ...(filter.status ? [{ param: 'status', label: STATUS_LABEL_ANY[filter.status] }] : []),
     ...(filter.ownership ? [{ param: 'own', label: OWNERSHIP_LABEL[filter.ownership] }] : []),
+    ...(filter.copy ? [{ param: 'copy', label: COPY_LABEL[filter.copy] }] : []),
     ...(filter.best ? [{ param: 'best', label: 'Favorites' }] : []),
     ...(filter.readable ? [{ param: 'here', label: 'Can be read here' }] : []),
     ...(filter.personCategory ? [{ param: 'cat', label: `Author: ${filter.personCategory}` }] : []),
   ]
 
-  const filterKey = [...params].filter(([k]) => !['q', 'sort', 'group'].includes(k)).join()
+  const filterKey = [...params].filter(([k]) => !['q', 'sort', 'dir', 'group'].includes(k)).join()
 
   const toggle = (id: string) => {
     const next = new Set(chosen)
@@ -260,9 +274,29 @@ export function LibraryPage() {
             className={`${fieldClass} min-w-0 flex-1 basis-56 touch:basis-40`}
           />
           <select
+            aria-label="Filter by copy"
+            value={filter.copy ?? ''}
+            onChange={(e) => set('copy', e.target.value)}
+            className={fieldClass}
+          >
+            <option value="">With or without a copy</option>
+            {COPY_FILTERS.filter((c) => COPY_MENU.includes(c) || c === filter.copy).map((c) => (
+              <option key={c} value={c}>
+                {COPY_LABEL[c]}
+              </option>
+            ))}
+          </select>
+          <select
             aria-label="Sort by"
             value={filter.sort ?? 'added'}
-            onChange={(e) => set('sort', e.target.value === 'added' ? undefined : e.target.value)}
+            onChange={(e) => {
+              const next = new URLSearchParams(params)
+              if (e.target.value === 'added') next.delete('sort')
+              else next.set('sort', e.target.value)
+              // Each sort begins the usual way round.
+              next.delete('dir')
+              setParams(next, { replace: true })
+            }}
             className={fieldClass}
           >
             {SORTS.map((s) => (
@@ -271,14 +305,29 @@ export function LibraryPage() {
               </option>
             ))}
           </select>
+          <button
+            type="button"
+            className={`${quiet} ${filter.reverse ? 'border-[var(--accent)] bg-[var(--surface-2)]' : ''}`}
+            aria-label="Reverse the order"
+            aria-pressed={filter.reverse ?? false}
+            title="Reverse the order"
+            onClick={() => set('dir', filter.reverse ? undefined : 'back')}
+          >
+            <ArrowDownUp aria-hidden size={16} />
+          </button>
           <select
             aria-label="Group by"
-            value={grouping?.id ?? ''}
+            value={builtIn?.id ?? grouping?.id ?? ''}
             onChange={(e) => set('group', e.target.value)}
             className={`${fieldClass} max-w-56 touch:max-lg:max-w-44`}
           >
             <option value="">Not grouped</option>
             <option value={BY_TAG}>By category</option>
+            {BUILT_IN.map((g) => (
+              <option key={g.id} value={g.id}>
+                By {g.label}
+              </option>
+            ))}
             {fields
               .filter((f) => f.options.length > 0)
               .map((f) => (
@@ -352,8 +401,9 @@ export function LibraryPage() {
           </p>
         ) : shelves ? (
           <Shelves
-            key={grouping.id}
+            key={builtIn?.id ?? grouping?.id}
             shelves={shelves}
+            rest={builtIn?.rest}
             searching={Boolean(filter.text)}
             layout={layout}
             selection={chosen ? { ids: chosen, toggle } : undefined}
@@ -491,11 +541,14 @@ function SelectionBar({
 /** Books under each category's heading. The ones in no category start folded away, except in a search. */
 function Shelves({
   shelves,
+  rest = 'In none of these',
   searching,
   layout,
   selection,
 }: {
   shelves: Shelf[]
+  /** What to call the books under no heading. */
+  rest?: string
   searching: boolean
   layout: ItemLayout
   selection?: Selection
@@ -507,7 +560,7 @@ function Shelves({
       className="mt-6"
     >
       <summary className="cursor-pointer border-b border-[var(--border)] pb-1.5 text-lg font-semibold">
-        {name ?? 'In none of these'}{' '}
+        {name ?? rest}{' '}
         <span className="text-sm font-normal text-[var(--muted)]">{items.length}</span>
       </summary>
       {items.length > 0 ? (

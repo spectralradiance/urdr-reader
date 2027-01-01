@@ -1,3 +1,4 @@
+import { copyFiltersOf } from '../../library/copies.ts'
 import type { Library } from '../../library/library.ts'
 import type {
   ArticleStage,
@@ -16,6 +17,10 @@ export const STAGES: { stage?: ArticleStage; heading: string; choice: string }[]
   { stage: 'idea', heading: 'For writing one day', choice: 'Yes, an idea for now' },
   { stage: 'written', heading: 'For what’s written', choice: 'Yes, and it’s written' },
 ]
+
+/** A link, if it's to a website. */
+export const webAddress = (link: string | undefined) =>
+  link && /^https?:\/\//i.test(link) && URL.canParse(link) ? link : undefined
 
 /** What a list's entry is of, as the library has it now. */
 export interface Listed {
@@ -43,6 +48,18 @@ export function listed(
     reading,
     read: Boolean(entry.done) || item?.status === 'done',
   }
+}
+
+/**
+ * How many of the books on a list the user has, each counted once however often it's on it. A book
+ * that isn't a library item is one they have when there's a saved copy of it.
+ */
+export function booksOwned(works: readonly Pick<Listed, 'item' | 'reading'>[]) {
+  const books = new Map<string, boolean>()
+  for (const { item, reading } of works)
+    if (item?.type === 'book') books.set(item.id, copyFiltersOf(item).includes('have'))
+    else if (!item && reading?.kind === 'Book') books.set(reading.id, Boolean(reading.file))
+  return { books: books.size, owned: [...books.values()].filter(Boolean).length }
 }
 
 /** The list's places in order: before any section (undefined), then each section's ID. */

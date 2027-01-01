@@ -1,17 +1,21 @@
 import { useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import type { Item, Reading } from '../../model/types.ts'
 import { inDesktopApp } from '../../storage/folderFileStore.ts'
 import { ReadButton } from '../../ui/ReadButton.tsx'
 import { SavedCopy } from '../../ui/SavedCopy.tsx'
 import { OPEN } from '../../ui/controls.tsx'
+import { webAddress } from './lists.ts'
 
 export const quiet = 'underline text-[var(--muted)] hover:text-[var(--fg)]'
 /** Longer than this is cut short until it's asked for. */
 const LONG = 220
 const KIND = { book: 'Book', album: 'Album', movie: 'Film' }
 
-/** One thing to read, in a list or below one, with one way to open it whatever it is. */
+/**
+ * One thing to read, in a list or below one, with one way to open it whatever it is. Its title goes
+ * to its own page in the app.
+ */
 export function Work({
   title,
   by,
@@ -38,30 +42,26 @@ export function Work({
   end?: ReactNode
   onError: (message: string | null) => void
 }) {
+  const { pathname, search } = useLocation()
   const [whole, setWhole] = useState(false)
   const long = Boolean(about && about.length > LONG)
   const file = inDesktopApp() ? reading?.file : undefined
-  const address = reading?.link ?? item?.link
-  const web = address && /^https?:\/\//i.test(address) ? address : undefined
+  const web = webAddress(reading?.link ?? item?.link)
+  const page = item ? `/item/${item.id}` : reading && `/reading/${reading.id}`
   const kind = reading?.kind ?? (item && KIND[item.type])
-  const name = 'text-left font-medium underline'
   return (
     <li className="flex items-start gap-3 py-2.5 text-sm">
       {lead}
       <div className="min-w-0 flex-1">
         <span className={muted ? 'text-[var(--muted)]' : ''}>
-          {item ? (
-            <Link to={`/item/${item.id}`} className={name}>
+          {page ? (
+            <Link
+              to={page}
+              state={{ from: pathname + search }}
+              className="text-left font-medium underline"
+            >
               {title}
             </Link>
-          ) : file ? (
-            <SavedCopy file={file} className={name} onError={onError}>
-              {title}
-            </SavedCopy>
-          ) : web ? (
-            <a href={web} target="_blank" rel="noreferrer" className={name}>
-              {title}
-            </a>
           ) : (
             <span className="font-medium">{title}</span>
           )}

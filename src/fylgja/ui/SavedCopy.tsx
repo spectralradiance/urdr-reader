@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { kindOfCopy, savedCopyId } from '../../books/saved.ts'
 import { useRecordedCopies } from '../../features/listen/recorded.ts'
@@ -10,13 +9,11 @@ export function SavedCopy({
   file,
   className,
   onError,
-  children = 'Read',
 }: {
   file: string | undefined
   className: string
   /** Null when it opened. */
   onError: (message: string | null) => void
-  children?: ReactNode
 }) {
   const { pathname, search } = useLocation()
   const recorded = useRecordedCopies()
@@ -30,7 +27,7 @@ export function SavedCopy({
         className={className}
         onClickCapture={() => leftFor(id, pathname + search)}
       >
-        {children}
+        Read
       </Link>
     )
   }
@@ -45,7 +42,7 @@ export function SavedCopy({
         )
       }
     >
-      {children}
+      Read
     </button>
   )
 }

@@ -1,3 +1,4 @@
+import type { CopyFilter } from '../library/copies.ts'
 import type { MediaType, Ownership, Role, Status } from '../model/types.ts'
 
 /** Status names depend on the media: you read a book but listen to an album. */
@@ -40,6 +41,20 @@ export const OWNERSHIP_LABEL: Record<Ownership, string> = {
   sample: 'Sample',
   wishlist: 'Wishlist',
   'not-owned': 'Not owned',
+}
+
+export const COPY_LABEL: Record<CopyFilter, string> = {
+  have: 'Have a copy',
+  physical: 'Physical',
+  digital: 'Digital',
+  'google-play': 'Google Play',
+  kobo: 'Kobo',
+  local: 'Local file',
+  drive: 'Drive',
+  'need-local': 'Need a local file',
+  'paper-only': 'Only on paper',
+  elsewhere: 'Digital, kept elsewhere',
+  none: 'No copy at all',
 }
 
 export const TYPE_LABEL: Record<MediaType, string> = {

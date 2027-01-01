@@ -1,6 +1,7 @@
 import { Info } from 'lucide-react'
 import { Link } from 'react-router'
 import { useLibrary, useLibraryVersion } from '../../library/LibraryContext.tsx'
+import { CopyBadges } from '../../ui/CopyBadges.tsx'
 import { ItemCover } from '../../ui/ItemCover.tsx'
 import { ICON_BUTTON, ReadButton } from '../../ui/ReadButton.tsx'
 
@@ -34,6 +35,7 @@ export function ReadingNow() {
                 {row.title}
               </Link>
               <p className="truncate text-sm text-[var(--muted)]">{row.people.join(', ')}</p>
+              <CopyBadges id={row.id} className="mt-1" />
               <p className="mt-1 text-sm">{row.percent ?? 0}%</p>
             </div>
             <Link

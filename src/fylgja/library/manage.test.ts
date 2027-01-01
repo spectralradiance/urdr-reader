@@ -237,6 +237,19 @@ describe('filtering and sorting', () => {
       '100% Pure_Fiction',
       'OK Computer',
     ])
+
+    // The other way round, those with nothing to go by are still last.
+    for (const sort of ['year', 'rating'] as const) {
+      const usual = library.query({ sort })
+      const back = library.query({ sort, reverse: true })
+      const known = (rows: typeof usual) => rows.filter((r) => r[sort] !== undefined)
+      expect(known(back).map((r) => r[sort])).toEqual(
+        known(usual)
+          .map((r) => r[sort])
+          .toReversed(),
+      )
+      expect(back.slice(0, known(back).length)).toEqual(known(back))
+    }
   })
 
   it('counts tags across items, merging case, and drops unused ones', async () => {

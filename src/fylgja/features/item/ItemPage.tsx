@@ -16,6 +16,7 @@ import { RatingInput, StatusPicker, fieldClass } from '../../ui/controls.tsx'
 import { OWNERSHIP_LABEL, ROLE_LABEL, TYPE_LABEL } from '../../ui/labels.ts'
 import { categoryUrl } from '../categories/categoryUrl.ts'
 import { BookFlag } from '../../ui/BookFlag.tsx'
+import { CopyBadges } from '../../ui/CopyBadges.tsx'
 import { ItemCover } from '../../ui/ItemCover.tsx'
 import { ProgressBar, ProgressEditor } from '../../ui/ProgressEditor.tsx'
 import { ReadButton } from '../../ui/ReadButton.tsx'
@@ -122,6 +123,7 @@ function ItemView({ item }: { item: Item }) {
               .filter(Boolean)
               .join(' · ')}
           </p>
+          <CopyBadges id={item.id} places className="my-1.5" />
           {item.series && (
             <p className="text-sm text-[var(--muted)]">
               {item.series.number ? `Book ${item.series.number} of ` : 'Part of '}

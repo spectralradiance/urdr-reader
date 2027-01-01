@@ -14,6 +14,7 @@ import { EntriesDialog, ListDialog, SectionDialog, WordsDialog } from './ListDia
 import { quiet, Work } from './Work.tsx'
 import {
   alsoUnder,
+  booksOwned,
   entriesIn,
   inOrder,
   listed,
@@ -31,6 +32,9 @@ const works = (n: number) => `${n} ${n === 1 ? 'work' : 'works'}`
 const SHORT = 30
 /** As many as are worth looking through; the search narrows the rest. */
 const FOUND = 60
+
+/** Sections opened or closed since the app started, to be as they were on coming back to a list. */
+const sectionsOpen = new Map<string, boolean>()
 
 type Change = (change: ListPatch | ((list: ReadingList) => ListPatch)) => void
 
@@ -291,6 +295,7 @@ function List({ list }: { list: ReadingList }) {
   const library = useLibrary()
   const all = useListed()(list)
   const next = all.find((x) => !x.read)
+  const { books, owned } = booksOwned(all)
   const [, setParams] = useSearchParams()
   const [arranging, setArranging] = useState(false)
   const [dialog, setDialog] = useState<'edit' | 'section' | null>(null)
@@ -316,7 +321,10 @@ function List({ list }: { list: ReadingList }) {
       <h1 className="mt-2 text-2xl font-semibold">{list.title}</h1>
       {list.about && <p className="mt-2 text-sm whitespace-pre-wrap">{list.about}</p>}
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-        <span className="text-[var(--muted)]">{works(all.length)}</span>
+        <span className="text-[var(--muted)]">
+          {works(all.length)}
+          {books > 0 && ` · ${owned} of ${books} ${books === 1 ? 'book' : 'books'} owned`}
+        </span>
         <button
           type="button"
           aria-pressed={arranging}
@@ -421,7 +429,8 @@ function Section({
   onError: (message: string | null) => void
 }) {
   const library = useLibrary()
-  const [open, setOpen] = useState(startOpen)
+  const place = `${list.id}/${section?.id ?? ''}`
+  const [open, setOpen] = useState(sectionsOpen.get(place) ?? startOpen)
   const [dialog, setDialog] = useState<'add' | 'new' | 'edit' | null>(null)
   const id = `section-${section?.id ?? 'none'}`
   const topic = section?.topic
@@ -436,7 +445,10 @@ function Section({
               type="button"
               aria-expanded={open}
               aria-controls={id}
-              onClick={() => setOpen(!open)}
+              onClick={() => {
+                sectionsOpen.set(place, !open)
+                setOpen(!open)
+              }}
               className="flex w-full items-center gap-2 py-1 text-left"
             >
               <ChevronRight

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Item, ReadingList } from '../../model/types.ts'
-import { inOrder, listed, moveEntry, putIn, shift } from './lists.ts'
+import type { Item, Reading, ReadingList } from '../../model/types.ts'
+import { booksOwned, inOrder, listed, moveEntry, putIn, shift, webAddress } from './lists.ts'
 
 const list: ReadingList = {
   v: 1,
@@ -67,4 +67,31 @@ describe('a reading list’s order', () => {
       read: false,
     })
   })
+})
+
+it('opens only links to websites', () => {
+  expect(webAddress('https://example.org/essay')).toBe('https://example.org/essay')
+  for (const link of [undefined, '', 'example.org', 'https://', 'javascript:alert(1)'])
+    expect(webAddress(link)).toBeUndefined()
+})
+
+it('counts the books on a list that the user has, each once', () => {
+  const item = (id: string, more: Partial<Item> = {}) => ({
+    item: { id, type: 'book', tags: [], externalIds: {}, ...more } as unknown as Item,
+  })
+  const reading = (id: string, more: Partial<Reading>) => ({ reading: { id, ...more } as Reading })
+  const owned = item('a', { ownership: 'owned' })
+  expect(
+    booksOwned([
+      owned,
+      owned,
+      item('b', { externalIds: { urdr: 'epub-0123456789abcdef' } }),
+      item('c', { ownership: 'wishlist' }),
+      item('d', { type: 'album', ownership: 'owned' }),
+      reading('e', { kind: 'Book', file: 'E.pdf' }),
+      reading('f', { kind: 'Book' }),
+      reading('g', { kind: 'Essay', file: 'G.pdf' }),
+      {},
+    ]),
+  ).toEqual({ books: 5, owned: 3 })
 })

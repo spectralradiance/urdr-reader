@@ -1,6 +1,7 @@
 import { Plus } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
+import { COPY_FILTERS, copyFiltersOf, type CopyFilter } from '../../library/copies.ts'
 import {
   useFields,
   useItems,
@@ -16,7 +17,7 @@ import {
   type FieldDef,
 } from '../../model/types.ts'
 import { MEDIA_LABELS } from '../../sources/index.ts'
-import { OWNERSHIP_LABEL, STATUS_LABEL, STATUS_LABEL_ANY } from '../../ui/labels.ts'
+import { COPY_LABEL, OWNERSHIP_LABEL, STATUS_LABEL, STATUS_LABEL_ANY } from '../../ui/labels.ts'
 
 interface Entry {
   /** The address parameter it sets, when not its group's own. */
@@ -24,7 +25,24 @@ interface Entry {
   value: string
   label: string
   count: number
+  /** How far in it goes, when it's one of those that make up an entry above. */
+  depth?: 0 | 1 | 2
 }
+
+const COPY_DEPTH: Record<CopyFilter, 0 | 1 | 2> = {
+  have: 0,
+  physical: 1,
+  digital: 1,
+  'google-play': 2,
+  kobo: 2,
+  local: 2,
+  drive: 2,
+  'need-local': 0,
+  'paper-only': 1,
+  elsewhere: 1,
+  none: 1,
+}
+const INDENT = ['pl-2', 'pl-5', 'pl-8']
 
 /** Adds one to each key's count. */
 function tally(keys: Iterable<string | undefined>): Map<string, number> {
@@ -39,7 +57,7 @@ export function Sidebar({
   folded = false,
 }: {
   onNewCategory: () => void
-  /** Only the first group starts open: for narrow screens, where the books are below all this. */
+  /** Only favorites and the kinds of copy start open: for narrow screens, where the books are below all this. */
   folded?: boolean
 }) {
   const library = useLibrary()
@@ -57,6 +75,12 @@ export function Sidebar({
   const types = tally(everything.map((i) => i.type))
   const statuses = tally(items.map((i) => i.status))
   const owned = tally(items.map((i) => i.ownership))
+  const copies = tally(
+    items.flatMap((row) => {
+      const item = library.getItem(row.id)
+      return item ? copyFiltersOf(item) : []
+    }),
+  )
   const readable = items.filter((i) => i.readerId).length
   const onlyBooks = items.every((i) => i.type === 'book')
   const statusLabel = onlyBooks ? STATUS_LABEL.book : STATUS_LABEL_ANY
@@ -113,6 +137,17 @@ export function Sidebar({
           }))}
         />
       )}
+      <Group
+        title="Your copy"
+        param="copy"
+        open
+        entries={COPY_FILTERS.filter((c) => copies.has(c)).map((c) => ({
+          value: c,
+          label: COPY_LABEL[c],
+          count: copies.get(c) ?? 0,
+          depth: COPY_DEPTH[c],
+        }))}
+      />
       <Group
         title="Categories"
         param="tag"
@@ -209,7 +244,7 @@ function Group({
                   if (!on) next.set(own, e.value)
                   setParams(next)
                 }}
-                className={`flex w-full items-baseline gap-2 rounded-md px-2 py-1 text-left touch:items-center ${
+                className={`flex w-full items-baseline gap-2 rounded-md py-1 pr-2 text-left touch:items-center ${INDENT[e.depth ?? 0]} ${
                   on ? 'bg-[var(--accent)] text-[var(--accent-fg)]' : 'hover:bg-[var(--surface-2)]'
                 }`}
               >

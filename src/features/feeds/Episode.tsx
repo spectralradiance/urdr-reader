@@ -4,7 +4,8 @@ import { Link } from 'react-router'
 import { savedCopyId } from '../../books/saved.ts'
 import type { Article, Source } from '../../db/db.ts'
 import { ReadingDialog } from '../../fylgja/features/topics/ReadingDialog.tsx'
-import { useFields, useLibrary, useLibraryVersion } from '../../fylgja/library/LibraryContext.tsx'
+import { readingGroup } from '../../fylgja/features/topics/topics.ts'
+import { useLibrary, useLibraryVersion } from '../../fylgja/library/LibraryContext.tsx'
 import { tabsHeight } from '../../ui/tabs.ts'
 import { listener, useListener } from '../listen/listener.ts'
 import type { TranscriptJob } from '../listen/speechTypes.ts'
@@ -249,7 +250,7 @@ function MakeTranscript({ transcript }: { transcript: Words }) {
   )
 }
 
-/** Puts the words and the recording among the library's resources, under topics. */
+/** Puts the words and the recording among the library's resources. */
 function SaveToLibrary({
   article,
   source,
@@ -261,7 +262,6 @@ function SaveToLibrary({
 }) {
   const library = useLibrary()
   useLibraryVersion()
-  const fields = useFields()
   const [open, setOpen] = useState(false)
   const link = article.url ?? article.audio!.url
   const title = article.title ?? 'Untitled'
@@ -274,10 +274,7 @@ function SaveToLibrary({
         In your library
       </Link>
     )
-  const uses = (id: string) => readings.filter((r) => r.fields?.[id]?.length).length
-  const group = fields.toSorted((a, b) => uses(b.id) - uses(a.id))[0]
-  // Resources are found by topic, so without any there's nowhere to put it.
-  if (!group || !transcript.timings) return null
+  if (!transcript.timings) return null
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className={chip}>
@@ -285,7 +282,7 @@ function SaveToLibrary({
       </button>
       {open && (
         <ReadingDialog
-          group={group}
+          group={readingGroup(library)}
           start={{
             title,
             by: source?.title,

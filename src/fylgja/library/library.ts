@@ -2,12 +2,12 @@ import type { SqlJsStatic } from 'sql.js'
 import {
   FLAGGED_GROUP,
   type ArticleGoal,
-  type ArticleSource,
   type ExternalIds,
   type FieldDef,
   type FieldValues,
   type Goal,
   type Item,
+  type ListTopic,
   type MediaType,
   type Ownership,
   type Person,
@@ -47,6 +47,7 @@ import {
   listPath,
   toFileText,
 } from '../storage/files.ts'
+import { listOf } from './articles.ts'
 import { SqlIndex, type ItemFilter, type ItemRow, type TagCount } from './sqlIndex.ts'
 
 /** A file that couldn't be read at launch. It stays on disk untouched. */
@@ -60,14 +61,11 @@ export interface LibraryOptions {
   newId?: () => string
 }
 
-/** What the user can change on an article to write. A new source has an empty ID. */
-export type ArticlePatch = Partial<Pick<ArticleGoal, 'title' | 'about' | 'stage'>> & {
-  sources?: ArticleSource[]
-}
-
 /** What the user can change on an essay, poem or talk. Empty text clears a field. */
 /** What the user can change on a reading list. A new section or entry has an empty ID. */
-export type ListPatch = Partial<Pick<ReadingList, 'title' | 'about' | 'sections' | 'entries'>>
+export type ListPatch = Partial<
+  Pick<ReadingList, 'title' | 'about' | 'stage' | 'sections' | 'entries'>
+>
 
 export type ReadingPatch = Partial<
   Pick<Reading, 'title' | 'by' | 'kind' | 'link' | 'file' | 'about' | 'fields'>
@@ -348,7 +346,6 @@ export class Library {
   private readonly personFiles = new Map<string, Person>()
   private readonly fieldFiles = new Map<string, FieldDef>()
   private readonly goalFiles = new Map<string, Goal>()
-  private readonly articleFiles = new Map<string, ArticleGoal>()
   private readonly readingFiles = new Map<string, Reading>()
   private readonly listFiles = new Map<string, ReadingList>()
   private fieldsCache: FieldDef[] | null = null
@@ -373,11 +370,13 @@ export class Library {
     const library = new Library(fs, SqlIndex.create(SQL), options)
     await library.load(FIELDS_DIR, parseField, (f) => library.fieldFiles.set(f.id, f))
     await library.load(GOALS_DIR, parseGoal, (g) => library.goalFiles.set(g.id, g))
-    await library.load(ARTICLES_DIR, parseArticle, (a) => library.articleFiles.set(a.id, a))
     await library.load(READINGS_DIR, parseReading, (r) => library.readingFiles.set(r.id, r))
     await library.load(LISTS_DIR, parseList, (l) => library.listFiles.set(l.id, l))
     await library.load(PEOPLE_DIR, parsePerson, (p) => library.putPerson(p))
     await library.load(ITEMS_DIR, parseItem, (i) => library.putItem(i))
+    const articles: ArticleGoal[] = []
+    await library.load(ARTICLES_DIR, parseArticle, (a) => articles.push(a))
+    for (const article of articles) await library.takeIn(article)
     return library
   }
 
@@ -500,6 +499,7 @@ export class Library {
       if (content === null) await this.fs.remove(path)
       else await this.fs.write(path, content)
     }
+    const articles: ArticleGoal[] = []
     for (const { path, content } of changes) {
       this.problems = this.problems.filter((p) => p.path !== path)
       const [dir, name = ''] = path.split('/')
@@ -520,11 +520,10 @@ export class Library {
             this.goalFiles.set(id, goal)
           }
         } else if (dir === ARTICLES_DIR) {
-          if (content === null) this.articleFiles.delete(id)
-          else {
+          if (content !== null) {
             const article = parseArticle(content)
             if (article.id !== id) throw new Error(`its id is "${article.id}"`)
-            this.articleFiles.set(id, article)
+            articles.push(article)
           }
         } else if (dir === READINGS_DIR) {
           if (content === null) this.readingFiles.delete(id)
@@ -563,6 +562,8 @@ export class Library {
         this.problems.push({ path, message: e instanceof Error ? e.message : String(e) })
       }
     }
+    // Once any lists and readings that came with them are in.
+    for (const article of articles) await this.takeIn(article)
     if (changes.length) this.changed()
   }
 
@@ -760,54 +761,6 @@ export class Library {
     })
   }
 
-  /** The articles the user means to write, by title. */
-  articles = (): ArticleGoal[] =>
-    [...this.articleFiles.values()].toSorted((a, b) => a.title.localeCompare(b.title))
-
-  /** Starts an article (no ID) or changes one. Returns its ID. */
-  saveArticle(id: string | null, patch: ArticlePatch): Promise<string> {
-    return this.serial(async () => {
-      const now = this.now().toISOString()
-      const old = id === null ? undefined : this.articleFiles.get(id)
-      if (id !== null && !old) throw new ValidationError('That article is no longer here.')
-      const article: ArticleGoal = {
-        ...(old ?? {
-          v: 1,
-          id: this.newId(),
-          title: '',
-          stage: 'idea',
-          sources: [],
-          createdAt: now,
-        }),
-        ...patch,
-        updatedAt: now,
-      }
-      article.title = article.title.trim()
-      article.about = article.about?.trim() || undefined
-      if (!article.title) throw new ValidationError('Give the article a topic.')
-      article.sources = article.sources.map((s) => {
-        const title = s.title.trim()
-        const link = s.link?.trim() || undefined
-        if (!title) throw new ValidationError('A resource needs a title.')
-        if (link && !/^https?:\/\//i.test(link))
-          throw new ValidationError('A link starts with http:// or https://.')
-        return { ...s, title, by: s.by?.trim() || undefined, link, id: s.id || this.newId() }
-      })
-      await this.fs.write(articlePath(article.id), toFileText(article))
-      this.articleFiles.set(article.id, article)
-      this.changed()
-      return article.id
-    })
-  }
-
-  removeArticle(id: string): Promise<void> {
-    return this.serial(async () => {
-      await this.fs.remove(articlePath(id))
-      this.articleFiles.delete(id)
-      this.changed()
-    })
-  }
-
   /** Essays, poems, talks and the like, by title. */
   readings = (): Reading[] =>
     [...this.readingFiles.values()].toSorted((a, b) => a.title.localeCompare(b.title))
@@ -903,8 +856,7 @@ export class Library {
           section: e.section && sections.has(e.section) ? e.section : undefined,
         }
       })
-      await this.fs.write(listPath(list.id), toFileText(list))
-      this.listFiles.set(list.id, list)
+      await this.writeList(list)
       this.changed()
       return list.id
     })
@@ -916,6 +868,41 @@ export class Library {
       this.listFiles.delete(id)
       this.changed()
     })
+  }
+
+  private async writeList(list: ReadingList) {
+    await this.fs.write(listPath(list.id), toFileText(list))
+    this.listFiles.set(list.id, list)
+  }
+
+  /** Keeps an article to write as the reading list it is now. Its own file goes last of all. */
+  private async takeIn(article: ArticleGoal) {
+    try {
+      const { list, readings } = listOf(
+        article,
+        [...this.readingFiles.values()],
+        this.listFiles.get(article.id),
+      )
+      for (const reading of readings) await this.writeReading(reading)
+      await this.writeList(list)
+      await this.fs.remove(articlePath(article.id))
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e)
+      this.problems.push({ path: articlePath(article.id), message })
+    }
+  }
+
+  /** Has the sections that draw on a category follow it where it went, or let go of it. */
+  private async retopic(from: ListTopic, to: ListTopic | undefined) {
+    const isFrom = (t: ListTopic | undefined) =>
+      t?.group === from.group && fold(t.name) === fold(from.name)
+    for (const list of this.listFiles.values())
+      if (list.sections.some((s) => isFrom(s.topic)))
+        await this.writeList({
+          ...list,
+          sections: list.sections.map((s) => (isFrom(s.topic) ? { ...s, topic: to } : s)),
+          updatedAt: this.now().toISOString(),
+        })
   }
 
   /** Items linked to a book in the reader, by the reader's ID. */
@@ -1285,6 +1272,10 @@ export class Library {
         options: swap(field.options),
         updatedAt: this.now().toISOString(),
       })
+      await this.retopic(
+        { group: id, name: option },
+        name === null ? undefined : { group: id, name },
+      )
       this.changed()
     })
   }
@@ -1824,6 +1815,11 @@ export class Library {
             updatedAt: stamp,
           })
         if (!to.fieldId) this.index.respellTag(name)
+        if (from.fieldId)
+          await this.retopic(
+            { group: from.fieldId, name: from.name },
+            to.fieldId ? { group: to.fieldId, name } : undefined,
+          )
       } finally {
         this.changed()
       }

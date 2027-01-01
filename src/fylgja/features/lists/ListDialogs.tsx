@@ -1,8 +1,16 @@
-import { useState } from 'react'
-import { useLibrary, useLibraryVersion } from '../../library/LibraryContext.tsx'
-import type { ListEntry, ReadingList } from '../../model/types.ts'
+import { useState, type ReactNode } from 'react'
+import { useFields, useLibrary, useLibraryVersion } from '../../library/LibraryContext.tsx'
+import type {
+  ArticleStage,
+  ListEntry,
+  ListSection,
+  ListTopic,
+  ReadingList,
+} from '../../model/types.ts'
 import { Dialog, DoneButton } from '../../ui/Dialog.tsx'
 import { fieldClass, focusOnMount } from '../../ui/controls.tsx'
+import { topicTree } from '../topics/topics.ts'
+import { STAGES } from './lists.ts'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const button =
@@ -10,12 +18,13 @@ const button =
 /** As many as are worth looking through; the search narrows the rest. */
 const SHOWN = 60
 
-/** A name and a few words, for a list, a section or an entry's note. */
+/** A name and a few words, for a list or an entry's note. */
 export function WordsDialog({
   title,
   first,
   second,
   action,
+  children,
   onSave,
   onClose,
 }: {
@@ -23,6 +32,8 @@ export function WordsDialog({
   first?: { label: string; value: string }
   second: { label: string; value: string }
   action: string
+  /** More to choose, below the words. */
+  children?: ReactNode
   onSave: (first: string, second: string) => Promise<unknown>
   onClose: () => void
 }) {
@@ -59,6 +70,7 @@ export function WordsDialog({
             className={`${fieldClass} mt-1 w-full`}
           />
         </label>
+        {children}
         {error && <p role="alert">{error}</p>}
         <button type="submit" className={button}>
           {action}
@@ -68,21 +80,155 @@ export function WordsDialog({
   )
 }
 
-/** Books and readings of the library's, ticked on and off, or only a title. Saves at once. */
-export function EntriesDialog({
+/** A new list, or changes to one's name and what it's for. */
+export function ListDialog({
+  list,
+  onSaved,
+  onClose,
+}: {
+  list?: ReadingList
+  onSaved?: (id: string) => void
+  onClose: () => void
+}) {
+  const library = useLibrary()
+  const fields = useFields()
+  const [stage, setStage] = useState<string>(list?.stage ?? '')
+  const [from, setFrom] = useState('')
+  const group = fields.find((f) => f.id === from)
+  return (
+    <WordsDialog
+      title={list ? 'Edit list' : 'New reading list'}
+      first={{ label: 'Name', value: list?.title ?? '' }}
+      second={{ label: 'What it’s for (optional)', value: list?.about ?? '' }}
+      action={list ? 'Save' : 'Add list'}
+      onSave={async (title, about) => {
+        const id = await library.saveList(list?.id ?? null, {
+          title,
+          about,
+          stage: (stage || undefined) as ArticleStage | undefined,
+          ...(group && {
+            sections: topicTree(group.options).map(({ name }) => ({
+              id: '',
+              name,
+              topic: { group: group.id, name },
+            })),
+          }),
+        })
+        onSaved?.(id)
+      }}
+      onClose={onClose}
+    >
+      <label className="block">
+        Is it for something you’re going to write?
+        <select
+          value={stage}
+          onChange={(e) => setStage(e.target.value)}
+          className={`${fieldClass} mt-1 w-full`}
+        >
+          {STAGES.map((s) => (
+            <option key={s.choice} value={s.stage ?? ''}>
+              {s.choice}
+            </option>
+          ))}
+        </select>
+      </label>
+      {!list && fields.length > 0 && (
+        <label className="block">
+          Sections
+          <select
+            value={from}
+            onChange={(e) => setFrom(e.target.value)}
+            className={`${fieldClass} mt-1 w-full`}
+          >
+            <option value="">None to start with</option>
+            {fields.map((f) => (
+              <option key={f.id} value={f.id}>
+                One for each category in “{f.name}”
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+    </WordsDialog>
+  )
+}
+
+const value = (t: ListTopic | undefined) => (t ? JSON.stringify([t.group, t.name]) : '')
+
+/** A new section, or changes to one. */
+export function SectionDialog({
   list,
   section,
   onClose,
 }: {
   list: ReadingList
+  section?: ListSection
+  onClose: () => void
+}) {
+  const library = useLibrary()
+  const fields = useFields()
+  const [topic, setTopic] = useState<ListTopic | undefined>(section?.topic)
+  return (
+    <WordsDialog
+      title={section ? 'Edit section' : 'New section'}
+      first={{ label: 'Name', value: section?.name ?? '' }}
+      second={{ label: 'What it’s about (optional)', value: section?.about ?? '' }}
+      action={section ? 'Save' : 'Add section'}
+      onSave={(name, about) =>
+        library.saveList(list.id, (l) => ({
+          sections: section
+            ? l.sections.map((s) => (s.id === section.id ? { ...s, name, about, topic } : s))
+            : [...l.sections, { id: '', name, about, topic }],
+        }))
+      }
+      onClose={onClose}
+    >
+      {fields.length > 0 && (
+        <label className="block">
+          Below it, show everything in a category (optional)
+          <select
+            value={value(topic)}
+            onChange={(e) => {
+              const [group, name] = JSON.parse(e.target.value || '[]') as string[]
+              setTopic(group && name ? { group, name } : undefined)
+            }}
+            className={`${fieldClass} mt-1 w-full`}
+          >
+            <option value="">None</option>
+            {fields.map((f) => (
+              <optgroup key={f.id} label={f.name}>
+                {[...new Set([...topicTree(f.options).map((t) => t.name), ...f.options])].map(
+                  (name) => (
+                    <option key={name} value={value({ group: f.id, name })}>
+                      {name}
+                    </option>
+                  ),
+                )}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+      )}
+    </WordsDialog>
+  )
+}
+
+/** Books and readings of the library's, ticked on and off. Saves at once. */
+export function EntriesDialog({
+  list,
+  section,
+  onNew,
+  onClose,
+}: {
+  list: ReadingList
   section: string | undefined
+  /** For something that isn't in the library yet. */
+  onNew: () => void
   onClose: () => void
 }) {
   const library = useLibrary()
   useLibraryVersion()
   const [find, setFind] = useState('')
-  const [title, setTitle] = useState('')
-  const [by, setBy] = useState('')
   const [error, setError] = useState<string | null>(null)
   const words = find.toLocaleLowerCase().split(/\s+/).filter(Boolean)
   const found: (Omit<ListEntry, 'id'> & { kind: string })[] = [
@@ -109,14 +255,8 @@ export function EntriesDialog({
     library
       .saveList(list.id, (l) => ({ entries: change(l.entries) }))
       .then(
-        () => {
-          setError(null)
-          return true
-        },
-        (e: unknown) => {
-          setError(message(e))
-          return false
-        },
+        () => setError(null),
+        (e: unknown) => setError(message(e)),
       )
   const where = list.sections.find((s) => s.id === section)?.name ?? list.title
 
@@ -164,46 +304,17 @@ export function EntriesDialog({
           <li className="p-2 text-sm text-[var(--muted)]">Nothing in your library matches.</li>
         )}
       </ul>
-      <form
-        className="mt-3 border-t border-[var(--border)] pt-3 text-sm"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void save((all) => [...all, { id: '', section, title, by }]).then((saved) => {
-            if (!saved) return
-            setTitle('')
-            setBy('')
-          })
-        }}
-      >
-        <p className="mb-2 font-medium">Something that isn’t in your library</p>
-        <div className="grid gap-2 sm:grid-cols-2">
-          <input
-            aria-label="Title"
-            placeholder="Title"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            className={fieldClass}
-          />
-          <input
-            aria-label="By"
-            placeholder="By (optional)"
-            value={by}
-            onChange={(e) => setBy(e.target.value)}
-            className={fieldClass}
-          />
-        </div>
-        {error && (
-          <p role="alert" className="mt-2">
-            {error}
-          </p>
-        )}
-        <div className="mt-3 flex items-center justify-between">
-          <button type="submit" disabled={!title.trim()} className={button}>
-            Add
-          </button>
-          <DoneButton />
-        </div>
-      </form>
+      {error && (
+        <p role="alert" className="mt-2 text-sm">
+          {error}
+        </p>
+      )}
+      <div className="mt-3 flex items-center justify-between border-t border-[var(--border)] pt-3 text-sm">
+        <button type="button" className="underline" onClick={onNew}>
+          Something that isn’t in your library
+        </button>
+        <DoneButton />
+      </div>
     </Dialog>
   )
 }

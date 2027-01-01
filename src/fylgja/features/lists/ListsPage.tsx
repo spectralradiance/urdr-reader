@@ -1,20 +1,36 @@
 import { ArrowDown, ArrowLeft, ArrowUp, ChevronRight, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, Navigate, useSearchParams } from 'react-router'
 import { useTabTitle } from '../../../ui/tabs.ts'
 import { useLibrary, useLibraryVersion } from '../../library/LibraryContext.tsx'
 import type { ListPatch } from '../../library/library.ts'
 import type { ListSection, ReadingList } from '../../model/types.ts'
-import { ReadButton } from '../../ui/ReadButton.tsx'
-import { SavedCopy } from '../../ui/SavedCopy.tsx'
 import { fieldClass } from '../../ui/controls.tsx'
-import { EntriesDialog, WordsDialog } from './ListDialogs.tsx'
-import { entriesIn, inOrder, listed, moveEntry, putIn, shift, type Listed } from './lists.ts'
+import { CategoryPicker } from '../categories/CategoryPicker.tsx'
+import { ReadingDialog } from '../topics/ReadingDialog.tsx'
+import { everything, matches, readingGroup, type Resource } from '../topics/topics.ts'
+import { AddToList } from './AddToList.tsx'
+import { EntriesDialog, ListDialog, SectionDialog, WordsDialog } from './ListDialogs.tsx'
+import { quiet, Work } from './Work.tsx'
+import {
+  alsoUnder,
+  entriesIn,
+  inOrder,
+  listed,
+  moveEntry,
+  onNoList,
+  parted,
+  putIn,
+  shift,
+  STAGES,
+  type Listed,
+} from './lists.ts'
 
 const works = (n: number) => `${n} ${n === 1 ? 'work' : 'works'}`
-const quiet = 'underline text-[var(--muted)] hover:text-[var(--fg)]'
 /** A list no longer than this is shown with every section open. */
 const SHORT = 30
+/** As many as are worth looking through; the search narrows the rest. */
+const FOUND = 60
 
 type Change = (change: ListPatch | ((list: ReadingList) => ListPatch)) => void
 
@@ -47,11 +63,36 @@ export function ListsPage() {
   )
 }
 
+/** Where Topics and Writing were. An article's list has the ID the article had. */
+export function WasElsewhere() {
+  const library = useLibrary()
+  const [params] = useSearchParams()
+  const [group, topic] = [params.get('group'), params.get('topic')]
+  const drawsOn = (l: ReadingList) =>
+    l.sections.some((s) => s.topic?.group === group && (!topic || topic.startsWith(s.topic!.name)))
+  const id = params.get('article') ?? library.lists().find(drawsOn)?.id
+  return <Navigate to={id ? `/lists?list=${id}` : '/lists'} replace />
+}
+
 function Index({ missing, open }: { missing: boolean; open: (id: string) => void }) {
   const library = useLibrary()
   const look = useListed()
+  const [params, setParams] = useSearchParams()
   const [adding, setAdding] = useState(false)
   const lists = library.lists()
+  const text = params.get('q') ?? ''
+  const kind = params.get('kind') ?? ''
+  const loose = onNoList(library)
+  const onLoose = params.has('loose')
+  const all = everything(library)
+  const set = (name: string, value: string) => {
+    const next = new URLSearchParams(params)
+    next.delete('list')
+    if (value) next.set(name, value)
+    else next.delete(name)
+    setParams(next, { replace: true })
+  }
+  const groups = STAGES.map((s) => ({ ...s, lists: lists.filter((l) => l.stage === s.stage) }))
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -65,52 +106,186 @@ function Index({ missing, open }: { missing: boolean; open: (id: string) => void
           New list
         </button>
       </div>
-      {missing && <p className="mt-4">That list is no longer here.</p>}
-      {lists.length === 0 ? (
-        <p className="mt-6 text-[var(--muted)]">
-          Nothing here yet. A reading list is a playlist for reading: books, essays and poems in the
-          order you’d like to read them, in sections if you like.
-        </p>
-      ) : (
-        <ul className="mt-6 divide-y divide-[var(--border)] rounded-md border border-[var(--border)] bg-[var(--surface)]">
-          {lists.map((l) => {
-            const next = look(l).find((x) => !x.read)
-            return (
-              <li key={l.id}>
-                <Link
-                  to={`/lists?list=${l.id}`}
-                  className="flex items-baseline gap-3 px-3 py-3 hover:bg-[var(--surface-2)]"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="font-medium">{l.title}</span>
-                    {next && (
-                      <span className="block truncate text-sm text-[var(--muted)]">
-                        Next: {next.title}
-                      </span>
-                    )}
-                  </span>
-                  <span className="shrink-0 text-xs text-[var(--muted)]">
-                    {works(l.entries.length)}
-                  </span>
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
-      )}
-      {adding && (
-        <WordsDialog
-          title="New reading list"
-          first={{ label: 'Name', value: '' }}
-          second={{ label: 'What it’s for (optional)', value: '' }}
-          action="Add list"
-          onSave={async (title, about) => open(await library.saveList(null, { title, about }))}
-          onClose={() => setAdding(false)}
+      <div className="mt-4 flex flex-wrap gap-2">
+        <input
+          type="search"
+          aria-label="Find something to read"
+          placeholder="Find by title, author or idea"
+          value={text}
+          onChange={(e) => set('q', e.target.value)}
+          className={`${fieldClass} min-w-48 flex-1`}
         />
+        <select
+          aria-label="Kind"
+          value={kind}
+          onChange={(e) => set('kind', e.target.value)}
+          className={fieldClass}
+        >
+          <option value="">Every kind</option>
+          {[...new Set(all.map((r) => r.kind))].toSorted().map((k) => (
+            <option key={k}>{k}</option>
+          ))}
+        </select>
+      </div>
+      {missing && <p className="mt-4">That list is no longer here.</p>}
+      {text.trim() || kind || onLoose ? (
+        <Found
+          all={all.filter(
+            (r) =>
+              (!onLoose || loose.some((l) => l.id === r.id)) &&
+              (!kind || r.kind === kind) &&
+              matches(r, text),
+          )}
+          onBack={() => setParams({})}
+        />
+      ) : (
+        <>
+          {lists.length === 0 && (
+            <p className="mt-6 text-[var(--muted)]">
+              Nothing here yet. A reading list is a playlist for reading: books, essays and poems in
+              the order you’d like to read them, in sections if you like. It can also gather what
+              something you’re writing is to draw on.
+            </p>
+          )}
+          {groups
+            .filter((g) => g.lists.length > 0)
+            .map((g) => (
+              <section key={g.heading} className="mt-6" aria-label={g.heading}>
+                {lists.some((l) => l.stage) && <h2 className="mb-2 font-semibold">{g.heading}</h2>}
+                <ul className="divide-y divide-[var(--border)] rounded-md border border-[var(--border)] bg-[var(--surface)]">
+                  {g.lists.map((l) => {
+                    const next = look(l).find((x) => !x.read)
+                    return (
+                      <li key={l.id}>
+                        <Link
+                          to={`/lists?list=${l.id}`}
+                          className="flex items-baseline gap-3 px-3 py-3 hover:bg-[var(--surface-2)]"
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="font-medium">{l.title}</span>
+                            {next && (
+                              <span className="block truncate text-sm text-[var(--muted)]">
+                                Next: {next.title}
+                              </span>
+                            )}
+                          </span>
+                          <span className="shrink-0 text-xs text-[var(--muted)]">
+                            {works(l.entries.length)}
+                          </span>
+                        </Link>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </section>
+            ))}
+          {loose.length > 0 && (
+            <p className="mt-6 text-sm">
+              <button type="button" className={quiet} onClick={() => set('loose', '1')}>
+                On no list yet ({loose.length})
+              </button>
+            </p>
+          )}
+        </>
       )}
+      {adding && <ListDialog onSaved={open} onClose={() => setAdding(false)} />}
     </div>
   )
 }
+
+/** Books and readings found among all there are, on a list or not. */
+function Found({ all, onBack }: { all: Resource[]; onBack: () => void }) {
+  const [error, setError] = useState<string | null>(null)
+  return (
+    <section className="mt-5" aria-label="Found">
+      <div className="flex items-baseline gap-4 text-sm">
+        <span className="text-[var(--muted)]">{works(all.length)}</span>
+        <button type="button" className={quiet} onClick={onBack}>
+          Back to the lists
+        </button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      <ul className="mt-2 divide-y divide-[var(--border)]">
+        {all.slice(0, FOUND).map((r) => (
+          <Unlisted key={r.id} resource={r} onError={setError} />
+        ))}
+      </ul>
+      {all.length > FOUND && (
+        <p className="mt-2 text-sm text-[var(--muted)]">
+          {all.length - FOUND} more. Search to narrow them down.
+        </p>
+      )}
+    </section>
+  )
+}
+
+/** Something that isn't an entry of the list being looked at, if there is one. */
+function Unlisted({
+  resource,
+  onAdd,
+  group,
+  onError,
+}: {
+  resource: Resource
+  /** Puts it on the list it's shown below; without one, a list is asked for. */
+  onAdd?: () => void
+  /** Whose categories to change; the one readings are mostly in, when left out. */
+  group?: string
+  onError: (message: string | null) => void
+}) {
+  const library = useLibrary()
+  const [dialog, setDialog] = useState<'list' | 'edit' | null>(null)
+  const { id, title, by, ofLibrary } = resource
+  const item = ofLibrary ? library.getItem(id) : undefined
+  const reading = ofLibrary ? undefined : library.readings().find((r) => r.id === id)
+  const close = () => setDialog(null)
+  return (
+    <>
+      <Work
+        title={title}
+        by={by}
+        item={item}
+        reading={reading}
+        onError={onError}
+        actions={
+          <>
+            <button
+              type="button"
+              className={quiet}
+              aria-label={`Add “${title}” to ${onAdd ? 'this' : 'a'} list`}
+              onClick={onAdd ?? (() => setDialog('list'))}
+            >
+              {onAdd ? 'Add to this list' : 'Add to a list'}
+            </button>
+            <button
+              type="button"
+              className={quiet}
+              aria-label={`Edit “${title}”`}
+              onClick={() => setDialog('edit')}
+            >
+              {ofLibrary ? 'Categories' : 'Edit'}
+            </button>
+          </>
+        }
+      />
+      {dialog === 'list' && (
+        <AddToList
+          entry={{ title, by, [ofLibrary ? 'itemId' : 'readingId']: id }}
+          onClose={close}
+        />
+      )}
+      {dialog === 'edit' && ofLibrary && (
+        <CategoryPicker ids={[id]} group={group} onClose={close} />
+      )}
+      {dialog === 'edit' && reading && (
+        <ReadingDialog group={groupOf(library, group)} reading={reading} onClose={close} />
+      )}
+    </>
+  )
+}
+
+const groupOf = (library: ReturnType<typeof useLibrary>, id: string | undefined) =>
+  library.fields().find((f) => f.id === id) ?? readingGroup(library)
 
 function List({ list }: { list: ReadingList }) {
   const library = useLibrary()
@@ -129,6 +304,7 @@ function List({ list }: { list: ReadingList }) {
   const change: Change = (c) => attempt(library.saveList(list.id, c))
   // What's read next when the page opens; ticking on into a section doesn't close the one before.
   const [openFirst] = useState(next?.entry.section)
+  const also = alsoUnder(library, list)
   const loose = entriesIn(list, undefined).length > 0 || list.sections.length === 0
 
   return (
@@ -209,6 +385,7 @@ function List({ list }: { list: ReadingList }) {
           list={list}
           section={s}
           works={all.filter((x) => x.entry.section === s.id)}
+          also={also(s)}
           startOpen={all.length <= SHORT || s.id === openFirst}
           arranging={arranging}
           change={change}
@@ -216,30 +393,8 @@ function List({ list }: { list: ReadingList }) {
         />
       ))}
 
-      {dialog === 'edit' && (
-        <WordsDialog
-          title="Edit list"
-          first={{ label: 'Name', value: list.title }}
-          second={{ label: 'What it’s for (optional)', value: list.about ?? '' }}
-          action="Save"
-          onSave={(title, about) => library.saveList(list.id, { title, about })}
-          onClose={() => setDialog(null)}
-        />
-      )}
-      {dialog === 'section' && (
-        <WordsDialog
-          title="New section"
-          first={{ label: 'Name', value: '' }}
-          second={{ label: 'What it’s about (optional)', value: '' }}
-          action="Add section"
-          onSave={(name, about) =>
-            library.saveList(list.id, (l) => ({
-              sections: [...l.sections, { id: '', name, about }],
-            }))
-          }
-          onClose={() => setDialog(null)}
-        />
-      )}
+      {dialog === 'edit' && <ListDialog list={list} onClose={() => setDialog(null)} />}
+      {dialog === 'section' && <SectionDialog list={list} onClose={() => setDialog(null)} />}
     </div>
   )
 }
@@ -248,6 +403,7 @@ function Section({
   list,
   section,
   works: shown,
+  also = [],
   startOpen,
   arranging,
   change,
@@ -257,6 +413,8 @@ function Section({
   /** Left out for what's before the first section. */
   section?: ListSection
   works: Listed[]
+  /** What else the section's topic has under it. */
+  also?: Resource[]
   startOpen: boolean
   arranging: boolean
   change: Change
@@ -264,8 +422,11 @@ function Section({
 }) {
   const library = useLibrary()
   const [open, setOpen] = useState(startOpen)
-  const [dialog, setDialog] = useState<'add' | 'edit' | null>(null)
+  const [dialog, setDialog] = useState<'add' | 'new' | 'edit' | null>(null)
   const id = `section-${section?.id ?? 'none'}`
+  const topic = section?.topic
+  const group = groupOf(library, topic?.group)
+  const [more, setMore] = useState(false)
   return (
     <section className="mt-5" aria-label={section?.name ?? 'Before the sections'}>
       {section && (
@@ -342,24 +503,77 @@ function Section({
           >
             Add something
           </button>
+          {topic && also.length > 0 && (
+            <div className="mt-3">
+              <button
+                type="button"
+                aria-expanded={more}
+                className="flex items-center gap-2 py-1 text-sm font-medium"
+                onClick={() => setMore(!more)}
+              >
+                <ChevronRight
+                  aria-hidden
+                  size={14}
+                  className={`text-[var(--muted)] ${more ? 'rotate-90' : ''}`}
+                />
+                More on this ({also.length})
+              </button>
+              {more &&
+                parted(also, topic.name, group?.options ?? []).map((part) => (
+                  <section key={part.name} className="mt-2 pl-6" aria-label={part.name || 'More'}>
+                    {part.name && <h3 className="text-sm font-medium">{part.name}</h3>}
+                    <ul className="divide-y divide-[var(--border)]">
+                      {part.items.map((r) => (
+                        <Unlisted
+                          key={r.id}
+                          resource={r}
+                          group={topic.group}
+                          onAdd={() =>
+                            change((l) => ({
+                              entries: [
+                                ...l.entries,
+                                {
+                                  id: '',
+                                  section: section.id,
+                                  title: r.title,
+                                  by: r.by,
+                                  [r.ofLibrary ? 'itemId' : 'readingId']: r.id,
+                                },
+                              ],
+                            }))
+                          }
+                          onError={onError}
+                        />
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+            </div>
+          )}
         </div>
       )}
       {dialog === 'add' && (
-        <EntriesDialog list={list} section={section?.id} onClose={() => setDialog(null)} />
+        <EntriesDialog
+          list={list}
+          section={section?.id}
+          onNew={() => setDialog('new')}
+          onClose={() => setDialog(null)}
+        />
       )}
-      {dialog === 'edit' && section && (
-        <WordsDialog
-          title="Edit section"
-          first={{ label: 'Name', value: section.name }}
-          second={{ label: 'What it’s about (optional)', value: section.about ?? '' }}
-          action="Save"
-          onSave={(name, about) =>
+      {dialog === 'new' && (
+        <ReadingDialog
+          group={group}
+          topic={topic && group?.options.includes(topic.name) ? topic.name : null}
+          onSaved={(readingId, { title, by }) =>
             library.saveList(list.id, (l) => ({
-              sections: l.sections.map((s) => (s.id === section.id ? { ...s, name, about } : s)),
+              entries: [...l.entries, { id: '', section: section?.id, title, by, readingId }],
             }))
           }
           onClose={() => setDialog(null)}
         />
+      )}
+      {dialog === 'edit' && section && (
+        <SectionDialog list={list} section={section} onClose={() => setDialog(null)} />
       )}
     </section>
   )
@@ -400,52 +614,57 @@ function Row({
   onError: (message: string | null) => void
 }) {
   const library = useLibrary()
-  const [noting, setNoting] = useState(false)
+  const [dialog, setDialog] = useState<'note' | 'edit' | null>(null)
   const { entry, title, by, item, reading, read } = work
   const finished = item?.status === 'done'
-  const web = reading?.link && /^https?:\/\//i.test(reading.link) ? reading.link : undefined
-  const kind = reading?.kind ?? (item ? 'Book' : undefined)
-  const about = entry.note ?? reading?.about
   const edit = (patch: { done?: true; note?: string }) => (l: ReadingList) => ({
     entries: l.entries.map((e) => (e.id === entry.id ? { ...e, ...patch } : e)),
   })
   return (
-    <li className="flex items-start gap-3 py-2 text-sm">
-      <input
-        type="checkbox"
-        className="mt-1"
-        aria-label={`“${title}” is read`}
-        title={finished ? 'Finished in your library' : 'Tick once you’ve read it'}
-        checked={read}
-        disabled={finished}
-        onChange={(e) => change(edit({ done: e.target.checked || undefined }))}
-      />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-3">
-          <span className={`min-w-0 flex-1 ${read ? 'text-[var(--muted)]' : ''}`}>
-            {item ? (
-              <Link to={`/item/${item.id}`} className="font-medium underline">
-                {title}
-              </Link>
-            ) : web ? (
-              <a href={web} target="_blank" rel="noreferrer" className="font-medium underline">
-                {title}
-              </a>
-            ) : (
-              <span className="font-medium">{title}</span>
-            )}
-            {by && <span className="text-[var(--muted)]">, {by}</span>}
-          </span>
-          {kind && <span className="shrink-0 text-xs text-[var(--muted)]">{kind}</span>}
-        </div>
-        {about && <p className="mt-0.5 line-clamp-3 whitespace-pre-wrap">{about}</p>}
-        <div className="mt-0.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs empty:hidden">
-          <SavedCopy file={reading?.file} className={quiet} onError={onError} />
-          {arranging && (
+    <>
+      <Work
+        title={title}
+        by={by}
+        item={item}
+        reading={reading}
+        about={entry.note ?? reading?.about}
+        muted={read}
+        onError={onError}
+        lead={
+          <input
+            type="checkbox"
+            className="mt-1"
+            aria-label={`“${title}” is read`}
+            title={finished ? 'Finished in your library' : 'Tick once you’ve read it'}
+            checked={read}
+            disabled={finished}
+            onChange={(e) => change(edit({ done: e.target.checked || undefined }))}
+          />
+        }
+        end={
+          arranging ? (
+            <Arrows
+              name={title}
+              onMove={(step) => change((l) => ({ entries: moveEntry(l, entry.id, step) }))}
+            />
+          ) : undefined
+        }
+        actions={
+          arranging && (
             <>
-              <button type="button" className={quiet} onClick={() => setNoting(true)}>
+              <button type="button" className={quiet} onClick={() => setDialog('note')}>
                 {entry.note ? 'Edit the note' : 'Add a note'}
               </button>
+              {reading && (
+                <button
+                  type="button"
+                  aria-label={`Edit “${title}”`}
+                  className={quiet}
+                  onClick={() => setDialog('edit')}
+                >
+                  Edit
+                </button>
+              )}
               {list.sections.length > 0 && (
                 <select
                   aria-label={`Section of “${title}”`}
@@ -475,32 +694,30 @@ function Row({
                 Remove
               </button>
             </>
-          )}
-        </div>
-      </div>
-      {arranging ? (
-        <Arrows
-          name={title}
-          onMove={(step) => change((l) => ({ entries: moveEntry(l, entry.id, step) }))}
-        />
-      ) : (
-        item?.externalIds.urdr && (
-          <ReadButton
-            readerId={item.externalIds.urdr}
-            begun={item.status === 'in-progress' || Boolean(item.progress)}
-            iconFor={title}
-          />
-        )
-      )}
-      {noting && (
+          )
+        }
+      />
+      {dialog === 'note' && (
         <WordsDialog
           title={`Note on “${title}”`}
           second={{ label: 'Which part to read, or why it’s here', value: entry.note ?? '' }}
           action="Save"
           onSave={(_, note) => library.saveList(list.id, edit({ note }))}
-          onClose={() => setNoting(false)}
+          onClose={() => setDialog(null)}
         />
       )}
-    </li>
+      {dialog === 'edit' && reading && (
+        <ReadingDialog
+          group={groupOf(
+            library,
+            Object.keys(reading.fields ?? {}).find((id) =>
+              list.sections.some((x) => x.topic?.group === id),
+            ),
+          )}
+          reading={reading}
+          onClose={() => setDialog(null)}
+        />
+      )}
+    </>
   )
 }

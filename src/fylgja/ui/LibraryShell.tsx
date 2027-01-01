@@ -4,7 +4,7 @@ import { PROVIDERS } from '../sources/index.ts'
 import { WIKIQUOTE } from '../sources/wikiquote.ts'
 
 /** Pages that use the width; the rest read better narrow. */
-const WIDE = new Set(['/library', '/files', '/topics'])
+const WIDE = new Set(['/library', '/files'])
 /** Around every library page: anything wrong with its files. */
 export function LibraryShell() {
   const { library, persistent } = useLibraryContext()

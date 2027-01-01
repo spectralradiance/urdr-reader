@@ -12,7 +12,8 @@ describe('reading lists', () => {
     const library = await Library.open(fs, SQL)
     const id = await library.saveList(null, {
       title: ' Rot ',
-      sections: [{ id: '', name: ' First ' }],
+      stage: 'writing',
+      sections: [{ id: '', name: ' First ', topic: { group: 'g', name: 'Rot' } }],
     })
     const section = library.lists()[0].sections[0].id
     // Two at once: each is worked out from the list as the other left it.
@@ -27,7 +28,8 @@ describe('reading lists', () => {
     expect(again.lists()).toMatchObject([
       {
         title: 'Rot',
-        sections: [{ name: 'First' }],
+        stage: 'writing',
+        sections: [{ name: 'First', topic: { group: 'g', name: 'Rot' } }],
         entries: [
           { title: 'Humus', section },
           { title: 'Wild Geese', section },
@@ -93,5 +95,7 @@ describe('reading lists', () => {
     expect(merge(reordered, ticked).entries).toEqual(both)
     expect(merge({ entries: [two], updatedAt: '2' }, {}).entries).toEqual([two])
     expect(merge({ about: undefined, updatedAt: '2' }, {}).about).toBeUndefined()
+    const reworded = merge({ about: 'ours', stage: 'idea' }, { about: 'theirs', updatedAt: '2' })
+    expect(reworded).toMatchObject({ about: 'theirs\n\nours', stage: 'idea' })
   })
 })

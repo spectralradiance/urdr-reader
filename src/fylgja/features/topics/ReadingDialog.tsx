@@ -6,16 +6,18 @@ import { fieldClass, focusOnMount } from '../../ui/controls.tsx'
 
 const KINDS = ['Article', 'Essay', 'Film', 'Interview', 'Podcast', 'Poem', 'Video', 'Website']
 
-/** A new essay, poem or talk, or changes to one, and its topics in one group. */
+/** A new essay, poem or talk, or changes to one, and what it's filed under in one group. */
 export function ReadingDialog({
   group,
   topic,
   reading,
   start,
   saveCopy,
+  onSaved,
   onClose,
 }: {
-  group: FieldDef
+  /** Left out when there are no groups. */
+  group?: FieldDef
   /** Ticked to start with, for a new one. */
   topic?: string | null
   reading?: Reading
@@ -23,6 +25,7 @@ export function ReadingDialog({
   start?: Pick<Reading, 'title' | 'by' | 'kind' | 'link'>
   /** Makes the copy that goes with a new one, and gives its file's name. */
   saveCopy?: () => Promise<string>
+  onSaved?: (id: string, reading: Pick<Reading, 'title' | 'by'>) => Promise<unknown>
   onClose: () => void
 }) {
   const library = useLibrary()
@@ -31,9 +34,14 @@ export function ReadingDialog({
   const [kind, setKind] = useState((reading ?? start)?.kind ?? '')
   const [link, setLink] = useState((reading ?? start)?.link ?? '')
   const [about, setAbout] = useState(reading?.about ?? '')
-  const [topics, setTopics] = useState(reading?.fields?.[group.id] ?? (topic ? [topic] : []))
+  const [topics, setTopics] = useState(
+    (group && reading?.fields?.[group.id]) ?? (topic ? [topic] : []),
+  )
   // What was ticked to start with comes first, to be found among many.
-  const [options] = useState(() => [...topics, ...group.options.filter((o) => !topics.includes(o))])
+  const [options] = useState(() => [
+    ...topics,
+    ...(group?.options ?? []).filter((o) => !topics.includes(o)),
+  ])
   const [removing, setRemoving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -43,9 +51,9 @@ export function ReadingDialog({
       setError(e instanceof Error ? e.message : String(e))
     })
   const save = async () => {
-    const fields = { ...reading?.fields, [group.id]: topics }
+    const fields = group ? { ...reading?.fields, [group.id]: topics } : reading?.fields
     const file = await saveCopy?.()
-    await library.saveReading(reading?.id ?? null, {
+    const id = await library.saveReading(reading?.id ?? null, {
       title,
       by,
       kind,
@@ -54,6 +62,7 @@ export function ReadingDialog({
       fields,
       ...(file && { file }),
     })
+    await onSaved?.(id, { title, by })
   }
   const text = (label: string, value: string, change: (v: string) => void, list?: string) => (
     <label className="block">
@@ -68,13 +77,11 @@ export function ReadingDialog({
     </label>
   )
   return (
-    <Dialog title={reading ? 'Edit resource' : 'New resource'} onClose={onClose}>
+    <Dialog title={reading ? 'Edit' : 'Something new to read'} onClose={onClose}>
       <form
         className="min-h-0 space-y-3 overflow-y-auto text-sm"
         onSubmit={(e) => {
           e.preventDefault()
-          // Without a topic it would be nowhere to be found.
-          if (topics.length === 0) return setError('Choose at least one topic.')
           if (!title.trim()) return setError('It needs a title.')
           setSaving(true)
           attempt(save())
@@ -100,23 +107,25 @@ export function ReadingDialog({
             className={`${fieldClass} mt-1 w-full`}
           />
         </label>
-        <fieldset>
-          <legend>Topics</legend>
-          <div className="mt-1 max-h-48 overflow-y-auto rounded-md border border-[var(--border)] p-2">
-            {options.map((o) => (
-              <label key={o} className="flex cursor-pointer items-center gap-2 py-1">
-                <input
-                  type="checkbox"
-                  checked={topics.includes(o)}
-                  onChange={(e) =>
-                    setTopics(e.target.checked ? [...topics, o] : topics.filter((t) => t !== o))
-                  }
-                />
-                {o}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        {group && (
+          <fieldset>
+            <legend>{group.name} (optional)</legend>
+            <div className="mt-1 max-h-48 overflow-y-auto rounded-md border border-[var(--border)] p-2">
+              {options.map((o) => (
+                <label key={o} className="flex cursor-pointer items-center gap-2 py-1">
+                  <input
+                    type="checkbox"
+                    checked={topics.includes(o)}
+                    onChange={(e) =>
+                      setTopics(e.target.checked ? [...topics, o] : topics.filter((t) => t !== o))
+                    }
+                  />
+                  {o}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
         {error && <p role="alert">{error}</p>}
         <div className="flex flex-wrap items-center gap-4">
           <button
@@ -124,12 +133,12 @@ export function ReadingDialog({
             disabled={saving}
             className="rounded-md bg-[var(--accent)] px-4 py-2 font-medium text-[var(--accent-fg)]"
           >
-            {saving && saveCopy ? 'Saving the copy…' : reading ? 'Save' : 'Add resource'}
+            {saving && saveCopy ? 'Saving the copy…' : reading ? 'Save' : 'Add'}
           </button>
           {reading &&
             (removing ? (
               <span>
-                Remove it from every topic?{' '}
+                Remove it from your library?{' '}
                 <button
                   type="button"
                   className="underline"

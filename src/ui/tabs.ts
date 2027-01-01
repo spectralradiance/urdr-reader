@@ -30,8 +30,6 @@ const NAMES: Record<string, string> = {
   people: 'Authors',
   stats: 'Year in books',
   lists: 'Reading lists',
-  topics: 'Topics',
-  writing: 'Writing',
   search: 'Find books',
   quotes: 'Quotes',
   settings: 'Settings',

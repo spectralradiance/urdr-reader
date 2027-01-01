@@ -5,61 +5,93 @@ import { MemoryFileStore } from '../storage/fileStore.ts'
 import { isLibraryFile, mergeLibraryFile } from '../sync/mergeRecords.ts'
 import { Library } from './library.ts'
 
-const source = (title: string, more = {}) => ({ id: '', title, ...more })
+const article = (more: Partial<ArticleGoal> = {}): ArticleGoal => ({
+  v: 1,
+  id: 'a',
+  title: 'Rot',
+  about: 'What the forest does with its dead.',
+  stage: 'writing',
+  sources: [],
+  createdAt: '1',
+  updatedAt: '2',
+  ...more,
+})
+const reading = (more: object) =>
+  JSON.stringify({ v: 1, id: 'r', title: 'Wild Geese', createdAt: '1', updatedAt: '1', ...more })
+const openWith = async (files: Record<string, string>) => {
+  const fs = new MemoryFileStore()
+  for (const [path, text] of Object.entries(files)) await fs.write(path, text)
+  return { fs, library: await Library.open(fs, await initSqlJs()) }
+}
 
-describe('articles to write', () => {
-  it('keeps a topic with what to draw on, and changes and removes it', async () => {
-    const fs = new MemoryFileStore()
-    const SQL = await initSqlJs()
-    const library = await Library.open(fs, SQL)
-    const itemId = await library.addManual({ type: 'book', title: 'Humus', people: [] })
-    const id = await library.saveArticle(null, {
-      title: ' Rot ',
-      sources: [source('Humus', { itemId }), source('Wild Geese', { link: 'https://a.example/' })],
+describe('articles to write, from before they were reading lists', () => {
+  it('become lists, with everything they drew on', async () => {
+    const sources = [
+      { id: '1', title: 'Humus', by: 'Ann', itemId: 'book', used: true },
+      { id: '2', title: 'Wild geese', by: 'Mary Oliver', link: 'https://a.example/' },
+      { id: '3', title: 'New Here', by: 'Ben', link: 'https://b.example/', file: 'New.pdf' },
+      { id: '4', title: 'Renamed', file: 'Same.pdf' },
+      { id: '5', title: 'Book', itemId: 'book2', file: 'Excerpt.pdf' },
+      { id: '6', title: 'By Another Name', link: 'https://t.example/' },
+    ]
+    const { fs, library } = await openWith({
+      'articles/a.json': JSON.stringify(article({ sources })),
+      'readings/r.json': reading({ by: 'Mary Oliver' }),
+      'readings/t.json': reading({ id: 't', title: 'T', link: 'https://t.example/' }),
+      'readings/s.json': reading({ id: 's', title: 'The Same', file: 'Same.md' }),
     })
-    const [first, second] = library.articles()[0]!.sources
-    await library.saveArticle(id, {
-      stage: 'writing',
-      sources: [{ ...first!, used: true }, second!],
-    })
-
-    const again = await Library.open(fs, SQL)
-    expect(again.problems).toEqual([])
-    expect(again.articles()).toMatchObject([
+    expect(library.problems).toEqual([])
+    expect(library.lists()).toEqual([
       {
-        title: 'Rot',
-        stage: 'writing',
-        sources: [{ itemId, used: true }, { title: 'Wild Geese' }],
+        ...article(),
+        sources: undefined,
+        sections: [],
+        entries: [
+          { id: '1', title: 'Humus', by: 'Ann', itemId: 'book', done: true },
+          { id: '2', title: 'Wild geese', by: 'Mary Oliver', readingId: 'r' },
+          { id: '3', title: 'New Here', by: 'Ben', readingId: '3' },
+          { id: '4', title: 'Renamed', readingId: 's' },
+          { id: '5', title: 'Book', itemId: 'book2' },
+          { id: '5-copy', title: 'Book', readingId: '5' },
+          { id: '6', title: 'By Another Name', readingId: 't' },
+        ],
       },
     ])
-    expect([...(await again.readFiles()).keys()]).toContain(`articles/${id}.json`)
-    await again.removeArticle(id)
+    const found = (id: string) => library.readings().find((r) => r.id === id)
+    expect(found('r')).toMatchObject({ title: 'Wild Geese', link: 'https://a.example/' })
+    expect(found('3')).toMatchObject({ link: 'https://b.example/', file: 'New.pdf' })
+    expect(found('5')).toMatchObject({ file: 'Excerpt.pdf' })
     expect(await fs.list('articles')).toEqual([])
+
+    const again = await Library.open(fs, await initSqlJs())
+    expect(again.problems).toEqual([])
+    expect(again.lists()).toEqual(library.lists())
   })
 
-  it('refuses an article with no topic, and a link that isn’t to the web', async () => {
-    const library = await Library.open(new MemoryFileStore(), await initSqlJs())
-    await expect(library.saveArticle(null, { title: ' ' })).rejects.toThrow('topic')
-    const sources = [source('x', { link: 'javascript:alert(1)' })]
-    await expect(library.saveArticle(null, { title: 'x', sources })).rejects.toThrow('http')
-    await expect(library.saveArticle('gone', { title: 'x' })).rejects.toThrow('no longer')
-    expect(library.articles()).toEqual([])
-  })
-
-  it('takes in articles from a sync', async () => {
-    const library = await Library.open(new MemoryFileStore(), await initSqlJs())
-    const text = JSON.stringify({
-      v: 1,
-      id: 'a',
-      title: 'T',
-      stage: 'idea',
-      createdAt: '1',
-      updatedAt: '1',
+  it('are taken in when another device sends one, beside what the list has by now', async () => {
+    const { fs, library } = await openWith({
+      'articles/a.json': JSON.stringify(article({ sources: [{ id: '1', title: 'One' }] })),
     })
-    await library.applyFiles([{ path: 'articles/a.json', content: text }])
-    expect(library.articles()).toHaveLength(1)
+    await library.saveList('a', { title: 'Rot and Return' })
+    const sources = [
+      { id: '1', title: 'One' },
+      { id: '2', title: 'Two' },
+    ]
+    await library.applyFiles([
+      { path: 'articles/a.json', content: JSON.stringify(article({ sources })) },
+    ])
+    expect(library.lists()).toMatchObject([
+      { title: 'Rot and Return', entries: [{ title: 'One' }, { title: 'Two' }] },
+    ])
+    expect(await fs.list('articles')).toEqual([])
     await library.applyFiles([{ path: 'articles/a.json', content: null }])
-    expect(library.articles()).toEqual([])
+    expect(library.lists()).toHaveLength(1)
+  })
+
+  it('stay where they are when one can’t be read', async () => {
+    const { fs, library } = await openWith({ 'articles/a.json': '{"v":1,"id":"a"}' })
+    expect(library.problems).toMatchObject([{ path: 'articles/a.json' }])
+    expect(await fs.list('articles')).toEqual(['a.json'])
   })
 
   it('merges what two devices did', () => {

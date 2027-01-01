@@ -1,4 +1,21 @@
-import type { Item, ListEntry, Reading, ReadingList } from '../../model/types.ts'
+import type { Library } from '../../library/library.ts'
+import type {
+  ArticleStage,
+  Item,
+  ListEntry,
+  ListSection,
+  Reading,
+  ReadingList,
+} from '../../model/types.ts'
+import { isIn, leafOf, resourcesIn, type Resource } from '../topics/topics.ts'
+
+/** What a list's stage is called, in the order lists are shown. Most have none. */
+export const STAGES: { stage?: ArticleStage; heading: string; choice: string }[] = [
+  { heading: 'For reading', choice: 'No' },
+  { stage: 'writing', heading: 'For writing now', choice: 'Yes, and I’m writing it' },
+  { stage: 'idea', heading: 'For writing one day', choice: 'Yes, an idea for now' },
+  { stage: 'written', heading: 'For what’s written', choice: 'Yes, and it’s written' },
+]
 
 /** What a list's entry is of, as the library has it now. */
 export interface Listed {
@@ -72,4 +89,41 @@ export function shift<T extends { id: string }>(all: T[], id: string, by: -1 | 1
   const out = [...all]
   ;[out[at], out[to]] = [out[to], out[at]]
   return out
+}
+
+/** What else there is under each section's topic, apart from what's on the list already. */
+export function alsoUnder(
+  library: Library,
+  list: ReadingList,
+): (section: ListSection) => Resource[] {
+  const on = new Set(list.entries.flatMap((e) => [e.itemId, e.readingId]))
+  const groups = new Set(list.sections.flatMap((s) => (s.topic ? [s.topic.group] : [])))
+  const all = new Map(
+    [...groups].map((g) => [g, resourcesIn(library, g).filter((r) => !on.has(r.id))]),
+  )
+  return ({ topic }) =>
+    topic ? (all.get(topic.group) ?? []).filter((r) => isIn(r, topic.name)) : []
+}
+
+/** Resources under the topics within a topic. One in two of them is in both places. */
+export function parted(all: Resource[], topic: string, options: readonly string[]) {
+  const within = options.filter((o) => o !== topic && isIn({ topics: [o] }, topic))
+  const parts = within
+    .map((name) => ({ name: leafOf(name), items: all.filter((r) => isIn(r, name)) }))
+    .filter((p) => p.items.length > 0)
+  const rest = all.filter((r) => !within.some((name) => isIn(r, name)))
+  return rest.length > 0 ? [{ name: '', items: rest }, ...parts] : parts
+}
+
+/** Readings that neither a list nor a topic a list draws on would lead to, by title. */
+export function onNoList(library: Library): Reading[] {
+  const lists = library.lists()
+  const on = new Set(lists.flatMap((l) => l.entries.map((e) => e.readingId)))
+  const topics = lists.flatMap((l) => l.sections.flatMap((s) => (s.topic ? [s.topic] : [])))
+  return library
+    .readings()
+    .filter(
+      (r) =>
+        !on.has(r.id) && !topics.some((t) => isIn({ topics: r.fields?.[t.group] ?? [] }, t.name)),
+    )
 }

@@ -1,5 +1,5 @@
 import type { Library } from '../../library/library.ts'
-import type { Reading } from '../../model/types.ts'
+import type { FieldDef, Reading } from '../../model/types.ts'
 
 /** Between a topic and one within it, in a category's name: "Water › Salt Water". */
 export const WITHIN = ' › '
@@ -62,16 +62,36 @@ export function resourcesIn(library: Library, fieldId: string): Resource[] {
   ].toSorted((a, b) => a.title.localeCompare(b.title))
 }
 
-/** Readings in none of the groups there are, as when their only topic was deleted, by title. */
-export function withoutTopic(library: Library): Resource[] {
-  const groups = library.fields()
-  return library
-    .readings()
-    .filter((r) => !groups.some((g) => r.fields?.[g.id]?.length))
-    .map((r) => ofReading(r, []))
+const topics = (fields: Reading['fields']) => Object.values(fields ?? {}).flat()
+
+/** Every book, album, film and reading there is, with what it's filed under in any group. */
+export function everything(library: Library): Resource[] {
+  return [
+    ...library.items().map((row): Resource => {
+      const item = library.getItem(row.id)
+      return {
+        id: row.id,
+        title: row.title,
+        by: row.people.join(', ') || undefined,
+        kind: ITEM_KIND[row.type],
+        link: item?.link,
+        about: item?.notes,
+        topics: topics(item?.fields),
+        ofLibrary: true,
+      }
+    }),
+    ...library.readings().map((r) => ofReading(r, topics(r.fields))),
+  ].toSorted((a, b) => a.title.localeCompare(b.title))
 }
 
-const ofReading = (
+/** The group most of the readings are filed in, to file another. */
+export function readingGroup(library: Library): FieldDef | undefined {
+  const readings = library.readings()
+  const uses = (f: FieldDef) => readings.filter((r) => r.fields?.[f.id]?.length).length
+  return library.fields().toSorted((a, b) => uses(b) - uses(a))[0]
+}
+
+export const ofReading = (
   { id, title, by, kind, link, file, about }: Reading,
   topics: string[],
 ): Resource => ({ id, title, by, kind: kind ?? OTHER_KIND, link, file, about, topics })
@@ -90,7 +110,7 @@ export function peopleIn(by: string): string[] {
 }
 
 /** In the topic itself, or in one within it. */
-export const isIn = (resource: Resource, topic: string) =>
+export const isIn = (resource: Pick<Resource, 'topics'>, topic: string) =>
   resource.topics.some((t) => t === topic || t.startsWith(topic + WITHIN))
 
 export const matches = (r: Resource, text: string) => {

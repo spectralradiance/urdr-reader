@@ -317,7 +317,13 @@ export function parseArticle(text: string): ArticleGoal {
 
 function listSection(v: unknown): ListSection {
   if (!isObject(v)) fail('"sections" must be a list of objects')
-  return { id: str(v, 'id'), name: str(v, 'name'), about: optStr(v, 'about') }
+  const topic = child(v, 'topic')
+  return {
+    id: str(v, 'id'),
+    name: str(v, 'name'),
+    about: optStr(v, 'about'),
+    topic: topic && { group: str(topic, 'group'), name: str(topic, 'name') },
+  }
 }
 
 function listEntry(v: unknown): ListEntry {
@@ -344,6 +350,7 @@ export function parseList(text: string): ReadingList {
     id: str(o, 'id'),
     title: str(o, 'title'),
     about: optStr(o, 'about'),
+    stage: o.stage === undefined ? undefined : oneOf(o, 'stage', ARTICLE_STAGES),
     sections: sections.map(listSection),
     entries: entries.map(listEntry),
     createdAt: str(o, 'createdAt'),

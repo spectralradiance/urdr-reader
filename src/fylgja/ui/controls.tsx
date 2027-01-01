@@ -8,6 +8,10 @@ import { STATUS_LABEL } from './labels.ts'
 export const fieldClass =
   'rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-sm'
 
+/** What opens something, in a row of things to read: the same for a book, an essay or a link. */
+export const OPEN =
+  'inline-flex shrink-0 items-center rounded-md border border-[var(--border)] px-3 py-1 text-sm hover:border-[var(--accent)]'
+
 /** A `ref` that puts the cursor in a field the user has just asked for. */
 export const focusOnMount = (el: HTMLElement | null) => el?.focus()
 

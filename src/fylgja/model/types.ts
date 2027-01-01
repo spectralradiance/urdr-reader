@@ -85,7 +85,7 @@ export interface ArticleSource {
   used?: boolean
 }
 
-/** An article the user means to write: a topic, and what to draw on for it. */
+/** An article to write, as it was kept before it was a reading list with a stage. */
 export interface ArticleGoal {
   v: 1
   id: string
@@ -114,10 +114,18 @@ export interface ListEntry {
   done?: true
 }
 
+/** A category of one of the user's groups. */
+export interface ListTopic {
+  group: string
+  name: string
+}
+
 export interface ListSection {
   id: string
   name: string
   about?: string
+  /** What else the library has under this is shown below what was put in the section. */
+  topic?: ListTopic
 }
 
 /** Books, essays and poems to read in an order, as a playlist is for songs. */
@@ -126,6 +134,8 @@ export interface ReadingList {
   id: string
   title: string
   about?: string
+  /** For a list that's what an article is to draw on: how far along the article is. */
+  stage?: ArticleStage
   sections: ListSection[]
   /** In order, within each section. */
   entries: ListEntry[]

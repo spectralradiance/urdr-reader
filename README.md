@@ -68,25 +68,14 @@ shows this as `copyright: false`).
 ## Your library and sync
 
 The library is a folder of JSON files in the browser's private storage: `items/`, `people/`,
-`fields/` (your category groups), `goals/`, `articles/` (what you mean to write), `lists/` (reading lists) and `readings/`
-(essays, poems, talks and films kept by topic). With a private repository and an access token
+`fields/` (your category groups), `goals/`, `lists/` (reading lists) and `readings/`
+(essays, poems, talks and films). With a private repository and an access token
 (Settings), those files sync through [git-sync](../norns-kit/packages/git-sync), as Verdandi's do:
 on opening the app, shortly after a change, every five minutes, on returning, on leaving and when
 the network is back. Edits to different things merge; two edits to the same thing are listed so
 you can choose. Reading progress and quotes sync. Feeds don't. Nor do music playlists and favourites, which the
 desktop app keeps in `music.json` in the library folder, or what you've listened to, which it adds to
 `listening.jsonl` there; Bandcamp albums are library items, and do.
-
-### Topics
-
-**Topics** shows everything about a subject together: books in your library, and essays, poems, talks
-and films that aren't library items. Topics are the categories of one of your groups, and a category
-named `Water › Salt Water` is shown within `Water`. An essay or talk whose topics have all been
-deleted is listed under **No topic**, where it can be given another.
-
-In the desktop app a resource can have a copy in the `resources` folder in the library folder. PDF,
-Markdown and text copies open in the reader; other kinds open in your own program for them. They
-aren't added to your books unless you save a quote or notes from one, which need a page to be kept on.
 
 ### Podcasts and recordings
 
@@ -103,7 +92,7 @@ a speech model of 3 GB to `~/.cache/urdr/whisper-large-v3`. An NVIDIA graphics c
 times faster. The transcript and the copy of the episode it was made from are in `episodes` in the
 app's data folder until you remove them.
 
-**Save to your library** adds the episode under topics, as three files in `resources`:
+**Save to your library** adds the episode, as three files in `resources`:
 
 - `X.mp3`, the recording
 - `X - transcript.md`, the text, which you can correct in any editor
@@ -116,18 +105,24 @@ words on the page, so the text may be corrected, or be a published one that diff
 ### Reading lists
 
 A **reading list** is a playlist for reading: books, essays and poems in the order to read them, in
-sections if you like. **Arrange** moves things and sections about, and **Next** is the first one you
-haven't read. A book finished in your library counts as read; anything else you tick. Add to a list
-from its own page, from a book's page or from Topics.
+sections if you like. **Next** is the first one you haven't read. A book finished in your library
+counts as read; anything else you tick. **Arrange** moves things and sections about, and edits them.
 
-Topics, lists and Writing hold the same books and readings for different ends: Topics is everything on
-a subject, a list is an order to read in, and Writing is what an article is to draw on.
+A section can also show everything in a category, below what you chose for it: books in your library,
+and essays, poems, talks and films that aren't library items. A new list can start with a section for
+each category in a group. A category named `Water › Salt Water` is shown within `Water`.
 
-### Writing
+A list can be for something you're going to write, and is then shown by how far along that is.
+Articles kept under Writing in earlier versions become lists like this when Urdr opens.
 
-**Writing** lists the articles you mean to write. Each has a topic and the resources it's to draw on:
-books in your library, or anything with a title and a link. In the desktop app a resource can also
-open its saved copy, as in Topics. Those copies don't sync.
+Search the page to find anything by title, author or idea, or to see one kind of thing, such as poems.
+Whatever no list leads to is under **On no list yet**. **Read** opens a book or a saved copy in the
+reader; **Online** opens what has only a link.
+
+Saved copies are files in the `resources` folder in the library folder, for the desktop app. They don't
+sync. PDF, Markdown and text copies open in the reader; other kinds open in your own program for them.
+They aren't added to your books unless you save a quote or notes from one, which need a page to be kept
+on.
 
 ### Ebooks
 

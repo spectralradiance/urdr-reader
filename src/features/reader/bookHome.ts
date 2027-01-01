@@ -7,4 +7,4 @@ export const leftFor = (id: string, from: string) => void openedFrom.set(id, fro
 
 /** Where the reader's Back goes: the book's page, or the list a saved copy was opened from. */
 export const bookHome = (id: string) =>
-  isSavedCopy(id) ? (openedFrom.get(id) ?? '/topics') : `/book/${id}`
+  isSavedCopy(id) ? (openedFrom.get(id) ?? '/lists') : `/book/${id}`

@@ -367,6 +367,11 @@ function mergeById<T extends { id: string }>(
   return out
 }
 
+/** What it's about can be a paragraph of the user's, so when both changed it both are kept. */
+const bothReworded = (base: About | null, ours: About, theirs: About) =>
+  ![ours.about, theirs.about].some((a) => !a || a === base?.about) && ours.about !== theirs.about
+type About = { about?: string }
+
 /**
  * An article to write merges without asking: the later edit wins, except that what it's to
  * cover keeps both wordings, since that can be a paragraph of the user's.
@@ -388,8 +393,7 @@ export function mergeArticleFiles(input: MergeInput): MergeOutput<SyncConflict> 
       new Set(['sources', 'updatedAt']),
       () => {},
     )
-    const reworded = ![ours.about, theirs.about].some((a) => !a || a === base?.about)
-    if (reworded && ours.about !== theirs.about)
+    if (bothReworded(base, ours, theirs))
       merged.about = `${later.about}\n\n${(oursWins ? theirs : ours).about}`
     return {
       content: toFileText({
@@ -437,6 +441,8 @@ export function mergeListFiles(input: MergeInput): MergeOutput<SyncConflict> {
       new Set(['sections', 'entries', 'updatedAt']),
       () => {},
     )
+    if (bothReworded(base, ours, theirs))
+      merged.about = `${later.about}\n\n${(oursWins ? theirs : ours).about}`
     return {
       content: toFileText({
         ...later,
@@ -470,8 +476,7 @@ export function mergeReadingFiles(input: MergeInput): MergeOutput<SyncConflict> 
       new Set(['v', 'id', 'fields', 'createdAt', 'updatedAt']),
       () => {},
     )
-    const reworded = ![ours.about, theirs.about].some((a) => !a || a === base?.about)
-    if (reworded && ours.about !== theirs.about) merged.about = `${later.about}\n\n${earlier.about}`
+    if (bothReworded(base, ours, theirs)) merged.about = `${later.about}\n\n${earlier.about}`
     return {
       content: toFileText({
         ...(merged as unknown as Reading),

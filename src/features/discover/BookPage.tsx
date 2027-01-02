@@ -30,7 +30,7 @@ function NotInLibrary({ id }: { id: string }) {
   const library = useLibrary()
   const manifest = useManifest(id)
   useTabTitle(manifest.data && shortTitle(manifest.data.title))
-  const position = useLiveQuery(() => db.positions.get(id), [id])
+  const bookmark = useLiveQuery(() => db.bookmarks.get(id), [id])
 
   if (manifest.isLoading) return <Spinner />
   if (manifest.error || !manifest.data)
@@ -72,7 +72,7 @@ function NotInLibrary({ id }: { id: string }) {
               className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-sm font-medium text-accent-fg"
             >
               <Play className="size-3.5" aria-hidden />
-              {position ? 'Continue' : 'Start reading'}
+              {bookmark ? 'Continue' : 'Start reading'}
             </Link>
             <button
               type="button"

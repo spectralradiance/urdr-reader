@@ -18,6 +18,7 @@ import {
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -50,11 +51,19 @@ import { offsetsToRange, rangeToOffsets } from '../quotes/quotes.ts'
 import type { Segment } from '../tts/segments.ts'
 import { SpeechPlayer } from '../tts/SpeechPlayer.tsx'
 import { useSpeech } from '../tts/useSpeech.ts'
+import { BookmarkButton } from './BookmarkButton.tsx'
 import { bookHome } from './bookHome.ts'
 import { prepareChapter } from './content.ts'
 import { focus, isPoem, shellTop, useFocused } from './focus.ts'
 import { PageControls } from './PageControls.tsx'
-import { FINISHED, isAtRest, savePlace, usePlaceFromElsewhere, type Rest } from './place.ts'
+import {
+  FINISHED,
+  isAtRest,
+  openBook,
+  savePlace,
+  usePlaceFromElsewhere,
+  type Rest,
+} from './place.ts'
 import {
   countPages,
   pageOfAnchor,
@@ -89,7 +98,7 @@ const speechHeight = () => scaled(60)
 
 type NavState = { at?: 'end'; restore?: ReadingPosition } | null
 
-/** /read/:id with no chapter → resume where the reader left off. */
+/** /read/:id with no chapter → resume at the bookmark, or else the page last looked at. */
 export function ReaderPage() {
   const { id, chapter } = useParams()
   const navigate = useNavigate()
@@ -105,8 +114,22 @@ export function ReaderPage() {
 
   // After the manifest: opening a book can redo its chapters and move the place to match.
   const opened = manifest.data?.id === id
+  const load = useEffectEvent(async (bookId: string) => {
+    const resuming = chapter === undefined
+    const [place, bookmark] = await Promise.all([
+      db.positions.get(bookId),
+      db.bookmarks.get(bookId),
+    ])
+    openBook(bookId, bookmark !== undefined)
+    // From here on a reload stays at the page it's at, wherever the last look inside ended.
+    if (resuming && bookmark) {
+      const { byHand: _, ...at } = bookmark
+      await db.positions.put({ ...at, updatedAt: Date.now() })
+    }
+    return (resuming ? (bookmark ?? place) : (place ?? bookmark)) ?? null
+  })
   useEffect(() => {
-    if (id && opened) db.positions.get(id).then((p) => setSaved({ id, position: p ?? null }))
+    if (id && opened) void load(id).then((position) => setSaved({ id, position }))
   }, [id, opened])
 
   useEffect(() => {
@@ -204,6 +227,8 @@ function Reader({
   const [page, setPage] = useState(0)
   const [pages, setPages] = useState(1)
   const [chapterFraction, setChapterFraction] = useState(0)
+  /** What's on the page, for the bookmark. */
+  const [here, setHere] = useState<ReadingPosition | null>(null)
   const [back, setBack] = useState<{ chapter: number; anchor: Anchor } | null>(null)
   const [screen, setScreen] = useState({ w: window.innerWidth, h: window.innerHeight })
   const notes = useNotesPanel()
@@ -308,14 +333,7 @@ function Reader({
       const percent = book.totalWords
         ? (wordsBefore + fraction * chapter.words) / book.totalWords
         : 0
-      const now = { ...anchorRef.current, atEnd: fraction > 0.999 }
-      if (laidOut) rest.current = now
-      // Laying the text out also scrolls it, which is no move either. A text that fits on one page
-      // has been read by opening it, though.
-      const readAtOnce = laidOut && !saved && percent >= FINISHED
-      if (!readAtOnce && (laidOut || (!paged && isAtRest(rest.current, now)))) return
-      rest.current = null
-      pendingSave.current = {
+      const shown: ReadingPosition = {
         bookId: book.id,
         chapterIndex: index,
         block: anchorRef.current.block,
@@ -323,6 +341,15 @@ function Reader({
         percent,
         updatedAt: Date.now(),
       }
+      setHere(shown)
+      const now = { ...anchorRef.current, atEnd: fraction > 0.999 }
+      if (laidOut) rest.current = now
+      // Laying the text out also scrolls it, which is no move either. A text that fits on one page
+      // has been read by opening it, though.
+      const readAtOnce = laidOut && !saved && percent >= FINISHED
+      if (!readAtOnce && (laidOut || (!paged && isAtRest(rest.current, now)))) return
+      rest.current = null
+      pendingSave.current = shown
       window.clearTimeout(saveTimer.current)
       saveTimer.current = window.setTimeout(flushSave, 400)
     },
@@ -892,6 +919,7 @@ function Reader({
               <span className="truncate">{poem ? 'Back' : shortTitle(book.title)}</span>
             </Link>
             <div className="ml-auto flex shrink-0 items-center">
+              {!poem && <BookmarkButton here={here} />}
               {tools}
               {textButton}
               {!poem && (
@@ -1111,6 +1139,7 @@ function Reader({
                 </span>
               </div>
             </div>
+            <BookmarkButton here={here} />
             <button
               type="button"
               onClick={() => turn(1)}

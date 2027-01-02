@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildReflow } from './pdfReflow.ts'
+import { buildReflow, spotInView } from './pdfReflow.ts'
 import type { Block } from './pdfText.ts'
 
 const para = (page: number, words = 50, text = 'word'): Block => ({
@@ -76,4 +76,18 @@ describe('buildReflow', () => {
     expect(built.chapters).toHaveLength(30)
     expect(built.chapters[1].title).toBe('Canto 2')
   })
+})
+
+it('finds a bookmark again in the other view of a PDF', () => {
+  const pages: [number, number][] = [
+    [0, 0],
+    [0, 6],
+    [1, 0],
+  ]
+  const at = (chapterIndex: number, block = 0) => ({ chapterIndex, block, offset: 0 })
+  expect(spotInView(at(1), pages, 'reflow')).toEqual(at(0, 6))
+  expect(spotInView(at(0, 9), pages, 'page')).toEqual(at(1))
+  expect(spotInView(at(1, 3), pages, 'page')).toEqual(at(2))
+  for (const page of [0, 1, 2])
+    expect(spotInView(spotInView(at(page), pages, 'reflow'), pages, 'page')).toEqual(at(page))
 })

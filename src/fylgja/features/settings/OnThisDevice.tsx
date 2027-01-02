@@ -58,7 +58,7 @@ function Ebooks({ onCleared }: { onCleared: () => void }) {
   const here = useLiveQuery(
     async () => ({
       books: (await db.localBooks.toArray()).filter((b) => isLocalBook(b.id)),
-      places: new Map((await db.positions.toArray()).map((p) => [p.bookId, p.percent])),
+      places: new Map((await db.bookmarks.toArray()).map((p) => [p.bookId, p.percent])),
       removed: await removedBooks(),
     }),
     [],

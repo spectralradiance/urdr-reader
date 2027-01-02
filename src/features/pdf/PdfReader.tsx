@@ -38,6 +38,7 @@ import { useFullScreen } from '../../ui/fullScreen.ts'
 import { NewTabButton, TabStrip } from '../../ui/TabStrip.tsx'
 import { NotesPanel } from '../notes/NotesPanel.tsx'
 import { notesPanel, passageNote, useNotesPanel, useNotesWidth } from '../notes/panel.ts'
+import { BookmarkButton } from '../reader/BookmarkButton.tsx'
 import { bookHome } from '../reader/bookHome.ts'
 import { focus, useFocused } from '../reader/focus.ts'
 import { PageControls } from '../reader/PageControls.tsx'
@@ -206,21 +207,21 @@ export function PdfReader({
 
   // Reading position: saved a moment after scrolling settles, and the URL kept in step.
   const saveTimer = useRef<number>(undefined)
+  const placeAt = (at: number): ReadingPosition => ({
+    bookId: book.id,
+    chapterIndex: at,
+    block: 0,
+    offset: 0,
+    percent: pages > 1 ? at / (pages - 1) : 1,
+    updatedAt: Date.now(),
+  })
   const moveTo = (p: number) => {
     currentRef.current = p
     if (p !== current) setCurrent(p)
     window.clearTimeout(saveTimer.current)
     saveTimer.current = window.setTimeout(() => {
       const at = currentRef.current
-      if (at !== restingPage.current)
-        void savePlace({
-          bookId: book.id,
-          chapterIndex: at,
-          block: 0,
-          offset: 0,
-          percent: pages > 1 ? at / (pages - 1) : 1,
-          updatedAt: Date.now(),
-        })
+      if (at !== restingPage.current) void savePlace(placeAt(at))
       restingPage.current = at
       navigate(`/read/${book.id}/${at}`, { replace: true })
     }, 400)
@@ -439,7 +440,7 @@ export function PdfReader({
           >
             <ArrowLeft className="size-5" aria-hidden />
           </Link>
-          <div className="min-w-0 flex-1 px-1 max-sm:basis-2/3">
+          <div className="min-w-0 flex-1 px-1 max-sm:basis-1/2">
             <p className="truncate text-sm font-medium">{shortTitle(book.title)}</p>
             <PageBox
               current={current}
@@ -449,6 +450,7 @@ export function PdfReader({
           </div>
           {/* On the page the music is in the app's header. */}
           {focused && <MiniPlayer />}
+          {!poem && <BookmarkButton here={doc ? placeAt(current) : null} />}
           <ReaderMusicButton
             className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-surface-2"
             icon="size-5"

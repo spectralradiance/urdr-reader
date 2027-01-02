@@ -1027,6 +1027,27 @@ export class Library {
     })
   }
 
+  /**
+   * Takes back that an item is being read, when its bookmark is taken out. One barely begun loses the
+   * start date it was given for that; other dates and a finished book stay.
+   */
+  forgetReading(id: string): Promise<void> {
+    return this.serial(async () => {
+      const old = this.itemFiles.get(id)
+      if (!old?.progress) return
+      const next: Item = { ...old, progress: undefined }
+      if (old.status === 'in-progress') {
+        next.status = 'none'
+        if (old.progress.percent <= 5) {
+          const reads = old.reads?.filter((r) => r.finished)
+          next.reads = reads?.length ? reads : undefined
+        }
+      }
+      await this.writeItem({ ...next, updatedAt: this.now().toISOString() })
+      this.changed()
+    })
+  }
+
   /** Puts a finish date on the read that's open, or adds one that has only a finish date. */
   private closeRead(reads: ReadDates[] = [], day: string): ReadDates[] {
     const open = reads.findLast((r) => !r.finished)

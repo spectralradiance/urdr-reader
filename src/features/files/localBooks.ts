@@ -49,6 +49,7 @@ export const isFinished = (b: ShelfBook, p?: ReadingPosition) =>
 /** Filter, search and sort the shelf. Pure, so it's testable. */
 export function arrangeShelf(
   shelf: ShelfBook[],
+  /** Bookmarks: a book without one isn't being read, though it may have been opened. */
   progress: Map<string, ReadingPosition>,
   { filter, sort, query }: { filter: LibraryFilter; sort: LibrarySort; query: string },
 ): ShelfBook[] {
@@ -78,7 +79,7 @@ export function arrangeShelf(
         b.authors.some((a) => a.toLowerCase().includes(q))),
   )
   const compare: Record<LibrarySort, (a: ShelfBook, b: ShelfBook) => number> = {
-    // What's been read comes first, however many books have been added since.
+    // What's being read comes first, however many books have been added since.
     recent: (a, b) =>
       (progress.get(b.bookId)?.updatedAt ?? 0) - (progress.get(a.bookId)?.updatedAt ?? 0) ||
       b.addedAt - a.addedAt,

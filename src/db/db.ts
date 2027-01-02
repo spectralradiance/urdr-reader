@@ -13,6 +13,12 @@ export type ReadingPosition = {
   updatedAt: number
 }
 
+/**
+ * A book's bookmark, of which it has one. It's what says the book is being read, and how far it has
+ * got; a ReadingPosition is only the page last looked at. Set by hand, or by reading for a while.
+ */
+export type Bookmark = ReadingPosition & { byHand?: boolean }
+
 export type ShelfBook = {
   bookId: string
   title: string
@@ -149,6 +155,7 @@ export type Heard = {
 
 export const db = new Dexie('urdr') as Dexie & {
   positions: EntityTable<ReadingPosition, 'bookId'>
+  bookmarks: EntityTable<Bookmark, 'bookId'>
   shelf: EntityTable<ShelfBook, 'bookId'>
   sources: EntityTable<Source, 'id'>
   articles: EntityTable<Article, 'id'>
@@ -232,6 +239,9 @@ db.version(8)
         delete s.lastFetchedAt
       }),
   )
+
+// What's being read goes by bookmarks. The ones from before come from the library (readerBridge.ts).
+db.version(9).stores({ bookmarks: 'bookId, updatedAt' })
 
 /** The database's name before the app was renamed from Echtra to Urdr. */
 export const LEGACY_DB_NAME = 'echtra'

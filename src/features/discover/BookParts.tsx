@@ -40,7 +40,10 @@ export const bookLength = (book: BookManifest) =>
 
 /** The chapters, each opening in the reader. Nothing for a book that lists none. */
 export function Contents({ book }: { book: BookManifest }) {
-  const position = useLiveQuery(() => db.positions.get(book.id), [book.id])
+  const position = useLiveQuery(
+    async () => (await db.bookmarks.get(book.id)) ?? (await db.positions.get(book.id)),
+    [book.id],
+  )
   if (!book.toc.length) return null
   // A PDF read as text links to its text chapters; as pages, to its pages.
   const shown =

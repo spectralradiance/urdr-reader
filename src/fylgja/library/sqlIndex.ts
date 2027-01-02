@@ -111,7 +111,8 @@ const ORDER: Record<Sort, { by: string; down: boolean; tie: string }> = {
     down: false,
     tie: BY_TITLE,
   },
-  recent: { by: 'coalesce(i.progress_at, i.updated_at)', down: true, tie: 'i.id' },
+  // By their bookmarks; the rest follow by when they were changed.
+  recent: { by: 'i.progress_at', down: true, tie: 'i.updated_at DESC, i.id' },
   finished: { by: 'i.finished', down: true, tie: BY_TITLE },
   pages: { by: 'i.pages', down: true, tie: BY_TITLE },
   year: { by: 'i.year', down: true, tie: BY_TITLE },

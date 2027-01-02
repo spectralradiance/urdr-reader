@@ -348,7 +348,11 @@ This is the heart of the app. It applies to books, Wikipedia articles and feed a
 - **Scrubber:** a bottom slider to jump anywhere in the book, previewing the chapter title.
 - **Back stack:** after jumping via the TOC, search or a link, a "← back to where you were"
   chip appears.
-- **Bookmarks.**
+- **Bookmark:** one to a book, and what says the book is being read: opening it doesn't. It's put in
+  and moved by hand (the button, or `b`), or by itself after three minutes' reading, and then goes
+  along. In a book that has one, a look elsewhere of under a minute leaves it where it is. It gives
+  the progress, the order of "Recently read" and where the book opens, and syncs. Taking it out takes
+  back that the book is being read.
 - **In-book search:** results grouped by chapter, with context snippets.
 
 ### Typography and comfort
@@ -455,7 +459,7 @@ Your note, if any.
 | v1 | Highlights export to Verdandi | Format above |
 | v1 | Wikipedia articles | Wikimedia REST API |
 | v1 | On-demand Gutenberg import | Gutendex + Worker proxy |
-| v1 | In-book search, bookmarks | |
+| v1 | In-book search | |
 | v1 | Quick word lookup | Definition only |
 | Later | Open links from Skuldr in the article view | Takes a URL; see Handoffs |
 | Later | Sync across devices | Optional; see open questions |

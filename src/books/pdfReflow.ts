@@ -258,8 +258,30 @@ export async function ensureReflow(
   return manifest
 }
 
-/** Remember which view a PDF opens in. */
+type Spot = { chapterIndex: number; block: number; offset: number }
+
+/** The same spot in a PDF's other view: pages as printed, or its text in chapters. */
+export function spotInView(spot: Spot, pages: ReflowInfo['pages'], view: 'page' | 'reflow'): Spot {
+  if (view === 'reflow') {
+    const [chapterIndex, block] = pages[spot.chapterIndex] ?? [0, 0]
+    return { chapterIndex, block, offset: 0 }
+  }
+  const page = pages.findLastIndex(
+    ([chapter, block]) =>
+      chapter < spot.chapterIndex || (chapter === spot.chapterIndex && block <= spot.block),
+  )
+  return { chapterIndex: Math.max(0, page), block: 0, offset: 0 }
+}
+
+/** Remember which view a PDF opens in. Its bookmark stays at the same words. */
 export async function setPdfView(id: string, view: 'page' | 'reflow') {
   const book = await tableOf(id).get(id)
-  if (book) await tableOf(id).put({ ...book, manifest: { ...book.manifest, pdfView: view } })
+  if (!book) return
+  const { pdfView = 'page', reflow } = book.manifest
+  await db.transaction('rw', [tableOf(id), db.bookmarks], async () => {
+    await tableOf(id).put({ ...book, manifest: { ...book.manifest, pdfView: view } })
+    const bookmark = await db.bookmarks.get(id)
+    if (bookmark && reflow && pdfView !== view)
+      await db.bookmarks.put({ ...bookmark, ...spotInView(bookmark, reflow.pages, view) })
+  })
 }

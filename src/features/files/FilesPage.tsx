@@ -32,8 +32,15 @@ function savedSort(): LibrarySort {
 export function FilesPage() {
   const navigate = useNavigate()
   const shelf = useLiveQuery(() => db.shelf.toArray(), [])
-  const positions = useLiveQuery(() => db.positions.toArray(), [])
-  const progress = new Map(positions?.map((p) => [p.bookId, p]) ?? [])
+  // By the last time each was open, as long as it has a bookmark.
+  const bookmarks = useLiveQuery(async () => {
+    const opened = new Map((await db.positions.toArray()).map((p) => [p.bookId, p.updatedAt]))
+    return (await db.bookmarks.toArray()).map((b) => ({
+      ...b,
+      updatedAt: Math.max(b.updatedAt, opened.get(b.bookId) ?? 0),
+    }))
+  }, [])
+  const progress = new Map(bookmarks?.map((b) => [b.bookId, b]) ?? [])
 
   // Which books are shown goes in the address: going back to it finds them again, and the menu opens
   // it on all of them. Remembered, it would hide most of the user's books with little to say why.

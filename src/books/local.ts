@@ -399,27 +399,32 @@ async function reread(old: BookManifest, parser: DomParserLike): Promise<BookMan
   if (!total(oldCounts) || total(oldCounts) !== total(newCounts))
     throw new Error('The text divides differently from before')
 
-  return db.transaction('rw', [db.localBooks, db.bookFiles, db.positions, db.quotes], async () => {
-    if (await db.quotes.where('bookId').equals(id).count()) return old
-    const current = await db.localBooks.get(id)
-    if (!current) return old
-    // The title and authors may have been corrected since.
-    const { title, authors } = current.manifest
-    const manifest = { ...next, title, authors }
-    await db.bookFiles.bulkDelete(old.chapters.map((ch): [string, string] => [id, ch.file]))
-    await db.bookFiles.bulkPut(epubFiles(id, parsed))
-    await db.localBooks.put({ ...current, manifest })
-    const place = await db.positions.get(id)
-    if (place) {
-      let block = total(oldCounts.slice(0, place.chapterIndex)) + place.block
-      let chapterIndex = 0
-      while (chapterIndex < newCounts.length - 1 && block >= newCounts[chapterIndex])
-        block -= newCounts[chapterIndex++]
-      // Just newer, so the library takes the new place instead of putting the old one back.
-      await db.positions.put({ ...place, chapterIndex, block, updatedAt: place.updatedAt + 1 })
-    }
-    return manifest
-  })
+  return db.transaction(
+    'rw',
+    [db.localBooks, db.bookFiles, db.positions, db.bookmarks, db.quotes],
+    async () => {
+      if (await db.quotes.where('bookId').equals(id).count()) return old
+      const current = await db.localBooks.get(id)
+      if (!current) return old
+      // The title and authors may have been corrected since.
+      const { title, authors } = current.manifest
+      const manifest = { ...next, title, authors }
+      await db.bookFiles.bulkDelete(old.chapters.map((ch): [string, string] => [id, ch.file]))
+      await db.bookFiles.bulkPut(epubFiles(id, parsed))
+      await db.localBooks.put({ ...current, manifest })
+      for (const places of [db.positions, db.bookmarks]) {
+        const place = await places.get(id)
+        if (!place) continue
+        let block = total(oldCounts.slice(0, place.chapterIndex)) + place.block
+        let chapterIndex = 0
+        while (chapterIndex < newCounts.length - 1 && block >= newCounts[chapterIndex])
+          block -= newCounts[chapterIndex++]
+        // Just newer, so the library takes the new place instead of putting the old one back.
+        await places.put({ ...place, chapterIndex, block, updatedAt: place.updatedAt + 1 })
+      }
+      return manifest
+    },
+  )
 }
 
 const childCount = (doc: Document) =>

@@ -162,14 +162,14 @@ describe('the reader and the library', () => {
   it('follows reading from the start to the end', async () => {
     const { library, bridge } = await open()
     await db.shelf.put(SHELF)
-    await db.positions.put(place(0.02, 3))
+    await db.bookmarks.put(place(0.02, 3))
     await bridge.copy(true)
     expect(only(library)).toMatchObject({
       status: 'in-progress',
       reads: [{ started: '2026-12-03' }],
       progress: { percent: 2 },
     })
-    await db.positions.put(place(1, 9))
+    await db.bookmarks.put(place(1, 9))
     await bridge.copy()
     expect(only(library)).toMatchObject({
       status: 'done',
@@ -177,7 +177,7 @@ describe('the reader and the library', () => {
     })
     expect(yearStats(library.allItems(), 2026).months[11]).toBe(1)
     // Looking something up afterwards doesn't undo that.
-    await db.positions.put(place(0.4, 10))
+    await db.bookmarks.put(place(0.4, 10))
     await bridge.copy(true)
     expect(only(library).status).toBe('done')
   })
@@ -189,7 +189,47 @@ describe('the reader and the library', () => {
     const spot = { chapterIndex: 7, block: 2, offset: 5 }
     await library.recordReading(id, { percent: 50, place: spot, updatedAt })
     await bridge.copy()
-    expect(await db.positions.get('pg1727')).toMatchObject({ ...spot, percent: 0.5 })
+    expect(await db.bookmarks.get('pg1727')).toMatchObject({ ...spot, percent: 0.5 })
+  })
+
+  it('takes only a bookmark for reading, not a page looked at', async () => {
+    const { library, bridge } = await open()
+    await db.shelf.put(SHELF)
+    await db.positions.put(place(0.4, 3))
+    await bridge.copy(true)
+    expect(only(library).status).toBe('none')
+    expect(only(library).progress).toBeUndefined()
+  })
+
+  it('takes a bookmark out on both sides, from either', async () => {
+    const { library, bridge } = await open()
+    await db.shelf.put(SHELF)
+    await db.bookmarks.put(place(0.02, 3))
+    await bridge.copy(true)
+    await db.bookmarks.delete('pg1727')
+    await bridge.copy()
+    await bridge.copy()
+    expect(only(library)).toMatchObject({ status: 'none', progress: undefined, reads: undefined })
+    expect(await db.bookmarks.count()).toBe(0)
+
+    // Put back, then taken out on another device.
+    await db.bookmarks.put(place(0.5, 4))
+    await bridge.copy(true)
+    expect(only(library)).toMatchObject({ status: 'in-progress', progress: { percent: 50 } })
+    await library.forgetReading(only(library).id)
+    await bridge.copy(true)
+    expect(await db.bookmarks.count()).toBe(0)
+    expect(only(library).status).toBe('none')
+  })
+
+  it('passes on a bookmark set by hand at once', async () => {
+    const { library, bridge } = await open()
+    await db.shelf.put(SHELF)
+    await db.bookmarks.put(place(0.1, 3))
+    await bridge.copy()
+    await db.bookmarks.put({ ...place(0.2, 4), byHand: true })
+    await bridge.copy()
+    expect(only(library).progress?.percent).toBe(20)
   })
 
   it('keeps quotes the same on both sides', async () => {
@@ -268,7 +308,7 @@ describe('reading a book again', () => {
   const finish = async () => {
     const { library, bridge } = await open()
     await db.shelf.put(SHELF)
-    await db.positions.put(place(1, 9))
+    await db.bookmarks.put(place(1, 9))
     await bridge.copy(true)
     expect(only(library).status).toBe('done')
     return { library, bridge, id: only(library).id }
@@ -280,25 +320,25 @@ describe('reading a book again', () => {
     await bridge.copy(true)
     await bridge.copy(true)
     expect(only(library).status).toBe('in-progress')
-    expect(await db.positions.get('pg1727')).toMatchObject({
+    expect(await db.bookmarks.get('pg1727')).toMatchObject({
       chapterIndex: 0,
       block: 0,
       offset: 0,
       percent: 0,
     })
     // And reaching the end again does.
-    await db.positions.put({ ...place(1, 9), updatedAt: Date.now() + 1000 })
+    await db.bookmarks.put({ ...place(1, 9), updatedAt: Date.now() + 1000 })
     await bridge.copy(true)
     expect(only(library).status).toBe('done')
   })
 
   it('keeps the place of someone already partway through it again', async () => {
     const { library, bridge, id } = await finish()
-    await db.positions.put(place(0.4, 10))
+    await db.bookmarks.put(place(0.4, 10))
     await bridge.copy(true)
     await library.update(id, { status: 'in-progress' })
     await bridge.copy(true)
-    expect(await db.positions.get('pg1727')).toMatchObject({ chapterIndex: 1, percent: 0.4 })
+    expect(await db.bookmarks.get('pg1727')).toMatchObject({ chapterIndex: 1, percent: 0.4 })
     expect(only(library).status).toBe('in-progress')
   })
 })

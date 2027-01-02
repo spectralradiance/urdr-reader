@@ -1,5 +1,5 @@
 import { liveQuery, type Subscription } from 'dexie'
-import { db, type Quote as ReaderQuote, type ReadingPosition, type ShelfBook } from '../db/db.ts'
+import { db, type Bookmark, type Quote as ReaderQuote, type ShelfBook } from '../db/db.ts'
 import { FINISHED } from '../features/reader/place.ts'
 import { authorName, displayHeading, shortTitle } from '../lib/format.ts'
 import type { Library } from './library/library.ts'
@@ -11,7 +11,8 @@ import type { Item, Quote } from './model/types.ts'
  * This copies between them:
  *
  * - a book opened or added in the reader gets an item in the library;
- * - how far the user has got goes to the item, and back from another device;
+ * - a book's bookmark goes to the item, as how far the user has got, and back from another device.
+ *   A page only looked at stays in the reader;
  * - quotes saved in the reader and in the library are the same quotes.
  */
 
@@ -25,6 +26,8 @@ interface Known {
    * saved before this was looked after.
    */
   items?: Record<string, string>
+  /** Books whose bookmark was on both sides. */
+  bookmarks?: string[]
 }
 
 const KNOWN_KEY = 'library.bridge'
@@ -87,7 +90,7 @@ export class ReaderBridge {
   start() {
     this.library.subscribe(() => this.schedule())
     this.subscription = liveQuery(() =>
-      Promise.all([db.shelf.toArray(), db.positions.toArray(), db.quotes.toArray()]),
+      Promise.all([db.shelf.toArray(), db.bookmarks.toArray(), db.quotes.toArray()]),
     ).subscribe({
       next: () => this.schedule(),
       error: (e: unknown) => console.error('Watching the reader failed', e),
@@ -123,7 +126,7 @@ export class ReaderBridge {
     const before = JSON.stringify(known)
     await this.copyBooks(known, await db.shelf.toArray())
     await this.copyQuotes(known)
-    await this.copyPlaces(await db.positions.toArray(), withProgress)
+    await this.copyBookmarks(known, withProgress)
     if (JSON.stringify(known) !== before) await db.settings.put({ key: KNOWN_KEY, value: known })
   }
 
@@ -204,10 +207,35 @@ export class ReaderBridge {
     }
   }
 
-  private async copyPlaces(positions: ReadingPosition[], now: boolean) {
+  private async copyBookmarks(known: Known, now: boolean) {
     const items = this.library.readable()
-    const local = new Map(positions.map((p) => [p.bookId, p]))
+    const local = new Map((await db.bookmarks.toArray()).map((b) => [b.bookId, b]))
 
+    // On both sides before, and gone from one: the user took it out.
+    for (const bookId of known.bookmarks ?? []) {
+      const item = items.get(bookId)
+      if (!item) continue
+      if (!local.has(bookId)) {
+        if (item.progress) await this.library.forgetReading(item.id)
+        items.delete(bookId)
+      } else if (!item.progress) {
+        await db.bookmarks.delete(bookId)
+        local.delete(bookId)
+        items.delete(bookId)
+      }
+    }
+    await this.levelBookmarks(items, local, now)
+    const level = this.library.readable()
+    known.bookmarks = (await db.bookmarks.toCollection().primaryKeys()).filter(
+      (id) => level.get(id)?.progress,
+    )
+  }
+
+  private async levelBookmarks(
+    items: Map<string, Item>,
+    local: Map<string, Bookmark>,
+    now: boolean,
+  ) {
     // From another device: carry on from where that one was.
     for (const [bookId, { progress }] of items) {
       if (!progress) continue
@@ -216,16 +244,14 @@ export class ReaderBridge {
       // Begun again since it was finished here: back to the start, not to the end once more.
       const again = progress.percent === 0 && here !== undefined && here.percent >= FINISHED
       const place = progress.place ?? (again ? START : undefined)
-      if (place && updatedAt > (here?.updatedAt ?? 0))
-        await db.positions.put({
-          bookId,
-          ...place,
-          percent: progress.percent / 100,
-          updatedAt,
-        })
+      if (!place || updatedAt <= (here?.updatedAt ?? 0)) continue
+      const bookmark = { bookId, ...place, percent: progress.percent / 100, updatedAt }
+      await db.bookmarks.put(bookmark)
+      if (updatedAt > ((await db.positions.get(bookId))?.updatedAt ?? 0))
+        await db.positions.put(bookmark)
     }
 
-    const moved = positions.filter((p) => {
+    const moved = [...local.values()].filter((p) => {
       const item = items.get(p.bookId)
       return (
         item &&
@@ -234,9 +260,12 @@ export class ReaderBridge {
       )
     })
     if (!moved.length) return
-    const finished = moved.some((p) => p.percent >= FINISHED)
+    // What the user will look for at once.
+    const urgent = moved.some(
+      (p) => p.percent >= FINISHED || p.byHand || !items.get(p.bookId)!.progress,
+    )
     const wait = this.lastProgress + PROGRESS_EVERY_MS - Date.now()
-    if (!now && !finished && wait > 0) {
+    if (!now && !urgent && wait > 0) {
       this.schedule(wait)
       return
     }

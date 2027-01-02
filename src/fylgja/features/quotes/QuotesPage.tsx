@@ -45,7 +45,7 @@ export function QuotesPage() {
         <p className="text-[var(--muted)]">
           No quotes yet. Select a passage while reading and choose “Save quote”, or open a book in{' '}
           <Link to="/library" className="underline">
-            your catalogue
+            your catalog
           </Link>{' '}
           and choose “Add a quote” for one you’re reading on paper.
         </p>

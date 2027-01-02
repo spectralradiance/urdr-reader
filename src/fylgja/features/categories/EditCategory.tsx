@@ -19,13 +19,16 @@ export function EditCategory({
   const fields = useFields()
   const [name, setName] = useState(category.name)
   const [group, setGroup] = useState(category.fieldId ?? '')
+  const [about, setAbout] = useState(() => library.descriptionOf(category))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const save = async () => {
     setSaving(true)
     try {
-      onSaved(await library.editCategory(category, { fieldId: group || undefined, name }))
+      const saved = await library.editCategory(category, { fieldId: group || undefined, name })
+      await library.describeCategories(saved.fieldId, { [saved.name]: about })
+      onSaved(saved)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
       setSaving(false)
@@ -65,6 +68,16 @@ export function EditCategory({
             </select>
           </label>
         )}
+        <label className="grid gap-1">
+          What belongs in it <span className="sr-only">(optional)</span>
+          <textarea
+            rows={3}
+            value={about}
+            placeholder="Optional. Used when sorting books with AI."
+            onChange={(e) => setAbout(e.target.value)}
+            className={fieldClass}
+          />
+        </label>
         <p className="text-xs text-[var(--muted)]">
           Its books and quotes come with it. Groups are made and renamed in Settings.
         </p>

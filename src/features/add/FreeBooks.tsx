@@ -29,7 +29,7 @@ export function FreeBooks({ query }: { query: string }) {
     <section className="mt-10">
       <h2 className="font-serif text-2xl">Free to read in Urdr</h2>
       <p className="mt-1 text-sm text-muted">
-        Public-domain books from Project Gutenberg. One joins your catalogue when you open it.
+        Public-domain books from Project Gutenberg. One joins your catalog when you open it.
       </p>
       {data.collections.map((c) => {
         const books = data.books.filter((b) => b.collections.includes(c.id))
@@ -67,7 +67,7 @@ function BookGrid({ books }: { books: CatalogEntry[] }) {
             </p>
             {(pageOf.has(book.id) || othersOf.has(book.id)) && (
               <p className="mt-0.5 text-xs text-accent">
-                {pageOf.has(book.id) ? 'In your catalogue' : 'You have another edition'}
+                {pageOf.has(book.id) ? 'In your catalog' : 'You have another edition'}
               </p>
             )}
           </Link>

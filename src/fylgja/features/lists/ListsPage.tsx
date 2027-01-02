@@ -647,7 +647,7 @@ function Row({
             type="checkbox"
             className="mt-1"
             aria-label={`“${title}” is read`}
-            title={finished ? 'Finished in your catalogue' : 'Tick once you’ve read it'}
+            title={finished ? 'Finished in your catalog' : 'Tick once you’ve read it'}
             checked={read}
             disabled={finished}
             onChange={(e) => change(edit({ done: e.target.checked || undefined }))}

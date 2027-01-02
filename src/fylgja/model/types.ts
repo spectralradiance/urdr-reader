@@ -262,6 +262,9 @@ export interface Item {
  */
 export const FLAGGED_GROUP = 'f1a99ed0-0000-4000-8000-000000000001'
 
+/** Kept as a group is, for what the loose categories mean. It's never listed as a group. */
+export const LOOSE_CATEGORIES = '100e0000-0000-4000-8000-000000000001'
+
 /** A multiselect field the user made, one file each: `fields/<id>.json`. */
 export interface FieldDef {
   v: 1
@@ -269,6 +272,8 @@ export interface FieldDef {
   name: string
   /** In the order they're offered. */
   options: string[]
+  /** What belongs in an option, in the user's words, for sorting by. Left out when empty. */
+  descriptions?: Record<string, string>
   /** Show an item's values in the library list. */
   showInList: boolean
   createdAt: string

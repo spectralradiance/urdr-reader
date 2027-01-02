@@ -267,6 +267,16 @@ export function parseItem(text: string): Item {
   }
 }
 
+/** Texts by name; undefined when there are none. */
+function texts(o: Obj, key: string): Record<string, string> | undefined {
+  const v = o[key] ?? {}
+  if (!isObject(v)) fail(`"${key}" must be an object`)
+  const all = Object.entries(v).map(([k, t]): [string, string] =>
+    typeof t === 'string' ? [k, t] : fail(`"${key}" must hold text`),
+  )
+  return all.length ? Object.fromEntries(all) : undefined
+}
+
 export function parseField(text: string): FieldDef {
   const o = object(text)
   return {
@@ -275,6 +285,7 @@ export function parseField(text: string): FieldDef {
     // What favorites were called when the mark was a flag; a name of the user's own stays.
     name: o.id === FLAGGED_GROUP && str(o, 'name') === 'Flagged' ? 'Favorites' : str(o, 'name'),
     options: strings(o, 'options'),
+    descriptions: texts(o, 'descriptions'),
     showInList: o.showInList !== false,
     createdAt: str(o, 'createdAt'),
     updatedAt: str(o, 'updatedAt'),

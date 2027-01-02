@@ -1,7 +1,10 @@
 import { ArrowUp, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { useFields, useLibrary, useLibraryVersion } from '../../library/LibraryContext.tsx'
-import type { FieldDef } from '../../model/types.ts'
+import { FLAGGED_GROUP, type FieldDef } from '../../model/types.ts'
+import { inDesktopApp } from '../../storage/folderFileStore.ts'
+import { sortUrl } from '../sort/sorting.ts'
 import { fieldClass } from '../../ui/controls.tsx'
 
 /** Making and changing the user's own multiselect fields. */
@@ -26,7 +29,7 @@ export function FieldSettings() {
       <h2 className="font-medium">Category groups</h2>
       <p className="mt-1 text-sm text-[var(--muted)]">
         Sets of related categories, such as the chapters of something you’re writing. They’re listed
-        together in the catalogue, and can be put on a single quote as well as a book.
+        together in the catalog, and can be put on a single quote as well as a book.
       </p>
       {error && (
         <p role="alert" className="mt-3 text-sm">
@@ -96,7 +99,7 @@ function FieldEditor({
               void run(library.updateField(field.id, { showInList: e.target.checked }))
             }
           />
-          Show in the catalogue list
+          Show in the catalog list
         </label>
         <ul className="grid gap-1.5">
           {field.options.map((o, i) => (
@@ -151,6 +154,11 @@ function FieldEditor({
             className={`${fieldClass} w-full`}
           />
         </form>
+        {inDesktopApp() && field.id !== FLAGGED_GROUP && (
+          <Link to={sortUrl(field.id)} className="justify-self-start underline">
+            Describe these, and sort books with AI
+          </Link>
+        )}
         {confirming ? (
           <p role="alert" className="flex flex-wrap items-center gap-3">
             {confirming.option !== undefined

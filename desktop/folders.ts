@@ -21,6 +21,8 @@ export function foldersOf(system: SystemFolders, name = 'Urdr') {
     books: join(library, 'books'),
     /** Copies of articles and papers the user saved to write from. */
     resources: join(library, 'resources'),
+    /** What assistants did, in every Norn app. */
+    aiHistory: own ? join(own, 'AI history') : join(system.documents, 'Norns', 'AI history'),
     music: process.env.URDR_MUSIC ?? system.music,
   }
 }

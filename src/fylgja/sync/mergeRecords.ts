@@ -308,6 +308,20 @@ export function mergePersonFiles(input: MergeInput): MergeOutput<SyncConflict> {
   }
 }
 
+/** Each description goes to the side that changed it, or to the later edit when both did. */
+function mergeDescriptions(
+  base: Record<string, string> = {},
+  ours: Record<string, string> = {},
+  theirs: Record<string, string> = {},
+  oursWins: boolean,
+) {
+  const merged = mergeFields(base, ours, theirs, oursWins, new Set(), () => {}) as Record<
+    string,
+    string
+  >
+  return Object.keys(merged).length ? merged : undefined
+}
+
 /** A field's options merge as tags do; its name and list setting go to the later edit. */
 export function mergeFieldFiles(input: MergeInput): MergeOutput<SyncConflict> {
   if (input.ours === null || input.theirs === null)
@@ -321,6 +335,12 @@ export function mergeFieldFiles(input: MergeInput): MergeOutput<SyncConflict> {
       content: toFileText({
         ...later,
         options: mergeTags(base?.options ?? [], ours.options, theirs.options),
+        descriptions: mergeDescriptions(
+          base?.descriptions,
+          ours.descriptions,
+          theirs.descriptions,
+          later === ours,
+        ),
       }),
       conflicts: [],
     }

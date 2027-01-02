@@ -160,7 +160,7 @@ function InLibrary({ q, type }: { q: string; type: MediaType }) {
   if (!found.length) return null
   return (
     <section className="mt-8">
-      <h2 className="font-serif text-2xl">In your catalogue ({found.length})</h2>
+      <h2 className="font-serif text-2xl">In your catalog ({found.length})</h2>
       <ItemRows items={all ? found : found.slice(0, SOME)} layout="covers" />
       {found.length > SOME && !all && (
         <button

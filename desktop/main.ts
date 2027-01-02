@@ -1,7 +1,9 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { History } from '@norn-apps/ai-core/node'
 import { modelFiles, sharedModels, speechModels } from '@norn-apps/speech-listen/models'
 import { app, BrowserWindow, dialog, Menu, protocol, screen, session, shell } from 'electron'
+import { serveAi } from './ai.ts'
 import { serveBooks } from './books.ts'
 import { serveFile } from './files.ts'
 import { foldersOf } from './folders.ts'
@@ -44,6 +46,7 @@ const folders = foldersOf(
 )
 app.setPath('userData', folders.userData)
 const { library: libraryFolder, books: booksFolder, resources: resourcesFolder } = folders
+const aiHistory = new History(folders.aiHistory)
 const boundsFile = join(app.getPath('userData'), 'window.json')
 
 protocol.registerSchemesAsPrivileged([
@@ -139,6 +142,7 @@ if (app.requestSingleInstanceLock()) {
         (await serveBooks(booksFolder, request, (path) => shell.trashItem(path))) ??
         (await openResource(resourcesFolder, request, (path) => shell.openPath(path))) ??
         (await serveGoogleSignIn(request, (url) => shell.openExternal(url))) ??
+        (await serveAi(request, aiHistory)) ??
         (await music.serve(request)) ??
         (await exchange.serve(request)) ??
         (await serveSharing(request, share, devices, sharePort, () => place.awaited)) ??

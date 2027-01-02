@@ -352,8 +352,7 @@ function Collection({
       {!status.exists && albumsOnly && (
         <div className="mt-4 flex flex-wrap items-center gap-2 rounded-md border border-border p-3 text-sm">
           <span className="flex-1">
-            There’s no folder at {status.folder}. Albums in your catalogue can be played on
-            Bandcamp.
+            There’s no folder at {status.folder}. Albums in your catalog can be played on Bandcamp.
           </span>
           {inDesktopApp() && (
             <button type="button" onClick={onChoose} className="underline">

@@ -10,7 +10,7 @@ interface Place {
 
 /** Each part is laid out alike: what's yours first, then ways through it. */
 const READ_PAGES: Place[] = [
-  { to: '/library', label: 'Catalogue' },
+  { to: '/library', label: 'Catalog' },
   { to: '/files', label: 'Library' },
   { to: '/people', label: 'Authors' },
   { to: '/add', label: 'Discover' },

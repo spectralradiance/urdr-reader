@@ -16,6 +16,7 @@ export function NewCategory({
   const fields = useFields()
   const [name, setName] = useState('')
   const [group, setGroup] = useState('')
+  const [about, setAbout] = useState('')
   const [error, setError] = useState<string | null>(null)
 
   const make = async () => {
@@ -23,6 +24,7 @@ export function NewCategory({
     try {
       // A loose category exists once a book is in it; a group remembers its own.
       if (group) await library.updateField(group, { addOption: clean })
+      if (about.trim()) await library.describeCategories(group || undefined, { [clean]: about })
       onMade({ fieldId: group || undefined, name: clean })
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -62,6 +64,16 @@ export function NewCategory({
             </select>
           </label>
         )}
+        <label className="grid gap-1">
+          What belongs in it <span className="sr-only">(optional)</span>
+          <textarea
+            rows={3}
+            value={about}
+            placeholder="Optional. Used when sorting books with AI."
+            onChange={(e) => setAbout(e.target.value)}
+            className={fieldClass}
+          />
+        </label>
         {error && <p role="alert">{error}</p>}
         <div>
           <button

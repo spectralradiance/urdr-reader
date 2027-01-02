@@ -73,7 +73,7 @@ export function FilesPage() {
     title: pages.get(b.bookId)?.title ?? b.title,
   }))
 
-  // The categories are those of the books' pages in the catalogue, chosen as they are there.
+  // The categories are those of the books' pages in the catalog, chosen as they are there.
   const openable = new Set(titled.flatMap((b) => pages.get(b.bookId)?.id ?? []))
   const filed = everything.filter((i) => openable.has(i.id))
   const tag = params.get('tag') || undefined

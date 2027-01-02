@@ -220,7 +220,7 @@ function NotesEditor({
           value={text}
           onChange={type}
           label="Notes"
-          placeholder="Write as you read. These are kept with the book in your catalogue."
+          placeholder="Write as you read. These are kept with the book in your catalog."
           className="notes-editor flex min-h-full cursor-text flex-col p-4 font-serif text-[15px] leading-relaxed"
         />
       </div>

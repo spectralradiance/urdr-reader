@@ -121,7 +121,7 @@ export function AddByHandPage() {
             disabled={busy}
             className="rounded-md bg-[var(--accent)] px-4 py-2 font-medium text-[var(--accent-fg)] disabled:opacity-60"
           >
-            Add to catalogue
+            Add to catalog
           </button>
         </div>
       </form>

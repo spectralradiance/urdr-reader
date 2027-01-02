@@ -245,7 +245,7 @@ export function PersonPage() {
   const [error, setError] = useState<string | null>(null)
   const person = library.getPerson(id)
   useTabTitle(person?.name)
-  if (!person) return <p className="text-[var(--muted)]">That person isn’t in your catalogue.</p>
+  if (!person) return <p className="text-[var(--muted)]">That person isn’t in your catalog.</p>
   return (
     <div>
       <Link

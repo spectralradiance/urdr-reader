@@ -190,7 +190,7 @@ export function NotFound() {
       <h1 className="font-serif text-3xl">Lost in the labyrinth</h1>
       <p className="mt-3 text-muted">That page doesn't exist.</p>
       <Link to="/library" className="mt-6 inline-block text-accent underline">
-        Back to your catalogue
+        Back to your catalog
       </Link>
     </div>
   )

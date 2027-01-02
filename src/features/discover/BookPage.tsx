@@ -80,7 +80,7 @@ function NotInLibrary({ id }: { id: string }) {
               className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm hover:border-accent"
             >
               <BookmarkPlus className="size-3.5" aria-hidden />
-              Add to your catalogue
+              Add to your catalog
             </button>
           </div>
           <OtherEditions bookId={book.id} />

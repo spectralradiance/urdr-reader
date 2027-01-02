@@ -1,4 +1,4 @@
-import { ArrowDownUp, FolderPlus, LayoutGrid, List, Pencil, Plus, X } from 'lucide-react'
+import { ArrowDownUp, FolderPlus, LayoutGrid, List, Pencil, Plus, Sparkles, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { COPY_FILTERS, type CopyFilter } from '../../library/copies.ts'
@@ -35,6 +35,8 @@ import { EditCategory } from '../categories/EditCategory.tsx'
 import { NewCategory } from '../categories/NewCategory.tsx'
 import { categoryUrl } from '../categories/categoryUrl.ts'
 import { BUILT_IN, BY_TAG, categoriesIn, groupItems, type Shelf } from './grouping.ts'
+import { inDesktopApp } from '../../storage/folderFileStore.ts'
+import { sortUrl } from '../sort/sorting.ts'
 import { Sidebar } from './Sidebar.tsx'
 
 const SORT_LABEL: Record<Sort, string> = {
@@ -140,7 +142,7 @@ export function LibraryPage() {
   if (everything.length === 0)
     return (
       <p className="text-[var(--muted)]">
-        Your catalogue is empty.{' '}
+        Your catalog is empty.{' '}
         <Link to="/add" className="underline">
           Search for a book, upload your files or open a free one
         </Link>
@@ -216,7 +218,7 @@ export function LibraryPage() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             {category?.group && <p className="text-xs text-[var(--muted)]">{category.group}</p>}
-            <h1 className="text-2xl font-semibold">{category?.name ?? 'Catalogue'}</h1>
+            <h1 className="text-2xl font-semibold">{category?.name ?? 'Catalog'}</h1>
             <p className="text-sm text-[var(--muted)]" aria-live="polite">
               {items.length === total
                 ? `${total} ${total === 1 ? 'item' : 'items'}`
@@ -250,10 +252,10 @@ export function LibraryPage() {
           )}
         </div>
 
-        <div className="mt-4 flex flex-wrap gap-2" role="search" aria-label="Search the catalogue">
+        <div className="mt-4 flex flex-wrap gap-2" role="search" aria-label="Search the catalog">
           <input
             type="search"
-            aria-label="Find in the catalogue"
+            aria-label="Find in the catalog"
             placeholder={
               category ? `Find in ${category.name}` : 'Find by title, name, notes or quote'
             }
@@ -462,6 +464,12 @@ function SelectionBar({
           <FolderPlus aria-hidden size={16} />
           Add to categories
         </button>
+        {inDesktopApp() && !none && (
+          <Link to={sortUrl()} state={{ ids: [...chosen] }} className={quiet}>
+            <Sparkles aria-hidden size={16} />
+            Sort with AI
+          </Link>
+        )}
         <select
           aria-label="Mark as read or unread"
           disabled={none}

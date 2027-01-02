@@ -21,8 +21,8 @@ const KEY = 'urdr.tabs'
 export const hasTabs = inDesktopApp()
 
 const NAMES: Record<string, string> = {
-  '': 'Catalogue',
-  library: 'Catalogue',
+  '': 'Catalog',
+  library: 'Catalog',
   files: 'Library',
   people: 'Authors',
   stats: 'Analytics',

@@ -1,6 +1,7 @@
 import type { SqlJsStatic } from 'sql.js'
 import {
   FLAGGED_GROUP,
+  LOOSE_CATEGORIES,
   type ArticleGoal,
   type ExternalIds,
   type FieldDef,
@@ -580,9 +581,68 @@ export class Library {
 
   /** The user's own fields, oldest first. */
   fields = (): FieldDef[] =>
-    (this.fieldsCache ??= [...this.fieldFiles.values()].toSorted(
-      (a, b) => a.createdAt.localeCompare(b.createdAt) || a.name.localeCompare(b.name),
-    ))
+    (this.fieldsCache ??= [...this.fieldFiles.values()]
+      .filter((f) => f.id !== LOOSE_CATEGORIES)
+      .toSorted((a, b) => a.createdAt.localeCompare(b.createdAt) || a.name.localeCompare(b.name)))
+
+  /** What the user says belongs in a category; empty when they haven't. */
+  descriptionOf({ fieldId, name }: CategoryRef): string {
+    const all = this.fieldFiles.get(fieldId ?? LOOSE_CATEGORIES)?.descriptions ?? {}
+    return Object.entries(all).find(([c]) => fold(c) === fold(name))?.[1] ?? ''
+  }
+
+  /** Says what belongs in categories of one group, or of none. An empty text takes it back. */
+  describeCategories(fieldId: string | undefined, texts: Record<string, string>): Promise<void> {
+    return this.serial(async () => {
+      await this.describe(fieldId, (all) => {
+        for (const [name, text] of Object.entries(texts)) {
+          const clean = text.trim()
+          for (const c of Object.keys(all)) if (fold(c) === fold(name)) delete all[c]
+          if (clean) all[name] = clean
+        }
+      })
+      this.changed()
+    })
+  }
+
+  private async describe(
+    fieldId: string | undefined,
+    change: (all: Record<string, string>) => void,
+  ): Promise<void> {
+    const stamp = this.now().toISOString()
+    const field =
+      this.fieldFiles.get(fieldId ?? LOOSE_CATEGORIES) ??
+      (fieldId
+        ? undefined
+        : {
+            v: 1 as const,
+            id: LOOSE_CATEGORIES,
+            name: 'Categories without a group',
+            options: [],
+            showInList: false,
+            createdAt: stamp,
+            updatedAt: stamp,
+          })
+    if (!field) return
+    const all = { ...field.descriptions }
+    change(all)
+    if (JSON.stringify(all) === JSON.stringify(field.descriptions ?? {})) return
+    await this.writeField({
+      ...field,
+      descriptions: Object.keys(all).length ? all : undefined,
+      updatedAt: stamp,
+    })
+  }
+
+  /** Has a category's description go along when it's renamed or moved, or go with it. */
+  private async moveDescription(from: CategoryRef, to: CategoryRef | null) {
+    const text = this.descriptionOf(from)
+    if (!text) return
+    await this.describe(from.fieldId, (all) => {
+      for (const c of Object.keys(all)) if (fold(c) === fold(from.name)) delete all[c]
+    })
+    if (to) await this.describe(to.fieldId, (all) => void (all[to.name] = text))
+  }
 
   /** Everyone credited, by last name, with how many items credit them. */
   people = (): PersonRow[] => {
@@ -1293,6 +1353,10 @@ export class Library {
         options: swap(field.options),
         updatedAt: this.now().toISOString(),
       })
+      await this.moveDescription(
+        { fieldId: id, name: option },
+        name === null ? null : { fieldId: id, name },
+      )
       await this.retopic(
         { group: id, name: option },
         name === null ? undefined : { group: id, name },
@@ -1836,6 +1900,7 @@ export class Library {
             updatedAt: stamp,
           })
         if (!to.fieldId) this.index.respellTag(name)
+        await this.moveDescription(from, { fieldId: to.fieldId, name })
         if (from.fieldId)
           await this.retopic(
             { group: from.fieldId, name: from.name },

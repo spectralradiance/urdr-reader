@@ -67,9 +67,9 @@ export function ItemPage() {
   if (!item)
     return (
       <p className="text-[var(--muted)]">
-        That item isn’t in your catalogue.{' '}
+        That item isn’t in your catalog.{' '}
         <Link to="/library" className="underline">
-          Back to the catalogue
+          Back to the catalog
         </Link>
       </p>
     )
@@ -115,7 +115,7 @@ function ItemView({ item }: { item: Item }) {
         className="mb-4 inline-flex items-center gap-1 text-sm text-[var(--muted)] hover:text-[var(--fg)]"
       >
         <ArrowLeft aria-hidden size={16} />
-        {from.startsWith('/library') ? 'Catalogue' : 'Back'}
+        {from.startsWith('/library') ? 'Catalog' : 'Back'}
       </Link>
 
       <header className="grid grid-cols-[auto_1fr] grid-rows-[auto_1fr] gap-x-4 gap-y-5 sm:gap-x-6">
@@ -770,7 +770,7 @@ function DeleteButton({ onDelete }: { onDelete: () => Promise<void> }) {
     <div className="mt-8 flex items-center gap-3 text-sm">
       {confirming ? (
         <>
-          <span>Remove this from your catalogue?</span>
+          <span>Remove this from your catalog?</span>
           <button
             type="button"
             onClick={() => void onDelete()}
@@ -789,7 +789,7 @@ function DeleteButton({ onDelete }: { onDelete: () => Promise<void> }) {
           className="inline-flex items-center gap-1.5 text-[var(--muted)] hover:text-[var(--fg)]"
         >
           <Trash2 aria-hidden size={16} />
-          Remove from catalogue
+          Remove from catalog
         </button>
       )}
     </div>

@@ -57,7 +57,7 @@ export function BookPicker({ category, onClose }: { category: CategoryRef; onClo
         ))}
         {rows.length === 0 && (
           <li className="p-2 text-sm text-[var(--muted)]">
-            Nothing in your catalogue matches.{' '}
+            Nothing in your catalog matches.{' '}
             <Link to={`/add?${new URLSearchParams({ q: find.trim() })}`} className="underline">
               Look for it in Discover
             </Link>

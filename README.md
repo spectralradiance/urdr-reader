@@ -15,12 +15,17 @@ offline reading. It has no social features and keeps your data on your device.
 Books and other texts open on a page of the app, under its usual menu. **Focus** (`f`) opens the reader view,
 with just the text, by the page or scrolling; `Esc` goes back. Poems are always on the page.
 
-The menu has two parts. **Read** has the **Catalogue** (every book you own, want or have read), the
+The menu has two parts. **Read** has the **Catalog** (every book you own, want or have read), the
 **Library** (the ones you can open here, last read first, by category if you like), your lists, quotes and feeds, and **Analytics**, a year at a time; **Listen** has music (in the
 desktop app), podcasts and background sounds.
 
 In the desktop app, pages open in tabs in the bar at the top (the button beside Settings, Ctrl+T, Ctrl+W, Ctrl+Tab, or Ctrl+click a link), and notes
 can sit beside the book while you read (`n`); they are the book's own notes in the library.
+
+**Sort with AI**, in the desktop app's catalog, puts books in categories by what you say belongs in each. You
+write a description for a category (or have one drafted from its name and books), and a model in Ollama on your
+computer suggests which books go where (`src/ai/match.ts`, `desktop/ai.ts`). Nothing changes until you've looked
+through the suggestions, and it can be undone. Nothing is sent to anyone else.
 
 The desktop app also plays music: the songs in your music folder, which it reads and never
 changes, by genre, album, artist, song or playlist, and Bandcamp albums in Bandcamp's own player. Music
@@ -42,7 +47,7 @@ albums and films), upload files of your own, open a free book from Project Guten
 A search also shows what you already have.
 
 Each book has one page: its status, rating, categories and quotes, its contents, and the file it came from, to
-download or delete. A free book you haven't opened has a shorter one until it joins your catalogue.
+download or delete. A free book you haven't opened has a shorter one until it joins your catalog.
 
 It also keeps your library, which used to be a separate app, Fylgja: every book you own, want
 or have read, with categories, ratings, reviews, dates, series, quotes, a yearly goal and a year

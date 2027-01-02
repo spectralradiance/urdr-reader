@@ -506,3 +506,42 @@ describe('what musicians play', () => {
     expect(JSON.parse(out.content!).genres).toEqual(['Black Metal', 'Ambient'])
   })
 })
+
+describe('what belongs in a category', () => {
+  it('is kept for grouped and loose ones, and goes along with them', async () => {
+    const { fs, library, dune, field } = await setup()
+    await library.update(dune, { tags: ['Desert'] })
+    await library.describeCategories(field.id, {
+      'UM 1': ' Stories of the whole ',
+      'UM 2': 'Order',
+    })
+    await library.describeCategories(undefined, { desert: 'Dry places' })
+    const reopened = await Library.open(fs, SQL)
+    expect(reopened.fields().map((f) => f.name)).toEqual(['Used in'])
+    expect(reopened.descriptionOf({ name: 'Desert' })).toBe('Dry places')
+    expect(reopened.descriptionOf({ fieldId: field.id, name: 'UM 1' })).toBe('Stories of the whole')
+
+    await library.changeOption(field.id, 'UM 1', 'UM One')
+    await library.changeOption(field.id, 'UM 2', null)
+    expect(library.fields()[0].descriptions).toEqual({ 'UM One': 'Stories of the whole' })
+    await library.editCategory({ name: 'Desert' }, { fieldId: field.id, name: 'Sand' })
+    expect(library.descriptionOf({ name: 'Desert' })).toBe('')
+    expect(library.descriptionOf({ fieldId: field.id, name: 'Sand' })).toBe('Dry places')
+    await library.describeCategories(field.id, { Sand: '', 'UM One': '' })
+    expect(library.fields()[0].descriptions).toBeUndefined()
+  })
+
+  it('merges one by one between devices', async () => {
+    const { library, field } = await setup()
+    await library.describeCategories(field.id, { 'UM 1': 'a', 'UM 2': 'b' })
+    const base = library.fields()[0]
+    const as = (descriptions: Record<string, string>) => toFileText({ ...base, descriptions })
+    const { content } = mergeLibraryFile({
+      path: `fields/${field.id}.json`,
+      base: as({ 'UM 1': 'a', 'UM 2': 'b' }),
+      ours: as({ 'UM 1': 'a2', 'UM 2': 'b' }),
+      theirs: as({ 'UM 1': 'a' }),
+    })
+    expect(JSON.parse(content!).descriptions).toEqual({ 'UM 1': 'a2' })
+  })
+})

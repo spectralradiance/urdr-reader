@@ -1,6 +1,6 @@
-import { Plus } from 'lucide-react'
+import { Plus, Sparkles } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { COPY_FILTERS, copyFiltersOf, type CopyFilter } from '../../library/copies.ts'
 import {
   useFields,
@@ -12,6 +12,8 @@ import {
 import type { ItemRow } from '../../library/sqlIndex.ts'
 import { FLAGGED_GROUP, MEDIA_TYPES, OWNERSHIPS, STATUSES } from '../../model/types.ts'
 import { MEDIA_LABELS } from '../../sources/index.ts'
+import { inDesktopApp } from '../../storage/folderFileStore.ts'
+import { sortUrl } from '../sort/sorting.ts'
 import { COPY_LABEL, OWNERSHIP_LABEL, STATUS_LABEL, STATUS_LABEL_ANY } from '../../ui/labels.ts'
 
 interface Entry {
@@ -75,7 +77,7 @@ export function Sidebar({
   const statusLabel = onlyBooks ? STATUS_LABEL.book : STATUS_LABEL_ANY
 
   return (
-    <nav aria-label="Browse the catalogue" className="text-sm">
+    <nav aria-label="Browse the catalog" className="text-sm">
       <button
         type="button"
         onClick={onNewCategory}
@@ -84,6 +86,15 @@ export function Sidebar({
         <Plus aria-hidden size={16} />
         New category
       </button>
+      {inDesktopApp() && (
+        <Link
+          to={sortUrl()}
+          className="-mt-1 mb-3 flex w-full items-center gap-1.5 rounded-md border border-[var(--border)] px-3 py-2 font-medium hover:border-[var(--accent)]"
+        >
+          <Sparkles aria-hidden size={16} />
+          Sort with AI
+        </Link>
+      )}
       <FavoriteGroup items={items} />
       {types.size > 1 && (
         <Group

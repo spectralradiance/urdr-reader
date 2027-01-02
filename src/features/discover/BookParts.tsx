@@ -111,7 +111,7 @@ function YourFile({
   const remove = async () => {
     if (
       !window.confirm(
-        `Delete the file of “${book.title}” from this device? Its page in your catalogue and your quotes are kept, and so are copies on your other devices.`,
+        `Delete the file of “${book.title}” from this device? Its page in your catalog and your quotes are kept, and so are copies on your other devices.`,
       )
     )
       return

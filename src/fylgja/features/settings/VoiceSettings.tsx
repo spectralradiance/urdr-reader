@@ -122,7 +122,7 @@ export function VoiceSettings() {
           status.state === 'loading' &&
           (status.fraction === null || status.fraction >= 1
             ? 'Starting Kokoro…'
-            : `Downloading Kokoro: ${Math.round(status.fraction * 100)}%`)}
+            : `Getting Kokoro ready: ${Math.round(status.fraction * 100)}%`)}
         {failed && 'That voice couldn’t be played.'}
       </p>
 

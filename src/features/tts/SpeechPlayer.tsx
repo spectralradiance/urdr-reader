@@ -117,7 +117,7 @@ function KokoroState({ status }: { status: KokoroStatus }) {
         className={className}
         title="The Kokoro voice model downloads once, then stays on this device"
       >
-        {percent === null || percent >= 100 ? 'Starting…' : `Downloading ${percent}%`}
+        {percent === null || percent >= 100 ? 'Starting…' : `Getting ready ${percent}%`}
       </span>
     )
   }

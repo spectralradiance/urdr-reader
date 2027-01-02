@@ -43,6 +43,7 @@
     "@norn-apps/git-sync": "file:../norns-kit/packages/git-sync",
     "@norn-apps/speech": "^0.3.0",
     "@norn-apps/speech-kokoro": "^0.2.0",
+    "@norn-apps/speech-listen": "file:../norns-kit/packages/speech-listen",
     "@tanstack/react-query": "^5.108.10",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.4.0",

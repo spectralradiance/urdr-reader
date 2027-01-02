@@ -138,9 +138,13 @@ A transcript the show publishes with its times (WebVTT, SubRip or the Podcast Na
 followed while you listen, and clicking a word plays from there. In the desktop app, **Make a
 transcript** writes one down on your own computer (`desktop/transcribe.py`, run by
 [uv](https://docs.astral.sh/uv/), with Whisper large-v3). It needs uv, and the first time it downloads
-a speech model of 3 GB to `~/.cache/urdr/whisper-large-v3`. An NVIDIA graphics card makes it many
+a speech model of 3 GB. An NVIDIA graphics card makes it many
 times faster. The transcript and the copy of the episode it was made from are in `episodes` in the
 app's data folder until you remove them.
+
+The desktop app keeps its speech models, this one and the one for Kokoro's voices, in a folder that the
+Norn apps on a computer share (`%LOCALAPPDATA%\Norns\speech-models` on Windows), so each is downloaded
+once. In a browser, the voices' model is kept by the browser.
 
 **Save in Urdr** adds the episode, as three files in `resources`:
 

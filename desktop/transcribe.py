@@ -16,6 +16,7 @@ the first time. Each line printed is JSON: {"stage": "model" | "words", "done": 
 """
 
 import glob
+import hashlib
 import json
 import os
 import site
@@ -23,18 +24,34 @@ import sys
 import urllib.request
 from pathlib import Path
 
-FROM = "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/main/"
-FILES = ["config.json", "preprocessor_config.json", "tokenizer.json", "vocabulary.json", "model.bin"]
+# One version, whatever changes on Hugging Face (MODEL in speech.ts names it too), and what its files
+# should be: a SHA-256, or for small files the SHA-1 that Git knows them by.
+FROM = "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/edaa852ec7e145841d8ffdb056a99866b5f0a478/"
+FILES = {
+    "config.json": "75336feae814999bae6ccccdecf177639ffc6f9d",
+    "preprocessor_config.json": "931c77a740890c46365c7ae0c9d350ba3cca908f",
+    "tokenizer.json": "3a5e2ba63acdcac9a19ba56cf9bd27f185bfff61",
+    "vocabulary.json": "0adcd01e7c237205d593b707e66dd5d7bc785d2d",
+    "model.bin": "69f74147e3334731bc3a76048724833325d2ec74642fb52620eda87352e3d4f1",
+}
 
 
 def say(stage, done):
     print(json.dumps({"stage": stage, "done": round(min(done, 1), 3)}), flush=True)
 
 
+def is_right(path: Path, known: str):
+    made = hashlib.sha256() if len(known) == 64 else hashlib.sha1(b"blob %d\0" % path.stat().st_size)
+    with open(path, "rb") as file:
+        while chunk := file.read(1 << 22):
+            made.update(chunk)
+    return made.hexdigest() == known
+
+
 def model_in(folder: Path):
     """Goes on from where a download was broken off. A file has its own name once it's whole."""
     folder.mkdir(parents=True, exist_ok=True)
-    for name in FILES:
+    for name, known in FILES.items():
         if (folder / name).exists():
             continue
         part = folder / (name + ".part")
@@ -52,6 +69,9 @@ def model_in(folder: Path):
                         say("model", have / total)
         if have != total:
             raise SystemExit("The download of the speech model was cut short. Try again to go on with it.")
+        if not is_right(part, known):
+            part.unlink()
+            raise SystemExit("The speech model wasn't what it should be, so it was thrown away. Try again.")
         part.replace(folder / name)
 
 

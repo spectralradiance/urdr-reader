@@ -11,7 +11,7 @@ import {
   type KokoroVoice,
 } from '@norn-apps/speech-kokoro'
 // oxlint-disable-next-line import/default -- Vite's ?worker suffix makes the default export (a Worker constructor)
-import KokoroWorker from '@norn-apps/speech-kokoro/worker?worker'
+import KokoroWorker from './worker.ts?worker'
 import type { Segment } from './segments.ts'
 import { isKokoro, type Voice } from './voices.ts'
 

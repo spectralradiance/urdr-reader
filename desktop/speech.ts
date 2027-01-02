@@ -21,6 +21,9 @@ interface Options {
   fetch?: typeof fetch
 }
 
+/** Whisper large-v3, where the Norn apps keep speech models. `transcribe.py` has the same version. */
+export const MODEL = 'Systran/faster-whisper-large-v3/edaa852ec7e145841d8ffdb056a99866b5f0a478'
+
 const ID = /^[\w-]{1,80}$/
 const MAX_BYTES = 1_500_000_000
 const MAX_HOPS = 6

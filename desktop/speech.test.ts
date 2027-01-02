@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Speech } from './speech.ts'
+import { MODEL, Speech } from './speech.ts'
 
 let base: string
 let speech: Speech
@@ -39,6 +39,12 @@ const ask = (path: string, init: RequestInit = { headers }) =>
 const post = (path: string, body: unknown) =>
   ask(path, { method: 'POST', headers, body: JSON.stringify(body) })
 const timings = { v: 1, exact: true, parts: [{ words: [[' Hello', 0, 0.4]] }] }
+
+it('names the version of the model that the script downloads', async () => {
+  const script = await readFile(join(import.meta.dirname, 'transcribe.py'), 'utf8')
+  const [maker, model, version] = MODEL.split('/')
+  expect(script).toContain(`/${maker}/${model}/resolve/${version}/`)
+})
 
 describe('making transcripts', () => {
   it('answers only its own paths, and only the app', async () => {

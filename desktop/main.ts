@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { modelFiles, sharedModels, speechModels } from '@norn-apps/speech-listen/models'
 import { app, BrowserWindow, dialog, Menu, protocol, screen, session, shell } from 'electron'
 import { serveBooks } from './books.ts'
 import { Devices } from './devices.ts'
@@ -11,7 +12,7 @@ import { Music } from './music.ts'
 import { checkHost, localRelay } from './relay.ts'
 import { openResource } from './resources.ts'
 import { PORT, serveSharing, Share } from './share.ts'
-import { Speech } from './speech.ts'
+import { MODEL, Speech } from './speech.ts'
 
 /**
  * The desktop app: the same web app in a window of its own. The window has no more reach into
@@ -78,14 +79,14 @@ const music = new Music({
 
 const speech = new Speech({
   folder: join(app.getPath('userData'), 'episodes'),
-  modelFolder:
-    process.env.URDR_SPEECH_MODEL ??
-    join(app.getPath('home'), '.cache', 'urdr', 'whisper-large-v3'),
+  modelFolder: process.env.URDR_SPEECH_MODEL ?? join(sharedModels(), MODEL),
   script: join(import.meta.dirname, '..', 'desktop', 'transcribe.py'),
   resourcesFolder,
   checkHost,
 })
 app.on('will-quit', () => speech.close())
+/** The voices' model, in the folder the Norn apps on this computer share. */
+const models = modelFiles(speechModels())
 
 /** Syncing with the user's other devices, which is off until they turn it on. */
 const sharePort = Number(process.env.URDR_SHARE_PORT) || PORT
@@ -134,6 +135,9 @@ if (app.requestSingleInstanceLock()) {
         drawButtons()
         return new Response(null, { status: 204 })
       }
+      if (pathname.startsWith('/speech-models/') && request.method === 'GET')
+        // One that isn't there yet is downloaded as it's handed over, so the page shows how far it is.
+        return models.respond(pathname.slice('/speech-models/'.length), { fetching: true })
       return (
         (await serveLibrary(libraryFolder, request)) ??
         (await serveBooks(booksFolder, request, (path) => shell.trashItem(path))) ??

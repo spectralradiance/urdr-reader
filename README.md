@@ -30,6 +30,9 @@ same list whether or not you have the files, with links to Bandcamp, Encyclopaed
 DarkLyrics. An album whose files aren't there can be played on Bandcamp, where its page is found through
 MusicBrainz or pasted in; album pages on the website have this too.
 
+Gjallarhorn, which keeps the Norn apps up to date, has a chat that can look things up in your library, whether
+Urdr is open or not. It only reads.
+
 Rain, waves, fire and other background sounds can play while you read, alone or mixed, from the music
 button in the reader. They are made by
 the browser as they play, so there is nothing to download.

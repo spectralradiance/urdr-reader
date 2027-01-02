@@ -10,8 +10,8 @@ import electron from 'electron'
 const root = join(import.meta.dirname, '..')
 const has = (flag: string) => process.argv.includes(flag)
 
-// The app, and what goes on while it's closed.
-for (const name of ['main', 'background'])
+// The app, what goes on while it's closed, and what an assistant elsewhere looks things up with.
+for (const name of ['main', 'background', 'assistant'])
   await build({
     configFile: false,
     root,

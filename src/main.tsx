@@ -21,6 +21,15 @@ import { SyncProvider } from './fylgja/sync/SyncContext.tsx'
 import { connectExchange, watchExchange } from './fylgja/sync/exchange.ts'
 import { createSyncController, syncInBrowser } from './fylgja/sync/syncController.ts'
 import { router } from './router.tsx'
+import { tabs } from './ui/tabs.ts'
+
+declare global {
+  interface Window {
+    /** Called by the desktop app to open a page that another Norn app asked for. */
+    urdrShow?: (url: string) => void
+  }
+}
+if (inDesktopApp()) window.urdrShow = (url) => tabs.open(url, (to) => router.navigate(to as string))
 
 const queryClient = new QueryClient({
   defaultOptions: {

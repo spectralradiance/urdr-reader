@@ -13,6 +13,7 @@ import { checkHost, localRelay } from './relay.ts'
 import { openResource } from './resources.ts'
 import { serveSharing } from './share.ts'
 import { sharingOf } from './sharing.ts'
+import { shownPage } from './shownPage.ts'
 import { MODEL, Speech } from './speech.ts'
 
 /**
@@ -94,8 +95,9 @@ let isOurs: Promise<true> | undefined
 
 // Two copies can't share one library.
 if (app.requestSingleInstanceLock()) {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_, argv) => {
     if (!window) return
+    show(shownPage(argv))
     if (window.isMinimized()) window.restore()
     window.focus()
   })
@@ -240,7 +242,16 @@ function open() {
       { role: 'selectAll' },
     ]).popup()
   })
+  webContents.once('did-finish-load', () => show(shownPage(process.argv)))
   void window.loadURL(start)
+}
+
+/** Opens a page in a tab of its own, in front. */
+function show(page: string | undefined) {
+  if (!page || !window) return
+  window.webContents
+    .executeJavaScript(`window.urdrShow?.(${JSON.stringify(page)})`)
+    .catch((e: unknown) => console.error('Showing a page:', e))
 }
 
 function openOutside(url: string) {

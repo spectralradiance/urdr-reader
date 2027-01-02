@@ -1,11 +1,11 @@
 import { useRef } from 'react'
-import { softLine } from './softLine.ts'
+import { pulseLine } from './pulseLine.ts'
 import { usePicture } from './usePicture.ts'
 
-/** The sound of the song that's playing, drawn in its row. */
+/** A line that pulses with the song that's playing, in its row. */
 export function RowScope({ playing }: { playing: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  usePicture(canvas, softLine, playing)
+  usePicture(canvas, pulseLine, playing)
   return (
     <canvas
       ref={canvas}

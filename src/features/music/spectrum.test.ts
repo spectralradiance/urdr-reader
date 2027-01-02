@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { height, levelAt, loudness, makeBeat, slices, softened, steady } from './spectrum.ts'
+import { height, levelAt, loudness, makeBeat, makePulse, slices, steady } from './spectrum.ts'
 
 const sine = (n: number, turns: number, tall = 1) =>
   Float32Array.from({ length: n }, (_, i) => tall * Math.sin((2 * Math.PI * turns * i) / n))
@@ -43,9 +43,22 @@ it('feels a beat when the bass jumps, but not when it stays loud', () => {
   expect(beat(0.8, 1 / 60)).toBeLessThan(0.05)
 })
 
-it('softens a wave: slow swings stay, sharp edges go', () => {
-  const slow = softened(sine(1200, 3), 60)
-  expect(slow).toHaveLength(60)
-  expect(Math.max(...slow)).toBeGreaterThan(0.9)
-  expect(Math.max(...softened(sine(1200, 200), 60).map(Math.abs))).toBeLessThan(0.1)
+it('pulses with the loudness, without jumping, and rests in silence', () => {
+  const pulse = makePulse()
+  const run = (level: number, frames: number) =>
+    Array.from({ length: frames }, () => pulse(level, 1 / 60))
+  run(-30, 120)
+  const rise = run(-12, 30)
+  expect(rise[0]).toBeLessThan(0.7)
+  expect(rise.at(-1)).toBeGreaterThan(0.9)
+  const fall = run(-30, 60)
+  expect(fall[0]).toBeGreaterThan(0.85)
+  expect(fall.at(-1)).toBeLessThan(0.3)
+  expect(run(-Infinity, 120).at(-1)).toBeLessThan(0.05)
+})
+
+it('keeps its pulse calm when the music hardly changes', () => {
+  const pulse = makePulse()
+  const all = Array.from({ length: 600 }, (_, i) => pulse(-20 + (i % 2), 1 / 60)).slice(120)
+  expect(Math.max(...all) - Math.min(...all)).toBeLessThan(0.1)
 })

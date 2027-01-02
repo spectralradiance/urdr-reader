@@ -45,26 +45,6 @@ export function steady(wave: Float32Array, search: number): number {
   return 0
 }
 
-/** A wave as `count` points, each the average of the sound around it, so sharp edges go. */
-export function softened(wave: Float32Array, count: number): number[] {
-  const reach = wave.length / count
-  return Array.from({ length: count }, (_, n) => {
-    const middle = (n + 0.5) * reach
-    let [sum, weights] = [0, 0]
-    // What is nearest counts most, reaching into the neighbours on both sides.
-    for (
-      let i = Math.max(0, Math.ceil(middle - reach * 1.5));
-      i < Math.min(wave.length, middle + reach * 1.5);
-      i++
-    ) {
-      const weight = 1 - Math.abs(i - middle) / (reach * 1.5)
-      sum += wave[i] * weight
-      weights += weight
-    }
-    return weights ? sum / weights : 0
-  })
-}
-
 /** The level at one pitch: the loudest measured within an eighth of a tone of it. */
 export function levelAt(levels: Float32Array, rate: number, f: number): number {
   const bin = (hz: number) => Math.min((hz / (rate / 2)) * levels.length, levels.length - 1)
@@ -87,5 +67,26 @@ export function makeBeat() {
     usual += (bass - usual) * Math.min(1, passed * 4)
     beat = Math.max(beat * Math.exp(-passed * 5), Math.min(1, jump))
     return beat
+  }
+}
+
+/** Swells and sinks with the loudness of the music, measured against the last few seconds of it. */
+export function makePulse() {
+  let [low, high, pulse] = [NaN, NaN, 0]
+  /** `level` in dB, and the seconds since the last. From 0 to 1. */
+  return (level: number, passed: number) => {
+    let next = 0
+    // Silence is the line at its faintest, and says nothing of how loud the song is.
+    if (level > -60) {
+      const towards = 1 - Math.exp(-passed / 4)
+      low = Math.min(level, Number.isNaN(low) ? level : low + (level - low) * towards)
+      high = Math.max(level, Number.isNaN(high) ? level : high + (level - high) * towards)
+      // Music that hardly changes stays near the middle and isn't made to flicker.
+      const range = Math.max(6, high - low)
+      next = Math.min(1, Math.max(0, 0.5 + (level - (low + high) / 2) / range))
+    }
+    // It rises quickly enough to be in time and sinks slowly.
+    pulse += (next - pulse) * (1 - Math.exp(-passed / (next > pulse ? 0.09 : 0.45)))
+    return pulse
   }
 }

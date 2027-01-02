@@ -16,7 +16,7 @@ Books and other texts open on a page of the app, under its usual menu. **Focus**
 with just the text, by the page or scrolling; `Esc` goes back. Poems are always on the page.
 
 The menu has two parts. **Read** has the **Catalogue** (every book you own, want or have read), the
-**Library** (the ones you can open here), your lists, quotes and feeds, and **Analytics**, a year at a time; **Listen** has music (in the
+**Library** (the ones you can open here, last read first, by category if you like), your lists, quotes and feeds, and **Analytics**, a year at a time; **Listen** has music (in the
 desktop app), podcasts and background sounds.
 
 In the desktop app, pages open in tabs in the bar at the top (the button beside Settings, Ctrl+T, Ctrl+W, Ctrl+Tab, or Ctrl+click a link), and notes
@@ -30,7 +30,8 @@ same list whether or not you have the files, with links to Bandcamp, Encyclopaed
 DarkLyrics. An album whose files aren't there can be played on Bandcamp, where its page is found through
 MusicBrainz or pasted in; album pages on the website have this too.
 
-Rain, waves, fire and other background sounds can play while you read, alone or mixed. They are made by
+Rain, waves, fire and other background sounds can play while you read, alone or mixed, from the music
+button in the reader. They are made by
 the browser as they play, so there is nothing to download.
 
 **Discover** has every way to add something in one place: search Open Library (or MusicBrainz and TMDB, for

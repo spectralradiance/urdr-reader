@@ -25,8 +25,12 @@ const ids = (filter = 'all', sort = 'recent', query = '') =>
   )
 
 describe('arrangeShelf', () => {
-  it('sorts by last read, falling back to when it was added', () =>
-    expect(ids()).toEqual(['pg3', 'pg1', 'epub-a', 'pg2']))
+  it('sorts by last read, then the rest by when they were added', () => {
+    expect(ids()).toEqual(['pg3', 'pg1', 'epub-a', 'pg2'])
+    const added = [...shelf, book('epub-new', 'Just added', [], 500)]
+    const sorted = arrangeShelf(added, progress, { filter: 'all', sort: 'recent', query: '' })
+    expect(sorted.map((b) => b.bookId)).toEqual(['pg3', 'pg1', 'epub-new', 'epub-a', 'pg2'])
+  })
 
   it('sorts titles without leading articles, and authors with unknowns last', () => {
     expect(ids('all', 'title')).toEqual(['pg2', 'epub-a', 'pg3', 'pg1'])

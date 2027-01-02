@@ -1,4 +1,4 @@
-import { Compass, ArrowDownUp, FolderPlus, LayoutGrid, List, Pencil, Plus, X } from 'lucide-react'
+import { ArrowDownUp, FolderPlus, LayoutGrid, List, Pencil, Plus, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { COPY_FILTERS, type CopyFilter } from '../../library/copies.ts'
@@ -35,7 +35,6 @@ import { EditCategory } from '../categories/EditCategory.tsx'
 import { NewCategory } from '../categories/NewCategory.tsx'
 import { categoryUrl } from '../categories/categoryUrl.ts'
 import { BUILT_IN, BY_TAG, categoriesIn, groupItems, type Shelf } from './grouping.ts'
-import { ReadingNow } from './ReadingNow.tsx'
 import { Sidebar } from './Sidebar.tsx'
 
 const SORT_LABEL: Record<Sort, string> = {
@@ -214,7 +213,6 @@ export function LibraryPage() {
       </aside>
 
       <section aria-label="Books and other items" className="min-w-0">
-        {!category && !filter.text && chips.length === 0 && !chosen && <ReadingNow />}
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             {category?.group && <p className="text-xs text-[var(--muted)]">{category.group}</p>}
@@ -246,15 +244,9 @@ export function LibraryPage() {
               </button>
             </span>
           ) : (
-            <span className="flex gap-2">
-              <Link to="/import" className={quiet}>
-                Import
-              </Link>
-              <Link to="/add" className={primary}>
-                <Compass aria-hidden size={16} />
-                Discover
-              </Link>
-            </span>
+            <Link to="/import" className={quiet}>
+              Import
+            </Link>
           )}
         </div>
 

@@ -37,8 +37,8 @@ import { listener, useListener } from '../listen/listener.ts'
 import { ListenPill } from '../listen/ListenPlayer.tsx'
 import { useRecordingOf } from '../listen/recorded.ts'
 import { useFollowing } from '../listen/useFollowing.ts'
-import { AmbientButton } from '../ambient/AmbientButton.tsx'
 import { MiniPlayer } from '../music/MiniPlayer.tsx'
+import { ReaderMusicButton } from '../music/ReaderMusic.tsx'
 import { NewTabButton, TabStrip } from '../../ui/TabStrip.tsx'
 import { useTabTitle } from '../../ui/tabs.ts'
 import { useFullScreen } from '../../ui/fullScreen.ts'
@@ -931,7 +931,7 @@ function Reader({
             </div>
             <MiniPlayer />
             {/* On a phone it's among the settings, to leave room for the title. */}
-            <AmbientButton
+            <ReaderMusicButton
               className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-surface-2 max-sm:hidden"
               icon="size-5"
             />
@@ -1205,10 +1205,10 @@ function Reader({
         <Sheet side="right" title="Reading settings" onClose={() => setPanel(null)}>
           {/* In the reader view it's in the bar at the top, where there's room. */}
           <div className={`p-2 ${focused ? 'sm:hidden' : ''}`}>
-            <AmbientButton
+            <ReaderMusicButton
               className="flex w-full items-center gap-2 rounded-md border border-border px-3 py-2 text-sm"
               icon="size-5"
-              label="Background sounds"
+              label
             />
           </div>
           <SettingsPanel

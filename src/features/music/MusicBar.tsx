@@ -1,4 +1,4 @@
-import { Disc3 } from 'lucide-react'
+import { Music } from 'lucide-react'
 import { useLayoutEffect, useSyncExternalStore } from 'react'
 import { Link } from 'react-router'
 import { scaled } from '../../ui/touch.ts'
@@ -38,7 +38,7 @@ export function MusicButton() {
       title={label}
       className={`rounded-md p-1.5 ${open ? 'bg-surface-2' : ''} ${active ? 'text-accent' : 'text-muted hover:text-fg'}`}
     >
-      <Disc3 className="size-4.5" aria-hidden />
+      <Music className="size-4.5" aria-hidden />
     </button>
   )
 }

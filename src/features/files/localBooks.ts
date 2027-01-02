@@ -78,9 +78,10 @@ export function arrangeShelf(
         b.authors.some((a) => a.toLowerCase().includes(q))),
   )
   const compare: Record<LibrarySort, (a: ShelfBook, b: ShelfBook) => number> = {
+    // What's been read comes first, however many books have been added since.
     recent: (a, b) =>
-      (progress.get(b.bookId)?.updatedAt ?? b.addedAt) -
-      (progress.get(a.bookId)?.updatedAt ?? a.addedAt),
+      (progress.get(b.bookId)?.updatedAt ?? 0) - (progress.get(a.bookId)?.updatedAt ?? 0) ||
+      b.addedAt - a.addedAt,
     added: (a, b) => b.addedAt - a.addedAt,
     title: (a, b) => titleKey(a).localeCompare(titleKey(b)),
     author: (a, b) =>

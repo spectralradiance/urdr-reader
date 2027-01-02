@@ -1,27 +1,22 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Download, FileX, LoaderCircle, Play } from 'lucide-react'
+import { Download, LoaderCircle, Play } from 'lucide-react'
 import { Link } from 'react-router'
 import { isLocalBook } from '../../books/local.ts'
 import { db } from '../../db/db.ts'
 import { OPEN } from './controls.tsx'
 import { useBookSync, useBookSyncState } from '../sync/SyncContext.tsx'
 
-/** A round icon button, for a row of them on a card. */
-export const ICON_BUTTON = 'grid size-9 shrink-0 place-items-center rounded-full'
-
 /**
- * Opens a book in the reader, or fetches its file from the user's repository, or says it's missing. With `iconFor`,
- * the book's title, it's only an icon; `plain` is a word, to sit among other things to read.
+ * Opens a book in the reader, or fetches its file from where it's synced, or says it's missing.
+ * `plain` is a word, to sit among other things to read.
  */
 export function ReadButton({
   readerId,
   begun,
-  iconFor,
   plain = false,
 }: {
   readerId: string
   begun: boolean
-  iconFor?: string
   plain?: boolean
 }) {
   const here = useLiveQuery(
@@ -47,18 +42,7 @@ export function ReadButton({
           {coming ? 'Getting it…' : 'Get'}
         </button>
       )
-    return iconFor ? (
-      <button
-        type="button"
-        onClick={() => books.get(readerId)}
-        disabled={coming}
-        aria-label={coming ? `Getting ${iconFor}` : `Get ${iconFor} on this device`}
-        title={coming ? 'Getting it…' : 'Get it on this device'}
-        className={`${ICON_BUTTON} border border-[var(--border)] text-[var(--muted)] hover:border-[var(--accent)]`}
-      >
-        <Icon aria-hidden size={16} className={spin} />
-      </button>
-    ) : (
+    return (
       <span className="inline-flex flex-wrap items-center gap-2 text-sm">
         <button
           type="button"
@@ -84,26 +68,6 @@ export function ReadButton({
       </Link>
     )
   const label = begun ? 'Continue' : 'Read'
-  if (iconFor)
-    return here ? (
-      <Link
-        to={`/read/${readerId}`}
-        aria-label={`${label} ${iconFor}`}
-        title={label}
-        className={`${ICON_BUTTON} bg-[var(--accent)] text-[var(--accent-fg)]`}
-      >
-        <Play aria-hidden size={16} />
-      </Link>
-    ) : (
-      <Link
-        to="/add"
-        aria-label={`The file of ${iconFor} isn’t on this device. Add it here`}
-        title="Its file isn’t on this device. Add it here"
-        className={`${ICON_BUTTON} border border-[var(--border)] text-[var(--muted)] hover:border-[var(--accent)]`}
-      >
-        <FileX aria-hidden size={16} />
-      </Link>
-    )
   if (!here)
     return (
       <span className="text-xs text-[var(--muted)]">

@@ -9,13 +9,8 @@ import {
   useLibraryVersion,
   useTags,
 } from '../../library/LibraryContext.tsx'
-import {
-  FLAGGED_GROUP,
-  MEDIA_TYPES,
-  OWNERSHIPS,
-  STATUSES,
-  type FieldDef,
-} from '../../model/types.ts'
+import type { ItemRow } from '../../library/sqlIndex.ts'
+import { FLAGGED_GROUP, MEDIA_TYPES, OWNERSHIPS, STATUSES } from '../../model/types.ts'
 import { MEDIA_LABELS } from '../../sources/index.ts'
 import { COPY_LABEL, OWNERSHIP_LABEL, STATUS_LABEL, STATUS_LABEL_ANY } from '../../ui/labels.ts'
 
@@ -64,12 +59,6 @@ export function Sidebar({
   useLibraryVersion()
   const everything = useItems()
   const items = everything.filter((i) => i.type !== 'album')
-  const filed = tally(items.flatMap((i) => i.tags.map((t) => t.toLowerCase())))
-  const tags = useTags().flatMap((t) => {
-    const count = filed.get(t.name.toLowerCase())
-    return count ? [{ name: t.name, count }] : []
-  })
-  const fields = useFields()
   const authors = library.personCategories()
 
   const types = tally(everything.map((i) => i.type))
@@ -85,27 +74,6 @@ export function Sidebar({
   const onlyBooks = items.every((i) => i.type === 'book')
   const statusLabel = onlyBooks ? STATUS_LABEL.book : STATUS_LABEL_ANY
 
-  /** Items in each of a group's categories, counting an item once even if its quotes match too. */
-  const fieldCounts = (id: string) =>
-    tally(
-      items.flatMap((row) => {
-        const item = library.getItem(row.id)
-        return [
-          ...new Set([
-            ...(item?.fields?.[id] ?? []),
-            ...(item?.quotes ?? []).flatMap((q) => q.fields?.[id] ?? []),
-          ]),
-        ]
-      }),
-    )
-
-  /** A group's categories as entries. */
-  const options = (f: FieldDef): Entry[] => {
-    const counts = fieldCounts(f.id)
-    return f.options.map((o) => ({ value: o, label: o, count: counts.get(o) ?? 0 }))
-  }
-  const flagged = fields.find((f) => f.id === FLAGGED_GROUP)
-
   return (
     <nav aria-label="Browse the catalogue" className="text-sm">
       <button
@@ -116,15 +84,7 @@ export function Sidebar({
         <Plus aria-hidden size={16} />
         New category
       </button>
-      <Group
-        title={flagged?.name ?? 'Favorites'}
-        param="best"
-        open
-        entries={[
-          { value: '1', label: 'All favorites', count: items.filter((i) => i.best).length },
-          ...(flagged ? options(flagged).map((e) => ({ ...e, param: `f.${flagged.id}` })) : []),
-        ]}
-      />
+      <FavoriteGroup items={items} />
       {types.size > 1 && (
         <Group
           title="Kind"
@@ -148,25 +108,7 @@ export function Sidebar({
           depth: COPY_DEPTH[c],
         }))}
       />
-      <Group
-        title="Categories"
-        param="tag"
-        open={!folded}
-        entries={tags.map((t) => ({ value: t.name, label: t.name, count: t.count }))}
-        empty="None yet."
-      />
-      {fields
-        .filter((f) => f !== flagged)
-        .map((f) => (
-          <Group
-            key={f.id}
-            title={f.name}
-            param={`f.${f.id}`}
-            open={!folded && f.showInList}
-            entries={options(f)}
-            empty="No categories yet."
-          />
-        ))}
+      <CategoryGroups items={items} folded={folded} />
       <Group
         title={onlyBooks ? 'Read status' : 'Status'}
         param="status"
@@ -202,6 +144,88 @@ export function Sidebar({
         />
       )}
     </nav>
+  )
+}
+
+/**
+ * Each of the user's groups with its categories, and how many of these items are in each, counting
+ * an item once even if its quotes match too. With `filled`, only those with something in them.
+ */
+function useGroups(items: ItemRow[], filled: boolean) {
+  const library = useLibrary()
+  const groups = useFields().map((field) => {
+    const counts = tally(
+      items.flatMap((row) => {
+        const item = library.getItem(row.id)
+        return [
+          ...new Set([
+            ...(item?.fields?.[field.id] ?? []),
+            ...(item?.quotes ?? []).flatMap((q) => q.fields?.[field.id] ?? []),
+          ]),
+        ]
+      }),
+    )
+    const entries: Entry[] = field.options
+      .map((o) => ({ value: o, label: o, count: counts.get(o) ?? 0 }))
+      .filter((e) => !filled || e.count > 0)
+    return { field, entries }
+  })
+  return {
+    flagged: groups.find((g) => g.field.id === FLAGGED_GROUP),
+    groups: groups.filter((g) => g.field.id !== FLAGGED_GROUP),
+  }
+}
+
+interface Groups {
+  items: ItemRow[]
+  /** Leaves out categories none of these items are in. */
+  filled?: boolean
+  folded?: boolean
+}
+
+export function FavoriteGroup({ items, filled = false }: Groups) {
+  const { flagged } = useGroups(items, filled)
+  const best = items.filter((i) => i.best).length
+  return (
+    <Group
+      title={flagged?.field.name ?? 'Favorites'}
+      param="best"
+      open
+      entries={[
+        ...(filled && !best ? [] : [{ value: '1', label: 'All favorites', count: best }]),
+        ...(flagged?.entries ?? []).map((e) => ({ ...e, param: `f.${FLAGGED_GROUP}` })),
+      ]}
+    />
+  )
+}
+
+export function CategoryGroups({ items, filled = false, folded = false }: Groups) {
+  const { groups } = useGroups(items, filled)
+  const filed = tally(items.flatMap((i) => i.tags.map((t) => t.toLowerCase())))
+  const tags = useTags().flatMap((t) => {
+    const count = filed.get(t.name.toLowerCase())
+    return count ? [{ value: t.name, label: t.name, count }] : []
+  })
+  return (
+    <>
+      <Group
+        title="Categories"
+        param="tag"
+        open={!folded}
+        entries={tags}
+        empty={filled ? undefined : 'None yet.'}
+      />
+      {groups.map(({ field, entries }) => (
+        <Group
+          key={field.id}
+          title={field.name}
+          param={`f.${field.id}`}
+          open={!folded && field.showInList}
+          entries={entries}
+          empty={filled ? undefined : 'No categories yet.'}
+        />
+      ))}
+    </>
   )
 }
 

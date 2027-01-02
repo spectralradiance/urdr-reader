@@ -66,7 +66,10 @@ describe('the library folder', () => {
     const ask = (path: string, method = 'GET', headers: HeadersInit = { 'x-urdr': '1' }) =>
       serveLibrary(folder, new Request(`http://app${path}`, { method, headers }))
     expect(await ask('/library')).toBeNull()
-    expect((await ask('/files', 'GET', {}))!.status).toBe(403)
+    expect((await ask('/files/items', 'GET', {}))!.status).toBe(403)
+    expect((await ask('/files', 'POST', {}))!.status).toBe(403)
+    // The Library page's own address, which is the app's to answer.
+    expect(await ask('/files', 'GET', {})).toBeNull()
     for (const path of [
       '/files/other',
       '/files/items/a.txt',

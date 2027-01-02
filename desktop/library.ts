@@ -18,7 +18,11 @@ export async function serveLibrary(folder: string, request: Request): Promise<Re
   const [, top, dir, name, ...rest] = new URL(request.url).pathname.split('/')
   if (top !== 'files') return null
   // A page from elsewhere can't send this header without being allowed to first.
-  if (request.headers.get('x-urdr') !== '1') return new Response('Forbidden', { status: 403 })
+  if (request.headers.get('x-urdr') !== '1')
+    // Reloading the Library page asks for this too, as it has the same address.
+    return dir === undefined && request.method === 'GET'
+      ? null
+      : new Response('Forbidden', { status: 403 })
   const { method } = request
   try {
     if (dir === undefined) {

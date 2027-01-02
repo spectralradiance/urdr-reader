@@ -289,7 +289,8 @@ export function PersonPage() {
           </p>
         )}
       </div>
-      <ItemRows items={library.query({ personId: id, sort: 'title' })} />
+      {/* Oldest first, and any without a year at the end. */}
+      <ItemRows items={library.query({ personId: id, sort: 'year', reverse: true })} />
       <QuotesEditor key={`quotes-${id}`} of={person} />
     </div>
   )

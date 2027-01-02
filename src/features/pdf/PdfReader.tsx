@@ -32,8 +32,8 @@ import type { BookManifest, PdfInfo } from '../../books/types.ts'
 import type { ReadingPosition } from '../../db/db.ts'
 import { shortTitle } from '../../lib/format.ts'
 import { ErrorNote, Spinner } from '../../ui/AppShell.tsx'
-import { AmbientButton } from '../ambient/AmbientButton.tsx'
 import { MiniPlayer } from '../music/MiniPlayer.tsx'
+import { ReaderMusicButton } from '../music/ReaderMusic.tsx'
 import { useFullScreen } from '../../ui/fullScreen.ts'
 import { NewTabButton, TabStrip } from '../../ui/TabStrip.tsx'
 import { NotesPanel } from '../notes/NotesPanel.tsx'
@@ -449,7 +449,7 @@ export function PdfReader({
           </div>
           {/* On the page the music is in the app's header. */}
           {focused && <MiniPlayer />}
-          <AmbientButton
+          <ReaderMusicButton
             className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-surface-2"
             icon="size-5"
           />

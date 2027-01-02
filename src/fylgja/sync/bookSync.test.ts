@@ -129,12 +129,50 @@ describe('syncing ebooks', () => {
     await device().run()
     await onANewDevice()
     const b = device()
-    b.setAuto(false)
+    b.setKeep('chosen')
     await b.run()
     expect(await db.localBooks.count()).toBe(0)
     b.get(one)
     await b.run()
     expect(await db.localBooks.toCollection().primaryKeys()).toEqual([one])
+  })
+
+  it('fetches the ones being read, when that’s what is kept', async () => {
+    const reading = await add(text('Begun'))
+    await add(text('Waiting'))
+    await device().run()
+    await onANewDevice()
+    await library.update(library.readable().get(reading)!.id, { status: 'in-progress' })
+    const b = device()
+    b.setKeep('reading')
+    await b.run()
+    expect(await db.localBooks.toCollection().primaryKeys()).toEqual([reading])
+  })
+
+  it('clears only books the other side has, keeps the place, and brings them back', async () => {
+    const sent = await add(text('Sent'))
+    const a = device()
+    await a.run()
+    const unsent = await add(text('Unsent'))
+    const place = { bookId: sent, chapterIndex: 0, block: 3, offset: 0, percent: 0.4, updatedAt: 5 }
+    await db.positions.put(place)
+    expect(await a.clear([sent, unsent])).toBe(1)
+    expect(await db.localBooks.toCollection().primaryKeys()).toEqual([unsent])
+    expect(await originalFile(sent)).toBeUndefined()
+    expect(await db.positions.get(sent)).toEqual(place)
+    // It isn't fetched again by itself, though every book is kept here.
+    await a.run()
+    expect(await db.localBooks.get(sent)).toBeUndefined()
+    await a.bringBack()
+    expect(await db.localBooks.get(sent)).toBeDefined()
+  })
+
+  it('never clears the computer’s own folder, or the only copies there are', async () => {
+    const id = await add(text('Home'))
+    await device().run()
+    await expect(device(new MemoryFolder()).clear([id])).rejects.toThrow()
+    await expect(device(null, false).clear([id])).rejects.toThrow()
+    expect(await db.localBooks.get(id)).toBeDefined()
   })
 
   it('goes on when someone pushes first, and waits when asked to', async () => {

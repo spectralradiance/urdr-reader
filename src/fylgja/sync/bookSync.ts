@@ -2,6 +2,8 @@ import { HostError, ConflictError, type BinaryFiles, type Remote } from '@norn-a
 import { liveQuery } from 'dexie'
 import { bookFileName, namedBook, withoutId, type BookFolder } from '../../books/bookFolder.ts'
 import {
+  clearLocalBooks,
+  forgetRemoved,
   importFile,
   isFileSource,
   isLocalBook,
@@ -24,6 +26,9 @@ import { logSync } from './syncLog.ts'
  * A book deleted from one device stays in the repository and on the others.
  */
 
+/** Every ebook, the ones being read, or only those the user gets one by one. */
+export type Keep = 'all' | 'reading' | 'chosen'
+
 export interface BookSyncSnapshot {
   state: 'idle' | 'checking' | 'filing' | 'sending' | 'getting' | 'waiting' | 'error'
   /** Books dealt with in this run, and all it has to do. */
@@ -35,13 +40,14 @@ export interface BookSyncSnapshot {
   stored: ReadonlySet<string>
   /** Books asked for by hand and not here yet. */
   asked: ReadonlySet<string>
-  /** Whether every book is fetched without asking. */
-  auto: boolean
+  /** Which books are fetched without asking. */
+  keep: Keep
   /** Why each book that couldn't be fetched or sent wasn't. */
   failed: ReadonlyMap<string, string>
 }
 
-const AUTO_KEY = 'urdr.books.ondemand'
+/** '1' for only the chosen ones; nothing for all of them. */
+const KEEP_KEY = 'urdr.books.ondemand'
 const DIR = 'books/'
 const STORED_KEY = 'urdr.books.stored'
 const DELAY_MS = 2000
@@ -64,11 +70,12 @@ function recall(): string[] {
   }
 }
 
-function wantsAll() {
+function savedKeep(): Keep {
   try {
-    return localStorage.getItem(AUTO_KEY) !== '1'
+    const saved = localStorage.getItem(KEEP_KEY)
+    return saved === '1' ? 'chosen' : saved === 'reading' ? 'reading' : 'all'
   } catch {
-    return true
+    return 'all'
   }
 }
 
@@ -110,7 +117,7 @@ export class BookSync {
     // As it was last time, until it has been looked at.
     stored: new Set(recall()),
     asked: new Set(),
-    auto: wantsAll(),
+    keep: savedKeep(),
     failed: new Map(),
   }
   private books = new Map<string, Stored>()
@@ -177,15 +184,37 @@ export class BookSync {
     void this.run()
   }
 
-  setAuto(auto: boolean) {
+  /** Chooses what's kept here from now on. What's here already stays until it's cleared. */
+  setKeep(keep: Keep) {
     try {
-      if (auto) localStorage.removeItem(AUTO_KEY)
-      else localStorage.setItem(AUTO_KEY, '1')
+      if (keep === 'all') localStorage.removeItem(KEEP_KEY)
+      else localStorage.setItem(KEEP_KEY, keep === 'chosen' ? '1' : keep)
     } catch {
       // Storage blocked: it holds until the page closes.
     }
-    this.set({ auto })
-    if (auto) void this.run()
+    this.set({ keep })
+    if (keep !== 'chosen') void this.run()
+  }
+
+  /** Fetches again what was taken off this device, if it's of a kind that's kept here. */
+  async bringBack() {
+    if (!this.folder) await forgetRemoved()
+    await this.run()
+  }
+
+  /**
+   * Takes books' files off this device, once it's certain that the other side has them. Returns how
+   * many were. Never where there's a folder: its files are the ones the other devices get.
+   */
+  async clear(ids: readonly string[]): Promise<number> {
+    const target = this.target()
+    if (this.folder || !target) throw new Error('The ebooks here are the only copies.')
+    await this.look(target)
+    const there = ids.filter((id) => this.books.has(id))
+    await clearLocalBooks(there)
+    if (there.length)
+      logSync(`Took ${there.length === 1 ? 'an ebook' : `${there.length} ebooks`} off this device`)
+    return there.length
   }
 
   retry() {
@@ -385,15 +414,18 @@ export class BookSync {
         removedBooks(),
       ])
       const local = new Set(here)
-      const { asked, auto, failed } = this.snapshot
+      const { asked, keep, failed } = this.snapshot
+      const readable = this.library.readable()
+      const kept = (id: string) =>
+        keep !== 'chosen' &&
+        !removed.has(id) &&
+        readable.has(id) &&
+        (keep === 'all' || readable.get(id)!.status === 'in-progress')
       const stillAsked = new Set([...asked].filter((id) => !local.has(id) && this.books.has(id)))
       if (stillAsked.size !== asked.size) this.set({ asked: stillAsked })
       const wanted = [...this.books.keys()].filter(
         (id) =>
-          !local.has(id) &&
-          !tried.has(id) &&
-          !failed.has(id) &&
-          (stillAsked.has(id) || (auto && !removed.has(id) && this.library.readable().has(id))),
+          !local.has(id) && !tried.has(id) && !failed.has(id) && (stillAsked.has(id) || kept(id)),
       )
       if (!wanted.length) return
       // Those asked for, then the smallest, so most books are here soonest.

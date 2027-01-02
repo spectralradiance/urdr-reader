@@ -1,11 +1,13 @@
-import { Pause, Play } from 'lucide-react'
+import { LoaderCircle } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Cover } from '../../fylgja/ui/Cover.tsx'
 import { scaled } from '../../ui/touch.ts'
 import { clock } from './collection.ts'
+import { useDownloads, whereIs } from './downloads.ts'
 import { useKept } from './marks.tsx'
 import { nameKey, sameTitle, titleKeys } from './merge.ts'
 import { Art } from './NowPlaying.tsx'
+import { PlayIcon } from './PlayIcon.tsx'
 import { player, usePlayer } from './player.ts'
 import { RowScope } from './RowScope.tsx'
 import type { Track } from './types.ts'
@@ -61,6 +63,7 @@ function BigArt({ track }: { track: Track }) {
 /** The queue. Only the rows in view are on the page, as it can be everything the user has. */
 function Songs() {
   const { queue, at, playing } = usePlayer()
+  useDownloads() // Drawn again as songs arrive.
   const box = useRef<HTMLDivElement>(null)
   const [top, setTop] = useState(0)
   const row = scaled(ROW)
@@ -94,12 +97,15 @@ function Songs() {
                   <span
                     className={`grid w-7 shrink-0 place-items-center text-xs tabular-nums ${on ? 'text-accent' : 'text-muted'}`}
                   >
-                    {!on ? (
-                      i + 1
-                    ) : playing ? (
-                      <Pause className="size-3.5" aria-hidden />
+                    {on ? (
+                      <PlayIcon className="size-3.5" />
+                    ) : whereIs(t) === 'coming' ? (
+                      <LoaderCircle
+                        className="size-3.5 motion-safe:animate-spin"
+                        aria-label="Downloading"
+                      />
                     ) : (
-                      <Play className="size-3.5" aria-hidden />
+                      i + 1
                     )}
                   </span>
                   <span className="min-w-0">

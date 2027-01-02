@@ -2,8 +2,6 @@ import {
   AudioLines,
   Disc3,
   ListMusic,
-  Pause,
-  Play,
   Repeat,
   Shuffle,
   SkipBack,
@@ -16,6 +14,7 @@ import { useState, type ReactNode } from 'react'
 import { clock, coverUrl } from './collection.ts'
 import { useCoverVersion } from './coverVersion.ts'
 import { QueuePanel } from './QueuePanel.tsx'
+import { PlayIcon } from './PlayIcon.tsx'
 import { player, usePlayer, usePlayerTime } from './player.ts'
 import { changesSound, useSound } from './sound.ts'
 import { SoundPanel } from './SoundPanel.tsx'
@@ -44,7 +43,7 @@ function useSongs(onMusic: boolean): [boolean, () => void] {
 
 /** The full controls, for the bar under the main menu. What they open is below them. */
 export function NowPlaying({ onMusic }: { onMusic: boolean }) {
-  const { queue, at, playing, shuffle, repeat, volume } = usePlayer()
+  const { queue, at, playing, waiting, shuffle, repeat, volume } = usePlayer()
   const [songs, toggleSongs] = useSongs(onMusic)
   const [sounds, setSounds] = useState(false)
   const [pictures, setPictures] = useState(false)
@@ -85,14 +84,10 @@ export function NowPlaying({ onMusic }: { onMusic: boolean }) {
           <button
             type="button"
             onClick={() => player.toggle()}
-            aria-label={playing ? 'Pause' : 'Play'}
+            aria-label={waiting ? 'Waiting for the download' : playing ? 'Pause' : 'Play'}
             className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-accent-fg"
           >
-            {playing ? (
-              <Pause className="size-5" aria-hidden />
-            ) : (
-              <Play className="size-5" aria-hidden />
-            )}
+            <PlayIcon className="size-5" />
           </button>
           <button
             type="button"

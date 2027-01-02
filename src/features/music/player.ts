@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { addListens, trackUrl } from './collection.ts'
+import { subscribe as onDownloads, whereIs } from './downloads.ts'
 import { ListeningRecorder } from './listening.ts'
 import { sound } from './sound.ts'
 import type { BandcampRelease, Track } from './types.ts'
@@ -14,6 +15,8 @@ export interface PlayerState {
   /** Which of the queue is on; -1 when nothing is. */
   at: number
   playing: boolean
+  /** The song that's on is still being downloaded, and starts when it's here. */
+  waiting: boolean
   shuffle: boolean
   repeat: boolean
   volume: number
@@ -35,11 +38,27 @@ export function shuffled<T>(list: readonly T[], random = Math.random): T[] {
   return out
 }
 
+/** On a phone or tablet, only what's there or on its way is played. */
+const playable = (t: Track) => whereIs(t) !== 'away'
+
+/** The next song in a direction that can be played; -1 when there's none. */
+export function nextPlayable(
+  queue: readonly Track[],
+  at: number,
+  by: 1 | -1,
+  repeat = false,
+  can = playable,
+): number {
+  for (let i = at + by; i >= 0 && i < queue.length; i += by) if (can(queue[i])) return i
+  return repeat && by > 0 ? queue.findIndex(can) : -1
+}
+
 class Player {
   private state: PlayerState = {
     queue: [],
     at: -1,
     playing: false,
+    waiting: false,
     shuffle: false,
     repeat: false,
     volume: savedVolume(),
@@ -55,6 +74,12 @@ class Player {
   /** Songs in a row that wouldn't play, so a missing folder doesn't race through the queue. */
   private failures = 0
   private readonly recorder = new ListeningRecorder({ send: addListens, store: localStorage })
+
+  constructor() {
+    onDownloads(() => {
+      if (this.state.waiting && whereIs(this.current()!) !== 'coming') this.start(this.state.at)
+    })
+  }
 
   readonly subscribe = (f: () => void) => {
     this.listeners.add(f)
@@ -78,7 +103,11 @@ class Player {
   }
 
   /** Plays these songs, beginning with one of them. */
-  play(tracks: Track[], at = 0) {
+  play(all: Track[], from = 0) {
+    const tracks = all.filter(playable)
+    if (!tracks.length) return
+    const before = all.slice(0, from).filter(playable).length
+    const at = before < tracks.length ? before : 0
     this.inOrder = tracks
     const { shuffle } = this.state
     const queue = shuffle ? [tracks[at], ...shuffled(tracks.filter((_, i) => i !== at))] : tracks
@@ -88,21 +117,23 @@ class Player {
   }
 
   /** Plays these in a random order. */
-  playShuffled(tracks: Track[]) {
+  playShuffled(all: Track[]) {
+    const tracks = all.filter(playable)
     if (!tracks.length) return
     this.set({ shuffle: true })
     this.play(tracks, Math.floor(Math.random() * tracks.length))
   }
 
   /** Adds songs to the end of the queue, starting them if nothing was on. */
-  add(tracks: Track[]) {
+  add(all: Track[]) {
+    const tracks = all.filter(playable)
     if (!this.current()) return this.play(tracks)
     this.inOrder = [...this.inOrder, ...tracks]
     this.set({ queue: [...this.state.queue, ...tracks] })
   }
 
   toggle() {
-    if (!this.current()) return
+    if (!this.current() || this.state.waiting) return
     if (this.state.playing) this.element().pause()
     else {
       this.set({ bandcamp: null })
@@ -118,13 +149,10 @@ class Player {
   skip(by: 1 | -1) {
     const { at, queue, repeat } = this.state
     if (by < 0 && (this.audio?.currentTime ?? 0) > 4) return this.seek(0)
-    let next = at + by
-    if (next < 0) return this.seek(0)
-    if (next >= queue.length) {
-      if (!repeat) return this.stop()
-      next = 0
-    }
-    this.start(next)
+    const next = nextPlayable(queue, at, by, repeat)
+    if (next >= 0) this.start(next)
+    else if (by < 0) this.seek(0)
+    else this.stop()
   }
 
   jump(at: number) {
@@ -168,20 +196,35 @@ class Player {
 
   stop() {
     this.audio?.pause()
-    this.recorder.end()
-    this.audio?.removeAttribute('src')
-    this.audio?.load()
-    this.set({ queue: [], at: -1, playing: false })
+    this.unload()
+    this.set({ queue: [], at: -1, playing: false, waiting: false })
     if ('mediaSession' in navigator) navigator.mediaSession.metadata = null
   }
 
-  private start(at: number) {
+  private start(at: number): void {
     const track = this.state.queue[at]
     if (!track) return
+    const where = whereIs(track)
+    if (where === 'away') {
+      // Taken off this device since it was put in the queue.
+      const next = nextPlayable(this.state.queue, at, 1)
+      return next >= 0 ? this.start(next) : this.stop()
+    }
+    if (where === 'coming') {
+      this.audio?.pause()
+      this.unload()
+      return this.set({ at, waiting: true, playing: false, notice: null, failed: null })
+    }
     this.recorder.begin(track)
     this.element().src = trackUrl(track)
-    this.set({ at, notice: null, failed: null })
+    this.set({ at, waiting: false, notice: null, failed: null })
     this.resume()
+  }
+
+  private unload() {
+    this.recorder.end()
+    this.audio?.removeAttribute('src')
+    this.audio?.load()
   }
 
   private resume() {
@@ -220,8 +263,8 @@ class Player {
       const track = this.current()
       if (!track || !audio.getAttribute('src')) return
       this.failures++
-      const next = this.state.at + 1
-      const goOn = this.failures < 3 && next < this.state.queue.length
+      const next = nextPlayable(this.state.queue, this.state.at, 1)
+      const goOn = this.failures < 3 && next >= 0
       if (goOn) this.start(next)
       this.set({
         notice: `“${track.title}” couldn’t be played.`,

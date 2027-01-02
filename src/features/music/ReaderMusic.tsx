@@ -1,4 +1,4 @@
-import { Music, Pause, Play, SkipBack, SkipForward, Volume2 } from 'lucide-react'
+import { Music, SkipBack, SkipForward, Volume2 } from 'lucide-react'
 import { useEffect, useEffectEvent, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
@@ -7,6 +7,7 @@ import { useAmbient } from '../ambient/ambient.ts'
 import { SoundControls } from '../ambient/SoundControls.tsx'
 import { Sheet } from '../reader/Sheet.tsx'
 import { Art } from './NowPlaying.tsx'
+import { PlayIcon } from './PlayIcon.tsx'
 import { player, usePlayer } from './player.ts'
 
 const TITLE = hasMusic ? 'Music' : 'Background sounds'
@@ -76,7 +77,7 @@ function Panel({ onClose }: { onClose: () => void }) {
 
 /** What's playing, with what's wanted most while reading; the rest is on the music's own page. */
 function Song() {
-  const { queue, at, playing, bandcamp, volume } = usePlayer()
+  const { queue, at, playing, waiting, bandcamp, volume } = usePlayer()
   const track = queue[at]
   const button = 'grid size-10 shrink-0 place-items-center rounded-full hover:bg-surface-2'
   return (
@@ -104,14 +105,12 @@ function Song() {
             <button
               type="button"
               onClick={() => player.toggle()}
-              aria-label={playing ? 'Pause music' : 'Play music'}
+              aria-label={
+                waiting ? 'Waiting for the download' : playing ? 'Pause music' : 'Play music'
+              }
               className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-accent-fg"
             >
-              {playing ? (
-                <Pause className="size-5" aria-hidden />
-              ) : (
-                <Play className="size-5" aria-hidden />
-              )}
+              <PlayIcon className="size-5" />
             </button>
             <button
               type="button"

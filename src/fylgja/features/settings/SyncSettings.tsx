@@ -23,6 +23,7 @@ import {
   useSyncController,
   useSyncState,
 } from '../../sync/SyncContext.tsx'
+import { OnThisDevice } from './OnThisDevice.tsx'
 import { OtherDevices } from './OtherDevices.tsx'
 import { Status, SyncActivity } from './SyncStatus.tsx'
 import { fieldClass } from '../../ui/controls.tsx'
@@ -46,6 +47,7 @@ export function SyncSettings() {
         ) : (
           <ConnectForm />
         )}
+        {!inDesktopApp() && <OnThisDevice />}
         <SyncActivity />
         <Conflicts />
       </section>

@@ -1,9 +1,9 @@
-import { ArrowDownToLine, Heart, ListPlus, Pause, Play, X } from 'lucide-react'
+import { Download, Heart, ListPlus, LoaderCircle, Pause, Play, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DoneButton, Dialog } from '../../fylgja/ui/Dialog.tsx'
 import { fieldClass } from '../../fylgja/ui/controls.tsx'
 import { clock } from './collection.ts'
-import { useDownloads } from './downloads.ts'
+import { canDownload, cancelDownloads, download, useDownloads, whereIs } from './downloads.ts'
 import { player, usePlayer } from './player.ts'
 import { RowScope } from './RowScope.tsx'
 import { addToPlaylist, newPlaylist, toggleFavorite, useSaved } from './saved.ts'
@@ -27,11 +27,13 @@ export function TrackList({
   const box = useRef<HTMLDivElement>(null)
   const [range, setRange] = useState({ from: 0, to: 40 })
   const [adding, setAdding] = useState<Track | null>(null)
-  const { queue, at, playing } = usePlayer()
+  const { queue, at, playing, waiting } = usePlayer()
   const current = queue[at]?.path
   const { saved } = useSaved()
   const favorites = new Set(saved?.favorites)
-  const { kept: downloaded } = useDownloads()
+  // Drawn again as songs arrive.
+  const { kept } = useDownloads()
+  const device = canDownload()
 
   useLayoutEffect(() => {
     const measure = () => {
@@ -58,6 +60,8 @@ export function TrackList({
           const i = range.from + offset
           const on = t.path === current
           const liked = favorites.has(t.path)
+          const where = whereIs(t)
+          const loading = where === 'coming' || (on && waiting)
           return (
             <li
               key={t.path}
@@ -71,21 +75,41 @@ export function TrackList({
             >
               <button
                 type="button"
-                onClick={() => (on ? player.toggle() : player.play(tracks, i))}
-                aria-label={`${on && playing ? 'Pause' : 'Play'} ${t.title}`}
+                // For a moment, what's on the device isn't known.
+                disabled={device && !kept}
+                onClick={() => {
+                  if (where === 'coming') cancelDownloads([t])
+                  else if (on) player.toggle()
+                  else if (where === 'here') player.play(tracks, i)
+                  else void download([t], true)
+                }}
+                aria-label={`${loading ? 'Stop downloading' : on && playing ? 'Pause' : where === 'away' ? 'Download' : 'Play'} ${t.title}`}
+                title={loading ? 'Downloading. Press to stop' : undefined}
                 className="flex h-full min-w-0 flex-1 items-center gap-3 text-left"
               >
                 <span
                   className={`grid w-7 shrink-0 place-items-center text-xs tabular-nums ${on ? 'text-accent' : 'text-muted'}`}
                 >
-                  {on && playing ? (
+                  {device && !kept ? null : loading ? (
+                    <LoaderCircle
+                      className="size-4 text-accent motion-safe:animate-spin"
+                      aria-hidden
+                    />
+                  ) : on && playing ? (
                     <Pause className="size-3.5" aria-hidden />
-                  ) : numbered && t.track && !on ? (
+                  ) : where === 'away' ? (
+                    <Download className="size-4" aria-hidden />
+                  ) : numbered && t.track && !on && !device ? (
                     t.track
                   ) : (
                     <Play className="size-3.5" aria-hidden />
                   )}
                 </span>
+                {numbered && device && t.track && (
+                  <span className="w-5 shrink-0 text-right text-xs text-muted tabular-nums">
+                    {t.track}
+                  </span>
+                )}
                 <span className="flex h-full min-w-0 flex-2 items-center gap-4">
                   <span className="min-w-0">
                     <span
@@ -105,12 +129,6 @@ export function TrackList({
                   <span className="hidden min-w-0 flex-1 truncate text-xs text-muted sm:block">
                     {t.album}
                   </span>
-                )}
-                {downloaded?.has(t.path) && (
-                  <ArrowDownToLine
-                    className="size-3.5 shrink-0 text-muted"
-                    aria-label="Downloaded"
-                  />
                 )}
                 <span className="w-12 shrink-0 text-right text-xs text-muted tabular-nums">
                   {t.seconds ? clock(t.seconds) : ''}
@@ -182,16 +200,18 @@ export function AddDialog({ tracks, onClose }: { tracks: Track[]; onClose: () =>
       ) : (
         <>
           <div className="min-h-0 overflow-y-auto">
-            <button
-              type="button"
-              className={row}
-              onClick={() => {
-                player.add(tracks)
-                setDone('the queue')
-              }}
-            >
-              Play after what’s on now
-            </button>
+            {tracks.some((t) => whereIs(t) !== 'away') && (
+              <button
+                type="button"
+                className={row}
+                onClick={() => {
+                  player.add(tracks)
+                  setDone('the queue')
+                }}
+              >
+                Play after what’s on now
+              </button>
+            )}
             {saved?.playlists.map((p) => (
               <button
                 key={p.id}

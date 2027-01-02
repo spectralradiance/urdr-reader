@@ -111,13 +111,18 @@ its own, so one can be removed alone; `devices.json` in the app data holds only 
 
 - The **library** is kept whole on the device, and works away from the computer. Devices and the desktop
   window all sync with an exchange in the app data (`desktop/exchange.ts`), merging as with a repository.
-- **Ebooks** are fetched when you ask for one, or all of them if you choose so in Settings. One added on
-  the device goes into the computer's `books/` folder.
+- **Ebooks** are fetched when you ask for one; Settings can fetch the ones you're reading, or all of
+  them. One added on the device goes into the computer's `books/` folder.
 - **Saved copies** open from the computer, and those you've opened stay on the device. Your place in
   them doesn't sync.
-- **Music** plays from the computer. **Download** on an album or a playlist keeps it on the device.
+- **Music** is downloaded, by the song, album or playlist, and then plays from the device. Nothing is
+  streamed.
   Playlists, favourites and what you've heard are the same everywhere, and are changed only while the
   computer can be reached.
+
+**On this device**, in Settings, lists the downloads that take up room, to clear. An ebook or an essay is
+cleared only once the computer is found to have it, and your place, notes and quotes stay. The computer
+itself has no such list: its files are the ones the others get.
 
 All of this needs Urdr open on the computer, and the computer awake. This is the only way to sync for
 now while it's on: turn it off to use a repository or a drive instead.

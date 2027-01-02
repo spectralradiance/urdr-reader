@@ -29,8 +29,8 @@ import {
 } from './collection.ts'
 import { coversFound } from './coverVersion.ts'
 import { albumGenres, artistGenres, byGenre, isMetalGenre, isNobody } from './genres.ts'
-import { DownloadAlbum, DownloadStatus } from './DownloadAlbum.tsx'
-import { canDownload, useDownloads } from './downloads.ts'
+import { AlbumButton, DownloadAlbum, DownloadStatus } from './DownloadAlbum.tsx'
+import { canDownload, useDownloads, whereIs } from './downloads.ts'
 import { hideGenre, useHiddenGenres } from './hidden.ts'
 import { listeningTotals } from './listening.ts'
 import { isMetal } from './links.ts'
@@ -48,7 +48,8 @@ import type { MusicStatus, Track } from './types.ts'
 const LIKED = 'liked'
 const HERE = 'here'
 const MISSING = 'missing'
-const DOWNLOADED = 'downloaded'
+/** On a phone or tablet: whether the music that's only on the computer is listed too. */
+const ALL = 'urdr.music-all'
 
 /** Songs added since last time are looked for once each time the app is opened. */
 let lookedThisTime = false
@@ -147,6 +148,10 @@ function Collection({
   const { notice, failed } = usePlayer()
   const { error } = useSaved()
   const { kept: downloaded } = useDownloads()
+  const [all, setAll] = useState(() => localStorage.getItem(ALL) === '1')
+  // With nothing here yet, everything is listed, and still is as the first songs arrive.
+  if (!all && downloaded?.size === 0) setAll(true)
+  const onlyHere = canDownload() && !all
 
   /** Changes part of the address; opening something is a step Back can undo, typing isn't. */
   const go = (changes: Record<string, string | null>, replace = false) =>
@@ -168,13 +173,11 @@ function Collection({
     () =>
       searchTracks(
         every.filter(
-          (t) =>
-            t.path.startsWith(folder) &&
-            (show !== DOWNLOADED || (downloaded?.has(t.path) ?? false)),
+          (t) => t.path.startsWith(folder) && (!onlyHere || (downloaded?.has(t.path) ?? false)),
         ),
         query,
       ),
-    [every, folder, query, show, downloaded],
+    [every, folder, query, onlyHere, downloaded],
   )
   const kept = useKept()
   const byArtists = params.get('by') === 'artist'
@@ -199,7 +202,7 @@ function Collection({
     const wanted = (a: Entry) =>
       show === LIKED
         ? a.kept?.liked || kept.artists.get(nameKey(a.artist))?.liked
-        : show === HERE || show === DOWNLOADED
+        : show === HERE
           ? a.tracks.length > 0
           : show === MISSING
             ? !a.tracks.length
@@ -209,13 +212,14 @@ function Collection({
     return merged.flatMap((a) => {
       if (!wanted(a) || hiddenGenres.includes(genres.get(a.key) ?? '')) return []
       if (!a.tracks.length) {
+        if (onlyHere) return []
         const text = fold(`${a.title} ${a.artist} ${a.kept?.tags.join(' ')}`)
         return !folder && words.every((w) => text.includes(w)) ? [a] : []
       }
       const some = a.tracks.filter((t) => found.has(t))
       return some.length ? [{ ...a, tracks: some }] : []
     })
-  }, [merged, tracks, query, folder, show, kept.artists, genres, hiddenGenres])
+  }, [merged, tracks, query, folder, show, kept.artists, genres, hiddenGenres, onlyHere])
   const songs = useMemo(
     () => (show || hiddenGenres.length ? albums.flatMap((a) => a.tracks) : tracks),
     [show, hiddenGenres, albums, tracks],
@@ -233,7 +237,7 @@ function Collection({
     : [...kept.artists.values()]
         .filter(
           (a) =>
-            show !== DOWNLOADED &&
+            !onlyHere &&
             (!show || (show === LIKED ? a.liked : show === MISSING || has(a.marks, show))) &&
             fold(a.name).includes(fold(query).trim()) &&
             !merged.some((m) => nameKey(m.artist) === nameKey(a.name)),
@@ -243,21 +247,45 @@ function Collection({
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <div className="ml-auto flex flex-1 items-center justify-end gap-2">
+        {canDownload() &&
+          Boolean(downloaded?.size) &&
+          view !== 'bandcamp' &&
+          view !== 'playlists' && (
+            <div role="group" aria-label="Music to show" className="flex gap-1 text-sm">
+              {[
+                { value: false, label: 'On this device' },
+                { value: true, label: 'All music' },
+              ].map(({ value, label }) => (
+                <button
+                  key={label}
+                  type="button"
+                  aria-pressed={all === value}
+                  onClick={() => {
+                    localStorage.setItem(ALL, value ? '1' : '0')
+                    setAll(value)
+                  }}
+                  className={`rounded-full px-3 py-1 ${all === value ? 'bg-surface-2 text-fg' : 'text-muted hover:text-fg'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+        <div className="ml-auto flex flex-1 items-center justify-end gap-2 max-sm:basis-full max-sm:flex-wrap">
           <input
             type="search"
             value={params.get('q') ?? ''}
             onChange={(e) => go({ q: e.target.value, album: null, artist: null }, true)}
             aria-label="Search your music"
             placeholder="Search your music"
-            className={`${fieldClass} w-full max-w-64`}
+            className={`${fieldClass} w-full max-w-64 max-sm:max-w-none`}
           />
           {view !== 'bandcamp' && view !== 'playlists' && (
             <select
               value={show}
               onChange={(e) => go({ show: e.target.value, album: null, artist: null }, true)}
               aria-label="Show"
-              className={`${fieldClass} max-w-44`}
+              className={`${fieldClass} max-w-44 max-sm:max-w-none max-sm:min-w-0 max-sm:flex-1`}
             >
               <option value="">Everything</option>
               <option value={LIKED}>Liked</option>
@@ -266,7 +294,6 @@ function Collection({
                   {m}
                 </option>
               ))}
-              {canDownload() && <option value={DOWNLOADED}>Downloaded here</option>}
               <option value={HERE}>In your folder</option>
               <option value={MISSING}>Not in your folder</option>
             </select>
@@ -276,7 +303,7 @@ function Collection({
               value={folder}
               onChange={(e) => go({ in: e.target.value, album: null, artist: null }, true)}
               aria-label="Folder"
-              className={`${fieldClass} max-w-44`}
+              className={`${fieldClass} max-w-44 max-sm:max-w-none max-sm:min-w-0 max-sm:flex-1`}
             >
               <option value="">All folders</option>
               {folders.map((f) => (
@@ -348,7 +375,7 @@ function Collection({
               Your computer has no music to share yet. Choose the folder in Urdr there.
             </p>
           ))
-        ) : loading ? (
+        ) : loading || (canDownload() && !downloaded) ? (
           <Spinner />
         ) : view === 'playlists' ? (
           <Playlists
@@ -855,24 +882,29 @@ function AlbumCard({
   underArtist?: boolean
 }) {
   return (
-    <button
-      type="button"
-      onClick={() => onOpen(a.key)}
-      className="block w-full text-left hover:opacity-85"
-    >
-      <AlbumArt album={a} className="aspect-square w-full rounded-sm" />
-      <span className="mt-2 block truncate text-sm font-medium" title={a.title}>
-        {a.title}
-      </span>
-      <span className="block truncate text-xs text-muted">
-        {underArtist ? (a.year ?? '\u00a0') : a.artist}
-      </span>
-      {!a.tracks.length && (
-        <span className="block truncate text-xs text-accent">
-          {a.kept?.bandcamp ? 'On Bandcamp' : 'Not in your folder'}
+    <div className="relative">
+      <button
+        type="button"
+        onClick={() => onOpen(a.key)}
+        className="block w-full text-left hover:opacity-85"
+      >
+        <AlbumArt album={a} className="aspect-square w-full rounded-sm" />
+        <span className="mt-2 block truncate text-sm font-medium" title={a.title}>
+          {a.title}
         </span>
-      )}
-    </button>
+        <span className="block truncate text-xs text-muted">
+          {underArtist ? (a.year ?? '\u00a0') : a.artist}
+        </span>
+        {!a.tracks.length && (
+          <span className="block truncate text-xs text-accent">
+            {a.kept?.bandcamp ? 'On Bandcamp' : 'Not in your folder'}
+          </span>
+        )}
+      </button>
+      <div className="pointer-events-none absolute inset-x-0 top-0 aspect-square">
+        <AlbumButton title={a.title} tracks={a.tracks} />
+      </div>
+    </div>
   )
 }
 
@@ -993,7 +1025,7 @@ function AlbumPage({
       </button>
       <div className="my-5 flex flex-wrap items-end gap-6">
         <AlbumArt album={album} className="size-44 rounded-md" />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 max-sm:basis-full">
           <h1 className="font-serif text-2xl font-semibold">{album.title}</h1>
           <p className="mt-1 text-muted">
             {artistUrl ? (
@@ -1034,7 +1066,6 @@ function AlbumPage({
               />
             )}
             <LikeAlbum album={album} />
-            <DownloadAlbum tracks={album.tracks} />
           </div>
           <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1">
             <AlbumLinks
@@ -1060,23 +1091,36 @@ function AlbumPage({
   )
 }
 
-function Actions({ tracks }: { tracks: Track[] }) {
+function Actions({
+  tracks,
+  whole = true,
+}: {
+  tracks: Track[]
+  /** An album or a playlist, which can be downloaded as one. */
+  whole?: boolean
+}) {
   const [adding, setAdding] = useState(false)
+  useDownloads() // Drawn again as songs arrive.
   if (!tracks.length) return null
   const quiet =
     'flex items-center gap-1.5 rounded-full border border-border px-4 py-1.5 text-sm hover:bg-surface-2'
   return (
     <div className="flex flex-wrap gap-2">
-      <button
-        type="button"
-        onClick={() => player.play(tracks)}
-        className="flex items-center gap-1.5 rounded-full bg-accent px-4 py-1.5 text-sm font-medium text-accent-fg"
-      >
-        <Play className="size-4" aria-hidden /> Play
-      </button>
-      <button type="button" onClick={() => player.playShuffled(tracks)} className={quiet}>
-        <Shuffle className="size-4" aria-hidden /> Shuffle
-      </button>
+      {tracks.some((t) => whereIs(t) === 'here') && (
+        <>
+          <button
+            type="button"
+            onClick={() => player.play(tracks)}
+            className="flex items-center gap-1.5 rounded-full bg-accent px-4 py-1.5 text-sm font-medium text-accent-fg"
+          >
+            <Play className="size-4" aria-hidden /> Play
+          </button>
+          <button type="button" onClick={() => player.playShuffled(tracks)} className={quiet}>
+            <Shuffle className="size-4" aria-hidden /> Shuffle
+          </button>
+        </>
+      )}
+      {whole && <DownloadAlbum tracks={tracks} />}
       <button type="button" onClick={() => setAdding(true)} className={quiet}>
         <ListPlus className="size-4" aria-hidden /> Add to…
       </button>
@@ -1107,7 +1151,7 @@ function Songs({
   return (
     <>
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <Actions tracks={sorted} />
+        <Actions tracks={sorted} whole={false} />
         <span className="flex items-center gap-3 text-xs text-muted">
           {tracks.length.toLocaleString()} songs
           <select
@@ -1183,7 +1227,6 @@ function Playlists({
       <Back label="All playlists" title={list.name} onBack={() => onChoose(null)} />
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <Actions tracks={here} />
-        <DownloadAlbum tracks={here} />
         {own && <EditPlaylist key={list.id} {...list} onDeleted={() => onChoose(null)} />}
       </div>
       {missing > 0 && (

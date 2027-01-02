@@ -7,6 +7,8 @@ import { deleteLocalBook, isFileSource, isLocalBook } from '../../books/local.ts
 import { reflowManifest } from '../../books/pdfReflow.ts'
 import type { BookManifest, FileSource } from '../../books/types.ts'
 import { db } from '../../db/db.ts'
+import { inDesktopApp } from '../../fylgja/storage/folderFileStore.ts'
+import { useBookSync, useBookSyncState } from '../../fylgja/sync/SyncContext.tsx'
 import { useEditions } from '../../fylgja/library/editions.ts'
 import { readingTime } from '../../lib/format.ts'
 import { DOMPurify } from '../../lib/sanitize.ts'
@@ -91,6 +93,18 @@ function YourFile({
   source: FileSource
   onDeleted?: () => void
 }) {
+  const books = useBookSync()
+  // Kept elsewhere too, so here it's only a download.
+  const elsewhere = useBookSyncState().stored.has(book.id) && !inDesktopApp()
+  const [problem, setProblem] = useState<string | null>(null)
+  const clear = async () => {
+    try {
+      if (await books.clear([book.id])) onDeleted?.()
+      else setProblem('No other copy was found, so it stays here.')
+    } catch {
+      setProblem('It stays for now: Urdr couldn’t check that there’s another copy.')
+    }
+  }
   const remove = async () => {
     if (
       !window.confirm(
@@ -120,11 +134,13 @@ function YourFile({
         </button>
         <button
           type="button"
-          onClick={() => void remove()}
+          onClick={() => void (elsewhere ? clear() : remove())}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 text-muted hover:text-fg"
         >
-          <Trash2 className="size-3.5" aria-hidden /> Delete file
+          <Trash2 className="size-3.5" aria-hidden />{' '}
+          {elsewhere ? 'Remove from this device' : 'Delete file'}
         </button>
+        {problem && <span role="alert">{problem}</span>}
       </div>
     </>
   )

@@ -5,10 +5,11 @@ import { db } from '../../../db/db.ts'
 import { forgetComputer } from '../../storage/computer.ts'
 import { inDesktopApp } from '../../storage/folderFileStore.ts'
 import { useLibrary, useLibraryVersion } from '../../library/LibraryContext.tsx'
-import { bookProgress } from '../../sync/bookSync.ts'
+import { bookProgress, type Keep } from '../../sync/bookSync.ts'
 import { useBookSync, useBookSyncState, useSyncState } from '../../sync/SyncContext.tsx'
 import { isExchange } from '../../sync/exchange.ts'
 import { syncLog } from '../../sync/syncLog.ts'
+import { fieldClass } from '../../ui/controls.tsx'
 import { timeAgo } from '../../ui/time.ts'
 
 const count = (n: number) => n.toLocaleString()
@@ -134,15 +135,21 @@ function Ebooks({ carried, computer }: { carried: boolean; computer: boolean }) 
                   : `${stored === 0 ? 'None have' : 'Some haven’t'} been uploaded yet. That happens from the device that has them: open Urdr there and leave it open.`}
               </p>
             )}
-            <label className="mt-3 flex items-center gap-2 text-[var(--fg)]">
-              <input
-                type="checkbox"
-                checked={state.auto}
-                onChange={(e) => books.setAuto(e.target.checked)}
-              />
-              Keep every ebook on this device
+            <label className="mt-3 flex flex-wrap items-center gap-2 text-[var(--fg)]">
+              Download to this device
+              <select
+                value={state.keep}
+                onChange={(e) => books.setKeep(e.target.value as Keep)}
+                className={fieldClass}
+              >
+                <option value="all">Every ebook</option>
+                <option value="reading">The ones I’m reading</option>
+                <option value="chosen">Only the ones I get</option>
+              </select>
             </label>
-            {!state.auto && <p className="mt-1">Get the ones you want from their own pages.</p>}
+            {state.keep !== 'all' && (
+              <p className="mt-1">Choose “Get” beside any other book to download it.</p>
+            )}
           </>
         ) : (
           'Ebooks sync through GitHub only for now, so yours stay on this device.'

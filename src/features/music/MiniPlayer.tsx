@@ -1,5 +1,6 @@
-import { Pause, Play, SkipForward } from 'lucide-react'
+import { SkipForward } from 'lucide-react'
 import { ListenMini } from '../listen/ListenPlayer.tsx'
+import { PlayIcon } from './PlayIcon.tsx'
 import { player, usePlayer } from './player.ts'
 
 const button = 'grid size-6 shrink-0 place-items-center rounded hover:bg-bg/60'
@@ -9,7 +10,7 @@ const button = 'grid size-6 shrink-0 place-items-center rounded hover:bg-bg/60'
  * beside it has the rest (ReaderMusic.tsx).
  */
 export function MiniPlayer() {
-  const { queue, at, playing, bandcamp } = usePlayer()
+  const { queue, at, playing, waiting, bandcamp } = usePlayer()
   const track = queue[at]
   // Bandcamp's own player can't be reached from here.
   if (bandcamp) return null
@@ -25,13 +26,9 @@ export function MiniPlayer() {
         type="button"
         onClick={() => player.toggle()}
         className={button}
-        aria-label={playing ? 'Pause music' : 'Play music'}
+        aria-label={waiting ? 'Waiting for the download' : playing ? 'Pause music' : 'Play music'}
       >
-        {playing ? (
-          <Pause className="size-3.5" aria-hidden />
-        ) : (
-          <Play className="size-3.5" aria-hidden />
-        )}
+        <PlayIcon className="size-3.5" />
       </button>
       <button
         type="button"

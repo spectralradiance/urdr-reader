@@ -8,7 +8,14 @@ import { chooseMeta } from './fileNames.ts'
 import { detectDrm } from './parse/drm.ts'
 import { EPUB_READER, parseEpub, type DomParserLike, type ParsedEpub } from './parse/epub.ts'
 import { inspectPdf, openPdf, PdfPasswordError } from './pdf.ts'
-import { isSavedCopy, kindOfCopy, savedCopyFile, savedCopyName, savedCopyStamp } from './saved.ts'
+import {
+  isSavedCopy,
+  kindOfCopy,
+  savedCopyFile,
+  savedCopyName,
+  savedCopyStamp,
+  forgetSavedFiles,
+} from './saved.ts'
 import { chapterize, decodeText, markdownBlocks, textBlocks } from './textBook.ts'
 import type { BookManifest, BookSource, FileSource } from './types.ts'
 
@@ -459,6 +466,39 @@ export async function deleteLocalBook(id: string) {
     await db.shelf.delete(id)
     await db.positions.delete(id)
   })
+}
+
+/**
+ * Takes files off this device that are kept elsewhere, to make room. Unlike deleting a book, this
+ * leaves the place reached in it, so it opens there again if it's fetched back.
+ */
+export async function clearLocalBooks(ids: readonly string[]) {
+  await db.transaction('rw', [db.localBooks, db.bookFiles, db.shelf, db.settings], async () => {
+    for (const id of ids) {
+      await markRemoved(id, true)
+      await db.bookFiles.where('bookId').equals(id).delete()
+    }
+    await db.localBooks.bulkDelete([...ids])
+    await db.shelf.bulkDelete([...ids])
+  })
+}
+
+/** Lets sync fetch what was taken off this device once more. */
+export const forgetRemoved = () => db.settings.delete(REMOVED_KEY)
+
+/**
+ * Takes saved copies that were opened off this device. Each is checked to be on the computer still;
+ * returns how many were.
+ */
+export async function clearSavedCopies(ids: readonly string[]): Promise<number> {
+  const stamps = await Promise.all(ids.map((id) => savedCopyStamp(id, 5000).catch(() => null)))
+  const there = ids.filter((_, i) => stamps[i] !== null)
+  await db.transaction('rw', [db.savedCopies, db.bookFiles], async () => {
+    await db.bookFiles.where('bookId').anyOf(there).delete()
+    await db.savedCopies.bulkDelete(there)
+  })
+  await forgetSavedFiles(there)
+  return there.length
 }
 
 /** Ask the browser not to clear the library when space runs low. Best effort. */

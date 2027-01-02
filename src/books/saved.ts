@@ -26,9 +26,11 @@ export function savedCopyName(id: string): string {
   return new TextDecoder().decode(Uint8Array.from(letters, (c) => c.charCodeAt(0)))
 }
 
+const addressOf = (id: string) => `/resources/${encodeURIComponent(savedCopyName(id))}`
+
 async function ask(id: string, method: string, signal?: AbortSignal) {
   const name = savedCopyName(id)
-  const response = await fetch(`/resources/${encodeURIComponent(name)}`, {
+  const response = await fetch(addressOf(id), {
     method,
     headers: { 'x-urdr': '1' },
     signal,
@@ -39,6 +41,13 @@ async function ask(id: string, method: string, signal?: AbortSignal) {
       ? `“${name}” isn’t in the library’s resources folder`
       : `“${name}” couldn’t be opened (${response.status})`,
   )
+}
+
+/** What the service worker kept of them (pwa/sw.js, COMPUTER). */
+export async function forgetSavedFiles(ids: readonly string[]) {
+  if (!('caches' in globalThis)) return
+  const cache = await caches.open('urdr-computer')
+  for (const id of ids) await cache.delete(addressOf(id), { ignoreVary: true })
 }
 
 export const savedCopyFile = async (id: string) => (await ask(id, 'GET')).blob()

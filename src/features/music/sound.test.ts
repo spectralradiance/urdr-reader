@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BANDS, curve, filterGains, parseFeq, PRESETS, response } from './equalizer.ts'
 import { AS_RECORDED, changesSound, readSettings } from './sound.ts'
 
@@ -45,5 +45,96 @@ describe('settings', () => {
     expect(changesSound(AS_RECORDED)).toBe(false)
     expect(changesSound({ ...AS_RECORDED, width: 0 })).toBe(true)
     expect(changesSound({ ...AS_RECORDED, width: 0, on: false })).toBe(false)
+  })
+})
+
+describe('on a touch screen', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  /** How the music gets to the loudspeakers, as far as the browser is told. */
+  const set = async ({ touch = true, copies = true, stored = {} } = {}) => {
+    const through = vi.fn()
+    const copied = vi.fn()
+    class Node {
+      gain = { setTargetAtTime: () => {} }
+      frequency = this.gain
+      connect = (to: unknown) => to
+      disconnect = () => {}
+    }
+    const nodes = ['Gain', 'BiquadFilter', 'ChannelSplitter', 'ChannelMerger', 'Delay', 'Analyser']
+    for (const name of [...nodes, 'DynamicsCompressor']) vi.stubGlobal(`${name}Node`, Node)
+    vi.stubGlobal(
+      'MediaElementAudioSourceNode',
+      class extends Node {
+        constructor() {
+          super()
+          through()
+        }
+      },
+    )
+    vi.stubGlobal(
+      'MediaStreamAudioSourceNode',
+      class extends Node {
+        constructor() {
+          super()
+          copied()
+        }
+      },
+    )
+    vi.stubGlobal(
+      'AudioContext',
+      class {
+        sampleRate = 48000
+        currentTime = 0
+        resume = async () => {}
+        suspend = async () => {}
+      },
+    )
+    vi.stubGlobal('window', { matchMedia: () => ({ matches: touch }) })
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }))
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(stored), setItem: () => {} })
+    const stream = Object.assign(new EventTarget(), { getAudioTracks: () => [{}] })
+    const audio = Object.assign(new EventTarget(), {
+      paused: false,
+      volume: 1,
+      ...(copies && { captureStream: () => stream }),
+    }) as unknown as HTMLAudioElement
+    vi.resetModules()
+    const { sound } = await import('./sound.ts')
+    sound.use(audio, 1)
+    return { sound, audio, through, copied }
+  }
+
+  it('draws the playing row from a copy, leaving the song to the browser', async () => {
+    const { sound, through, copied } = await set()
+    expect(sound.watch(false).scopes).not.toBeNull()
+    expect(copied).toHaveBeenCalled()
+    expect(through).not.toHaveBeenCalled()
+  })
+
+  it('leaves the row without its line where no copy can be had', async () => {
+    const { sound, through } = await set({ copies: false })
+    expect(sound.watch(false).scopes).toBeNull()
+    expect(through).not.toHaveBeenCalled()
+    // One that was asked for is drawn all the same.
+    expect(sound.watch(true).scopes).not.toBeNull()
+    expect(through).toHaveBeenCalledOnce()
+  })
+
+  it('lets the element go once the effects are off', async () => {
+    const { sound, through } = await set({ stored: { preamp: -3 } })
+    expect(through).toHaveBeenCalledOnce()
+    expect(sound.release()).toBe(false)
+    sound.change({ on: false })
+    expect(sound.release()).toBe(true)
+    expect(sound.release()).toBe(false)
+  })
+
+  it('goes on as it did with a mouse', async () => {
+    const { sound, through, copied } = await set({ touch: false })
+    expect(sound.watch(false).scopes).not.toBeNull()
+    expect(through).toHaveBeenCalledOnce()
+    expect(copied).not.toHaveBeenCalled()
+    expect(sound.release()).toBe(false)
   })
 })

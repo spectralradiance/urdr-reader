@@ -18,9 +18,17 @@ vi.mock('./downloads.ts', () => ({
   whereIs: (t: Track) => places[t.path],
   subscribe: (f: () => void) => ((changed = f), () => {}),
 }))
-vi.mock('./sound.ts', () => ({ sound: { use: () => {}, setVolume: () => {} } }))
+let release = false
+vi.mock('./sound.ts', () => ({
+  sound: { use: () => {}, setVolume: () => {}, release: () => release },
+}))
 
+const made: FakeAudio[] = []
 class FakeAudio extends EventTarget {
+  constructor() {
+    super()
+    made.push(this)
+  }
   src = ''
   currentTime = 0
   play = async () => void this.dispatchEvent(new Event('play'))
@@ -38,6 +46,8 @@ const now = () => {
 
 beforeEach(async () => {
   places = { a: 'here', b: 'away', c: 'coming', d: 'here' }
+  release = false
+  made.length = 0
   vi.stubGlobal('Audio', FakeAudio)
   vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => {}, removeItem: () => {} })
   vi.stubGlobal('fetch', async () => new Response('{}'))
@@ -76,5 +86,19 @@ describe('playing on a phone or tablet', () => {
     expect(now().on).toBe(d.title)
     player.skip(1)
     expect(player.get().queue).toEqual([])
+  })
+})
+
+describe('once the effects are off', () => {
+  it('plays the next song on an element of its own, and hears no more of the old one', () => {
+    player.play([a, d])
+    release = true
+    player.skip(1)
+    expect(made).toHaveLength(2)
+    expect(made.map((m) => m.src)).toEqual(['', '/music/file/d'])
+    expect(now()).toEqual({ on: 'd', playing: true, waiting: false })
+    made[0].dispatchEvent(new Event('pause'))
+    made[0].dispatchEvent(new Event('ended'))
+    expect(now()).toEqual({ on: 'd', playing: true, waiting: false })
   })
 })

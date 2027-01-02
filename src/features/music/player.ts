@@ -67,6 +67,8 @@ class Player {
     failed: null,
   }
   private audio: HTMLAudioElement | undefined
+  /** Ends what listens to it, when another takes its place. */
+  private heard = new AbortController()
   private readonly listeners = new Set<() => void>()
   private readonly timeListeners = new Set<() => void>()
   /** The queue as it was given, to go back to when shuffle is turned off. */
@@ -215,6 +217,12 @@ class Player {
       this.unload()
       return this.set({ at, waiting: true, playing: false, notice: null, failed: null })
     }
+    if (this.audio && sound.release()) {
+      this.heard.abort()
+      this.audio.pause()
+      this.audio.removeAttribute('src')
+      this.audio = undefined
+    }
     this.recorder.begin(track)
     this.element().src = trackUrl(track)
     this.set({ at, waiting: false, notice: null, failed: null })
@@ -240,26 +248,30 @@ class Player {
     const audio = new Audio()
     audio.preload = 'auto'
     audio.volume = this.state.volume
-    audio.addEventListener('play', () => {
+    this.heard = new AbortController()
+    const { signal } = this.heard
+    const on = (event: keyof HTMLMediaElementEventMap, f: () => void) =>
+      audio.addEventListener(event, f, { signal })
+    on('play', () => {
       this.set({ playing: true })
       this.tellSystem()
     })
-    audio.addEventListener('playing', () => {
+    on('playing', () => {
       this.failures = 0
       this.recorder.heard()
     })
-    audio.addEventListener('waiting', () => this.recorder.silent())
-    audio.addEventListener('pause', () => {
+    on('waiting', () => this.recorder.silent())
+    on('pause', () => {
       this.recorder.silent()
       this.set({ playing: false })
     })
-    audio.addEventListener('ended', () => this.skip(1))
-    audio.addEventListener('timeupdate', () => {
+    on('ended', () => this.skip(1))
+    on('timeupdate', () => {
       if (!audio.paused) this.recorder.heard()
       this.tick()
     })
-    audio.addEventListener('durationchange', () => this.tick())
-    audio.addEventListener('error', () => {
+    on('durationchange', () => this.tick())
+    on('error', () => {
       const track = this.current()
       if (!track || !audio.getAttribute('src')) return
       this.failures++
@@ -272,7 +284,7 @@ class Player {
         playing: goOn,
       })
     })
-    sound.use(audio, this.state.volume)
+    sound.use(audio, this.state.volume, signal)
     return (this.audio = audio)
   }
 
@@ -286,8 +298,8 @@ class Player {
       artist: track.artist,
       album: track.album,
     })
-    ms.setActionHandler('play', () => this.toggle())
-    ms.setActionHandler('pause', () => this.toggle())
+    ms.setActionHandler('play', () => !this.state.playing && this.toggle())
+    ms.setActionHandler('pause', () => this.pause())
     ms.setActionHandler('previoustrack', () => this.skip(-1))
     ms.setActionHandler('nexttrack', () => this.skip(1))
   }

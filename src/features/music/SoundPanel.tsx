@@ -1,8 +1,9 @@
 import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { fieldClass } from '../../fylgja/ui/controls.tsx'
+import { isTouch } from '../../ui/touch.ts'
 import { BANDS, clamp, FLAT, MOST, parseFeq, PRESETS } from './equalizer.ts'
-import { AS_RECORDED, sound, useSound, type SoundSettings } from './sound.ts'
+import { AS_RECORDED, changesSound, sound, useSound, type SoundSettings } from './sound.ts'
 
 const hertz = (f: number) => (f < 1000 ? `${f}` : `${Math.round(f / 100) / 10}k`)
 const signed = (db: number) => (db > 0 ? `+${db}` : `${db}`)
@@ -24,6 +25,11 @@ export function SoundPanel() {
           Set everything back
         </button>
       </div>
+      {isTouch() && changesSound(s) && (
+        <p className="mt-2 text-sm text-muted">
+          With effects on, the music may stop when this device’s screen locks.
+        </p>
+      )}
       <div className={`mt-4 grid gap-8 lg:grid-cols-[1fr_18rem] ${s.on ? '' : 'opacity-50'}`}>
         <Equalizer />
         <div className="space-y-3 text-sm">

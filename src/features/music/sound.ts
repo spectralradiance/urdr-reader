@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { isTouch } from '../../ui/touch.ts'
 import { BANDS, clamp, filterGains, FLAT, isFlat, MOST, Q } from './equalizer.ts'
 
 /** What's done to the music on its way out. */
@@ -233,11 +234,28 @@ export interface Scopes {
   right: AnalyserNode
 }
 
+function makeMeter(ctx: AudioContext) {
+  const scope = (fftSize: number) => new AnalyserNode(ctx, { fftSize, smoothingTimeConstant: 0.7 })
+  const scopes: Scopes = { both: scope(8192), left: scope(2048), right: scope(2048) }
+  const all = new GainNode(ctx, { channelCount: 2, channelCountMode: 'explicit' })
+  const split = new ChannelSplitterNode(ctx, { numberOfOutputs: 2 })
+  all.connect(scopes.both)
+  all.connect(split)
+  split.connect(scopes.left, 0)
+  split.connect(scopes.right, 1)
+  return { in: all, scopes }
+}
+
 const STORED = 'urdr.sound'
+
+type Capturing = HTMLAudioElement & { captureStream?: () => MediaStream }
 
 /**
  * The way from the player to the loudspeakers. Until an effect or a visualization is wanted the
  * browser plays the files by itself; from then on they come through here.
+ *
+ * A phone or tablet may silence what comes through here once its screen is locked, but not a file the
+ * browser plays by itself. So there only effects do that: pictures are drawn from a copy of the sound.
  */
 class Sound {
   private settings = readSettings(globalThis.localStorage?.getItem(STORED) ?? null)
@@ -253,9 +271,12 @@ class Sound {
         volume: GainNode
         effects: ReturnType<typeof makeEffects>
         wired: Stage[]
-        scopes: Scopes
       }
     | undefined
+  private context: AudioContext | undefined
+  /** What the pictures are drawn from, whichever way the sound reaches it. */
+  private meter: { in: GainNode; scopes: Scopes } | undefined
+  private copy: { stream: MediaStream; node?: AudioNode } | undefined
   private watchers = 0
   private resting: ReturnType<typeof setTimeout> | undefined
 
@@ -272,16 +293,31 @@ class Sound {
     for (const f of this.listeners) f()
   }
 
-  /** Takes on the player's audio element. */
-  use(audio: HTMLAudioElement, volume: number) {
+  /** Takes on the player's audio element, until `signal`. */
+  use(audio: HTMLAudioElement, volume: number, signal?: AbortSignal) {
     this.audio = audio
     this.volume = volume
-    audio.addEventListener('play', () => {
-      clearTimeout(this.resting)
-      void this.graph?.ctx.resume()
-    })
-    audio.addEventListener('pause', () => this.rest())
+    audio.addEventListener('play', () => this.wake(), { signal })
+    audio.addEventListener('pause', () => this.rest(), { signal })
+    // Nothing is drawn while the page is hidden, and measuring it would only use the battery.
+    document.addEventListener('visibilitychange', () => this.wake(), { signal })
     this.apply()
+    if (this.watchers > 0 && !this.graph && this.makeCopy(audio)) this.measure()
+  }
+
+  /**
+   * Lets go of an element that comes through here with no more need to, as it does for good: true
+   * when the player should make another, which the browser can play by itself.
+   */
+  release(): boolean {
+    const { graph, audio } = this
+    if (!graph || !isTouch() || changesSound(this.settings)) return false
+    // A picture that's being drawn has to be able to go on.
+    if (this.watchers > 0 && !(audio as Capturing).captureStream) return false
+    graph.source.disconnect()
+    graph.end.disconnect()
+    this.audio = this.graph = this.copy = undefined
+    return true
   }
 
   setVolume(volume: number) {
@@ -292,32 +328,72 @@ class Sound {
     this.graph?.volume.gain.setTargetAtTime(volume, this.graph.ctx.currentTime, 0.015)
   }
 
-  /** Begins measuring the sound; call what it returns to stop. */
-  watch(): { scopes: Scopes | null; stop: () => void } {
-    const graph = this.build()
-    if (!graph) return { scopes: null, stop: () => {} }
-    if (this.watchers++ === 0) {
-      graph.end.connect(graph.scopes.both)
-      const split = new ChannelSplitterNode(graph.ctx, { numberOfOutputs: 2 })
-      graph.end.connect(split)
-      split.connect(graph.scopes.left, 0)
-      split.connect(graph.scopes.right, 1)
+  /**
+   * Begins measuring the sound; call what it returns to stop. There are no scopes when that can't be
+   * done, or not without risking silence on a locked phone, unless it `must` be.
+   */
+  watch(must: boolean): { scopes: Scopes | null; stop: () => void } {
+    const { audio } = this
+    const nothing = { scopes: null, stop: () => {} }
+    if (!audio) return nothing
+    if (!this.graph && !(isTouch() && this.makeCopy(audio))) {
+      if (isTouch() && !must) return nothing
+      this.build()
     }
+    const meter = (this.meter ??= makeMeter(this.ctx()))
+    if (this.watchers++ === 0) this.measure()
+    this.wake()
     return {
-      scopes: graph.scopes,
+      scopes: meter.scopes,
       stop: () => {
         if (--this.watchers > 0) return
-        graph.end.disconnect()
-        graph.end.connect(graph.volume)
+        this.graph?.end.disconnect(meter.in)
+        this.copy?.node?.disconnect()
+        this.wake()
       },
     }
+  }
+
+  private ctx() {
+    return (this.context ??= new AudioContext({ latencyHint: 'playback' }))
+  }
+
+  /** A copy of what the element plays, which leaves its own way to the loudspeakers alone. */
+  private makeCopy(audio: Capturing): boolean {
+    if (this.copy) return true
+    const stream = audio.captureStream?.()
+    if (!stream) return false
+    this.copy = { stream }
+    // Each song brings a track of its own.
+    stream.addEventListener('addtrack', () => this.measure())
+    return true
+  }
+
+  /** Wires what's playing to the meter, if anyone is watching. */
+  private measure() {
+    const { meter, graph, copy } = this
+    if (!meter || this.watchers === 0) return
+    copy?.node?.disconnect()
+    if (graph) graph.end.connect(meter.in)
+    else if (copy?.stream.getAudioTracks().length) {
+      copy.node = new MediaStreamAudioSourceNode(this.ctx(), { mediaStream: copy.stream })
+      copy.node.connect(meter.in)
+    }
+  }
+
+  /** Runs the sound device while it's needed. */
+  private wake() {
+    clearTimeout(this.resting)
+    const watched = this.watchers > 0 && document.visibilityState === 'visible'
+    if (this.audio?.paused || !(this.graph || watched)) this.rest()
+    else void this.context?.resume()
   }
 
   /** An idle sound device keeps some computers awake; the last echoes are let out first. */
   private rest() {
     clearTimeout(this.resting)
     this.resting = setTimeout(() => {
-      if (this.audio?.paused) void this.graph?.ctx.suspend()
+      if (this.audio?.paused || !this.graph) void this.context?.suspend()
     }, 5000)
   }
 
@@ -350,13 +426,11 @@ class Sound {
   private build() {
     const { audio } = this
     if (this.graph || !audio) return this.graph
-    const ctx = new AudioContext({ latencyHint: 'playback' })
+    const ctx = this.ctx()
     const source = new MediaElementAudioSourceNode(ctx, { mediaElement: audio })
     const end = new GainNode(ctx, { channelCount: 2, channelCountMode: 'explicit' })
     const volume = new GainNode(ctx, { gain: this.volume })
     source.connect(end).connect(volume).connect(ctx.destination)
-    const scope = (fftSize: number) =>
-      new AnalyserNode(ctx, { fftSize, smoothingTimeConstant: 0.7 })
     this.graph = {
       ctx,
       source,
@@ -364,11 +438,10 @@ class Sound {
       volume,
       effects: makeEffects(ctx),
       wired: [],
-      scopes: { both: scope(8192), left: scope(2048), right: scope(2048) },
     }
     audio.volume = 1
-    if (audio.paused) this.rest()
-    else void ctx.resume()
+    this.measure()
+    this.wake()
     return this.graph
   }
 }

@@ -28,7 +28,8 @@ export const kokoroStatusStore = {
 
 export const kokoro = kokoroEngine({
   createWorker: () => new KokoroWorker(),
-  assets: new URL(KOKORO_ASSETS, document.baseURI).href,
+  // From the top, not the page's own address, which is a book's after a reload there.
+  assets: new URL(`/${KOKORO_ASSETS}`, location.origin).href,
   onStatus: (status) => {
     kokoroStatus = status
     for (const listener of statusListeners) listener()

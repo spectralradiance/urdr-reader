@@ -1,6 +1,6 @@
 import { ArrowLeft, Check, ExternalLink, FolderPlus, ListPlus, Pencil, Trash2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { updateLocalBook } from '../../../books/local.ts'
 import {
@@ -11,6 +11,7 @@ import {
 } from '../../../features/discover/BookParts.tsx'
 import { AlbumLinks } from '../../../features/music/AlbumLinks.tsx'
 import { PlayOnBandcamp } from '../../../features/music/PlayOnBandcamp.tsx'
+import { MarkdownField, MarkdownText } from '../../../features/notes/Markdown.tsx'
 import { useEditions } from '../../library/editions.ts'
 import { shortTitle } from '../../../lib/format.ts'
 import { hasComputer } from '../../storage/computer.ts'
@@ -30,11 +31,6 @@ import { ProgressBar, ProgressEditor } from '../../ui/ProgressEditor.tsx'
 import { ReadButton } from '../../ui/ReadButton.tsx'
 import { ReadsEditor, readInWords } from './ReadsEditor.tsx'
 import { QuotesEditor } from './QuotesEditor.tsx'
-
-/** Large, and only for a book with notes or one being edited. */
-const MarkdownEditor = lazy(async () => ({
-  default: (await import('@norn-apps/markdown-editor')).MarkdownEditor,
-}))
 
 /** Where each source shows this item. */
 export function sourceLinks(ids: ExternalIds): { label: string; url: string }[] {
@@ -368,7 +364,7 @@ function ItemView({ item }: { item: Item }) {
               </button>
               {filing && <CategoryPicker ids={[item.id]} onClose={() => setFiling(false)} />}
             </Field>
-            <Field name="Review" htmlFor="review">
+            <Field name="Review">
               <TextField item={item} field="review" onError={setError} />
             </Field>
             <Field name="Notes for yourself">
@@ -411,20 +407,12 @@ function ItemView({ item }: { item: Item }) {
             )}
             {item.review && (
               <Field name="Review">
-                <p className="whitespace-pre-wrap">{item.review}</p>
+                <MarkdownText label="Review" text={item.review} />
               </Field>
             )}
             {item.notes && (
               <Field name="Notes for yourself">
-                <Suspense fallback={<p className="text-sm whitespace-pre-wrap">{item.notes}</p>}>
-                  <MarkdownEditor
-                    label="Notes for yourself"
-                    value={item.notes}
-                    onChange={() => {}}
-                    readOnly
-                    className="notes-editor text-sm"
-                  />
-                </Suspense>
+                <MarkdownText label="Notes for yourself" text={item.notes} className="text-sm" />
               </Field>
             )}
           </dl>
@@ -484,6 +472,7 @@ function Categories({ groups }: { groups: { id?: string; name: string; values: s
 
 /** The long texts an item has: what the user made of it, and notes for themselves. */
 type TextKey = 'review' | 'notes'
+const LABEL: Record<TextKey, string> = { review: 'Review', notes: 'Notes for yourself' }
 const PLACEHOLDER: Record<TextKey, string> = {
   review: 'What did you think of it?',
   notes: 'Where you heard about it, what to look up…',
@@ -554,29 +543,15 @@ function TextField({
 
   return (
     <div>
-      {field === 'notes' ? (
-        <div className="min-h-24" onBlur={() => commit(draft)}>
-          <Suspense>
-            <MarkdownEditor
-              label="Notes for yourself"
-              value={draft}
-              onChange={type}
-              placeholder={PLACEHOLDER[field]}
-              className={`${fieldClass} notes-editor flex min-h-24 cursor-text flex-col focus-within:outline-2 focus-within:outline-[var(--accent)]`}
-            />
-          </Suspense>
-        </div>
-      ) : (
-        <textarea
-          id={field}
-          rows={4}
+      <div onBlur={() => commit(draft)}>
+        <MarkdownField
+          label={LABEL[field]}
           value={draft}
-          onChange={(e) => type(e.target.value)}
-          onBlur={() => commit(draft)}
-          className={`${fieldClass} w-full`}
+          onChange={type}
           placeholder={PLACEHOLDER[field]}
+          className="min-h-24"
         />
-      )}
+      </div>
       <p className="mt-1 h-4 text-xs text-[var(--muted)]" aria-live="polite">
         {state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : ''}
       </p>

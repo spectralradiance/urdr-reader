@@ -7,6 +7,7 @@ import type { BookManifest } from '../../books/types.ts'
 import { db } from '../../db/db.ts'
 import { useLibrary, useLibraryVersion } from '../../fylgja/library/LibraryContext.tsx'
 import { authorName, displayHeading, shortTitle } from '../../lib/format.ts'
+import { MarkdownText } from './Markdown.tsx'
 import { joinNotes, notesPanel, useNotesPanel } from './panel.ts'
 
 const SAVE_AFTER_MS = 800
@@ -123,7 +124,7 @@ export function NotesPanel({ book, place }: { book: BookManifest; place: string 
                 {q.text}
               </Link>
               <p className="mt-1.5 text-xs text-muted">{displayHeading(q.chapterTitle)}</p>
-              {q.note && <p className="mt-2 text-sm whitespace-pre-line">{q.note}</p>}
+              {q.note && <MarkdownText label="Your note" text={q.note} className="mt-2 text-sm" />}
             </li>
           ))}
         </ul>

@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { loadManifest } from '../../../books/hosted.ts'
 import { ensureReflow, setPdfView } from '../../../books/pdfReflow.ts'
 import { isSavedCopy, kindOfCopy, savedCopyName } from '../../../books/saved.ts'
+import { MarkdownText } from '../../../features/notes/Markdown.tsx'
 import { useTabTitle } from '../../../ui/tabs.ts'
 import type { SavedQuote } from '../../library/library.ts'
 import { useFields, useLibrary, useLibraryVersion } from '../../library/LibraryContext.tsx'
@@ -119,7 +120,7 @@ function QuoteView({ saved }: { saved: SavedQuote }) {
             )}
             <FieldChips fields={fields} values={quote.fields} />
           </p>
-          {quote.note && <p className="mt-4 whitespace-pre-wrap">{quote.note}</p>}
+          {quote.note && <MarkdownText label="Your note" text={quote.note} className="mt-4" />}
           <div className="mt-6 flex flex-wrap items-center gap-2">
             {doing === 'delete' ? (
               <>

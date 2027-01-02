@@ -1,6 +1,7 @@
 import { ChevronRight, Plus, Search } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useLocation } from 'react-router'
+import { MarkdownField, MarkdownText } from '../../../features/notes/Markdown.tsx'
 import { useFields, useLibrary } from '../../library/LibraryContext.tsx'
 import type { FieldValues, Item, Person, Quote, QuoteOwner } from '../../model/types.ts'
 import { FieldChips, FieldPicker } from '../../ui/FieldPicker.tsx'
@@ -60,7 +61,9 @@ export function QuoteBody({ quote }: { quote: Quote }) {
           {quote.text}
         </Link>
       </blockquote>
-      {quote.note && <p className="mt-1.5 text-sm whitespace-pre-wrap">{quote.note}</p>}
+      {quote.note && (
+        <MarkdownText label="Your note" text={quote.note} className="mt-1.5 text-sm" />
+      )}
       <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-[var(--muted)]">
         {quote.location && <span>{quote.location}</span>}
         <FieldChips fields={fields} values={quote.fields} />
@@ -130,15 +133,10 @@ export function QuoteForm({
           placeholder="p. 42"
         />
       </label>
-      <label className="grid gap-1">
-        Your note
-        <textarea
-          rows={2}
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          className={fieldClass}
-        />
-      </label>
+      <div className="grid gap-1">
+        <span aria-hidden>Your note</span>
+        <MarkdownField label="Your note" value={note} onChange={setNote} className="min-h-16" />
+      </div>
       {fields.map((f) => (
         <div key={f.id} role="group" aria-label={f.name}>
           <p className="mb-1">{f.name}</p>

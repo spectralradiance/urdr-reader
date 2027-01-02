@@ -1,6 +1,7 @@
+import { MarkdownEditor, type MarkdownEditorHandle } from '@norn-apps/markdown-editor'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { MapPin, X } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import type { BookManifest } from '../../books/types.ts'
 import { db } from '../../db/db.ts'
@@ -95,7 +96,7 @@ export function NotesPanel({ book, place }: { book: BookManifest; place: string 
 
       {/* Kept while the quotes show, so what was typed and the cursor stay put. */}
       <div className={view === 'notes' ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
-        <NotesEditor book={book} place={place} onIncoming={() => setView('notes')} />
+        <NotesEditor key={book.id} book={book} place={place} onIncoming={() => setView('notes')} />
       </div>
       {view === 'quotes' && (
         <ul className="flex-1 space-y-3 overflow-y-auto p-3">
@@ -144,7 +145,7 @@ function NotesEditor({
   useLibraryVersion()
   const { incoming } = useNotesPanel()
   const stored = library.readable().get(book.id)?.notes ?? ''
-  const box = useRef<HTMLTextAreaElement>(null)
+  const editor = useRef<MarkdownEditorHandle>(null)
   /** What the user has typed and the library hasn't taken yet. Null when there's nothing. */
   const [draft, setDraft] = useState<string | null>(null)
   const unsaved = useRef<{ text: string; timer: number } | null>(null)
@@ -195,38 +196,33 @@ function NotesEditor({
     }
   }, [save])
 
-  const add = useCallback(
-    (piece: string) => {
-      type(joinNotes(unsaved.current?.text ?? box.current?.value ?? '', piece))
-      requestAnimationFrame(() => {
-        const el = box.current
-        if (!el) return
-        el.focus()
-        el.setSelectionRange(el.value.length, el.value.length)
-        el.scrollTop = el.scrollHeight
-      })
-    },
-    [type],
-  )
+  const add = (piece: string) => {
+    type(joinNotes(unsaved.current?.text ?? text, piece))
+    // Once the editor has it, and is on show.
+    requestAnimationFrame(() => editor.current?.focusEnd())
+  }
 
-  useEffect(() => {
-    if (incoming === null) return
+  const receive = useEffectEvent((piece: string) => {
     notesPanel.received()
     onIncoming()
-    add(incoming)
-  }, [incoming, add, onIncoming])
+    add(piece)
+  })
+  useEffect(() => {
+    if (incoming !== null) receive(incoming)
+  }, [incoming])
 
   return (
     <>
-      <textarea
-        ref={box}
-        value={text}
-        onChange={(e) => type(e.target.value)}
-        onBlur={() => void save()}
-        aria-label="Notes"
-        placeholder="Write as you read. These are kept with the book in your catalogue."
-        className="min-h-0 w-full flex-1 resize-none bg-transparent p-4 font-serif text-[15px] leading-relaxed outline-none placeholder:text-muted"
-      />
+      <div className="min-h-0 flex-1 overflow-y-auto" onBlur={() => void save()}>
+        <MarkdownEditor
+          ref={editor}
+          value={text}
+          onChange={type}
+          label="Notes"
+          placeholder="Write as you read. These are kept with the book in your catalogue."
+          className="notes-editor flex min-h-full cursor-text flex-col p-4 font-serif text-[15px] leading-relaxed"
+        />
+      </div>
       <div className="flex shrink-0 items-center gap-2 border-t border-border px-2 py-1.5 text-xs text-muted">
         <button
           type="button"

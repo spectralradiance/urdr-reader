@@ -36,7 +36,8 @@ import { MiniPlayer } from '../music/MiniPlayer.tsx'
 import { ReaderMusicButton } from '../music/ReaderMusic.tsx'
 import { useFullScreen } from '../../ui/fullScreen.ts'
 import { NewTabButton, TabStrip } from '../../ui/TabStrip.tsx'
-import { NotesPanel } from '../notes/NotesPanel.tsx'
+import { isTyping } from '../../ui/typing.ts'
+import { NotesPanel } from '../notes/LazyNotesPanel.tsx'
 import { notesPanel, passageNote, useNotesPanel, useNotesWidth } from '../notes/panel.ts'
 import { BookmarkButton } from '../reader/BookmarkButton.tsx'
 import { bookHome } from '../reader/bookHome.ts'
@@ -282,8 +283,8 @@ export function PdfReader({
 
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (panel || e.ctrlKey || e.altKey || e.metaKey) return
+    if (isTyping(e.target)) return
     const on = e.target instanceof Element ? e.target : null
-    if (on?.closest('input, select, textarea')) return
     if ((e.key === 'Escape' && focused) || (e.key === 'f' && !poem)) {
       toggleFocus()
       return e.preventDefault()

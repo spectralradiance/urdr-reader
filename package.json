@@ -41,6 +41,7 @@
     "@fontsource/gentium-book-plus": "^6.0.0",
     "@fontsource/opendyslexic": "^6.0.0",
     "@norn-apps/git-sync": "file:../norns-kit/packages/git-sync",
+    "@norn-apps/markdown-editor": "file:../norns-kit/packages/markdown-editor",
     "@norn-apps/speech": "^0.3.0",
     "@norn-apps/speech-kokoro": "^0.2.0",
     "@norn-apps/speech-listen": "file:../norns-kit/packages/speech-listen",

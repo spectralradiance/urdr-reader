@@ -44,8 +44,9 @@ import { NewTabButton, TabStrip } from '../../ui/TabStrip.tsx'
 import { useTabTitle } from '../../ui/tabs.ts'
 import { useFullScreen } from '../../ui/fullScreen.ts'
 import { scaled } from '../../ui/touch.ts'
+import { isTyping } from '../../ui/typing.ts'
 import { useWindowBar } from '../../ui/windowBar.ts'
-import { NotesPanel } from '../notes/NotesPanel.tsx'
+import { NotesPanel } from '../notes/LazyNotesPanel.tsx'
 import { notesPanel, passageNote, useNotesPanel, useNotesWidth } from '../notes/panel.ts'
 import { offsetsToRange, rangeToOffsets } from '../quotes/quotes.ts'
 import type { Segment } from '../tts/segments.ts'
@@ -646,7 +647,7 @@ function Reader({
   // Keyboard
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.target instanceof Element && e.target.closest('input, select, textarea')) return
+      if (isTyping(e.target)) return
       if (e.key === 'Escape') {
         if (panel) setPanel(null)
         else if (focused) toggleFocus()

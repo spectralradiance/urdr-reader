@@ -1,6 +1,6 @@
 import { ArrowLeft, Check, ExternalLink, FolderPlus, ListPlus, Pencil, Trash2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { updateLocalBook } from '../../../books/local.ts'
 import {
@@ -30,6 +30,11 @@ import { ProgressBar, ProgressEditor } from '../../ui/ProgressEditor.tsx'
 import { ReadButton } from '../../ui/ReadButton.tsx'
 import { ReadsEditor, readInWords } from './ReadsEditor.tsx'
 import { QuotesEditor } from './QuotesEditor.tsx'
+
+/** Large, and only for a book with notes or one being edited. */
+const MarkdownEditor = lazy(async () => ({
+  default: (await import('@norn-apps/markdown-editor')).MarkdownEditor,
+}))
 
 /** Where each source shows this item. */
 export function sourceLinks(ids: ExternalIds): { label: string; url: string }[] {
@@ -366,7 +371,7 @@ function ItemView({ item }: { item: Item }) {
             <Field name="Review" htmlFor="review">
               <TextField item={item} field="review" onError={setError} />
             </Field>
-            <Field name="Notes for yourself" htmlFor="notes">
+            <Field name="Notes for yourself">
               <TextField item={item} field="notes" onError={setError} />
             </Field>
           </dl>
@@ -411,7 +416,15 @@ function ItemView({ item }: { item: Item }) {
             )}
             {item.notes && (
               <Field name="Notes for yourself">
-                <p className="text-sm whitespace-pre-wrap">{item.notes}</p>
+                <Suspense fallback={<p className="text-sm whitespace-pre-wrap">{item.notes}</p>}>
+                  <MarkdownEditor
+                    label="Notes for yourself"
+                    value={item.notes}
+                    onChange={() => {}}
+                    readOnly
+                    className="notes-editor text-sm"
+                  />
+                </Suspense>
               </Field>
             )}
           </dl>
@@ -521,6 +534,13 @@ function TextField({
     )
   }
 
+  const type = (text: string) => {
+    setDraft(text)
+    setState('dirty')
+    if (pending.current) clearTimeout(pending.current.timer)
+    pending.current = { text, timer: setTimeout(() => commit(text), 800) }
+  }
+
   useEffect(
     () => () => {
       const unsaved = pending.current
@@ -534,21 +554,29 @@ function TextField({
 
   return (
     <div>
-      <textarea
-        id={field}
-        rows={4}
-        value={draft}
-        onChange={(e) => {
-          const text = e.target.value
-          setDraft(text)
-          setState('dirty')
-          if (pending.current) clearTimeout(pending.current.timer)
-          pending.current = { text, timer: setTimeout(() => commit(text), 800) }
-        }}
-        onBlur={() => commit(draft)}
-        className={`${fieldClass} w-full`}
-        placeholder={PLACEHOLDER[field]}
-      />
+      {field === 'notes' ? (
+        <div className="min-h-24" onBlur={() => commit(draft)}>
+          <Suspense>
+            <MarkdownEditor
+              label="Notes for yourself"
+              value={draft}
+              onChange={type}
+              placeholder={PLACEHOLDER[field]}
+              className={`${fieldClass} notes-editor flex min-h-24 cursor-text flex-col focus-within:outline-2 focus-within:outline-[var(--accent)]`}
+            />
+          </Suspense>
+        </div>
+      ) : (
+        <textarea
+          id={field}
+          rows={4}
+          value={draft}
+          onChange={(e) => type(e.target.value)}
+          onBlur={() => commit(draft)}
+          className={`${fieldClass} w-full`}
+          placeholder={PLACEHOLDER[field]}
+        />
+      )}
       <p className="mt-1 h-4 text-xs text-[var(--muted)]" aria-live="polite">
         {state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : ''}
       </p>

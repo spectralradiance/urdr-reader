@@ -56,9 +56,23 @@
 @media (pointer: coarse) {
   input,
   select,
-  textarea {
+  textarea,
+  .notes-editor {
     font-size: 16px;
   }
+}
+
+/* Notes, in the editor the Norn apps share. */
+.notes-editor {
+  --md-accent: var(--accent);
+  --md-muted: var(--muted);
+  --md-border: var(--border);
+  --md-surface: var(--surface-2);
+  --md-bad: var(--muted);
+  --md-h1: 1.35em;
+  --md-h2: 1.2em;
+  --md-h3: 1.1em;
+  --md-h4: 1em;
 }
 
 /* What sticks to the top of a page sits below these bars, which say how tall they are while open. */

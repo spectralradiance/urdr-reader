@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Bookmark } from 'lucide-react'
 import { useEffect, useEffectEvent } from 'react'
 import { db, type ReadingPosition } from '../../db/db.ts'
+import { isTyping } from '../../ui/typing.ts'
 import { isAtBookmark, removeBookmark, setBookmark } from './place.ts'
 
 /** Puts the book's bookmark at this page, or takes it out when this is where it is. Also `b`. */
@@ -16,11 +17,7 @@ export function BookmarkButton({ here }: { here: ReadingPosition | null }) {
   }
   const onKey = useEffectEvent((e: KeyboardEvent) => {
     if (e.key !== 'b' || e.ctrlKey || e.altKey || e.metaKey) return
-    if (
-      e.target instanceof Element &&
-      e.target.closest('input, select, textarea, [contenteditable]')
-    )
-      return
+    if (isTyping(e.target)) return
     toggle()
     e.preventDefault()
   })

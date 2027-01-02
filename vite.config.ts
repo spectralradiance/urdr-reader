@@ -38,8 +38,9 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), feedRelay(), kokoroAssets(), pdfAssets(), offline()],
   // The Kokoro worker's runtime loads part of itself on demand, which needs module workers.
   worker: { format: 'es', plugins: () => [keepSpeaking()] },
-  // norns-kit's packages would otherwise bring their own, and the model's address is set on this one.
-  resolve: { dedupe: ['@huggingface/transformers'] },
+  // norns-kit's packages would otherwise bring their own: the model's address is set on this one, and
+  // a component with another React than the app's fails as soon as it's shown.
+  resolve: { dedupe: ['react', '@huggingface/transformers'] },
   // Found only once the worker starts, they'd make the dev server reload the page then.
   optimizeDeps: { include: ['@norn-apps/speech-kokoro/worker', '@norn-apps/speech-listen/local'] },
   server: {

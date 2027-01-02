@@ -5,7 +5,9 @@ import { useTabTitle } from '../../../ui/tabs.ts'
 import { useLibrary, useLibraryVersion } from '../../library/LibraryContext.tsx'
 import type { ListPatch } from '../../library/library.ts'
 import type { ListSection, ReadingList } from '../../model/types.ts'
+import { inDesktopApp } from '../../storage/folderFileStore.ts'
 import { fieldClass } from '../../ui/controls.tsx'
+import { suggestUrl } from '../suggest/suggesting.ts'
 import { CategoryPicker } from '../categories/CategoryPicker.tsx'
 import { ReadingDialog } from '../topics/ReadingDialog.tsx'
 import { everything, matches, readingGroup, type Resource } from '../topics/topics.ts'
@@ -336,6 +338,11 @@ function List({ list }: { list: ReadingList }) {
         <button type="button" className="underline" onClick={() => setDialog('section')}>
           Add a section
         </button>
+        {inDesktopApp() && (
+          <Link to={suggestUrl({ list: list.id })} className="underline">
+            Suggest with AI
+          </Link>
+        )}
         <button type="button" className="underline" onClick={() => setDialog('edit')}>
           Edit
         </button>
@@ -515,6 +522,14 @@ function Section({
           >
             Add something
           </button>
+          {section && inDesktopApp() && (
+            <Link
+              to={suggestUrl({ list: list.id, section: section.id })}
+              className={`ml-4 text-xs ${quiet}`}
+            >
+              Suggest
+            </Link>
+          )}
           {topic && also.length > 0 && (
             <div className="mt-3">
               <button

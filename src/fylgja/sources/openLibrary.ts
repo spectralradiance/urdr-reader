@@ -99,11 +99,32 @@ export function toDetails(doc: OpenLibraryDoc): ResultDetails {
   }
 }
 
-export function createOpenLibrary(getJson: GetJson): Provider {
+type Found = SearchResult & { subjects: string[] }
+/** Ways through Open Library besides a search, the most wanted by its readers first. */
+interface Shelves {
+  underSubject(subject: string, signal?: AbortSignal): Promise<Found[]>
+  byAuthor(name: string, signal?: AbortSignal): Promise<Found[]>
+  /** The subjects a book is under; none when it isn't there. */
+  subjectsOf(title: string, author: string, signal?: AbortSignal): Promise<string[]>
+}
+const FOR_CHILDREN = /juvenile|children|picture book/i
+
+export function createOpenLibrary(getJson: GetJson): Provider & Shelves {
   async function query(params: Record<string, string>, ttlMs: number, signal?: AbortSignal) {
     const url = `${API}?${new URLSearchParams({ fields: FIELDS, ...params })}`
     const body = await getJson<{ docs?: OpenLibraryDoc[] }>(url, { ttlMs, signal })
     return (body.docs ?? []).filter((d) => typeof d.key === 'string' && d.key.startsWith('/works/'))
+  }
+
+  async function shelf(field: string, name: string, limit: string, signal?: AbortSignal) {
+    const q = `${field}:"${name.replace(/["\\]/g, ' ')}" language:eng`
+    const params = { q, limit, sort: 'readinglog', lang: 'en', fields: SEARCH_FIELDS }
+    return (await query(params, 7 * DAY, signal))
+      .filter((doc) => !doc.subject?.some((s) => FOR_CHILDREN.test(s)))
+      .map((doc) => ({
+        ...toResult({ ...doc, title: englishTitle(doc, '') }),
+        subjects: toDetails(doc).subjects,
+      }))
   }
 
   return {
@@ -119,6 +140,15 @@ export function createOpenLibrary(getJson: GetJson): Provider {
       return (await query(params, DAY, signal)).map((doc) =>
         toResult({ ...doc, title: englishTitle(doc, q) }),
       )
+    },
+
+    underSubject: (subject, signal) => shelf('subject', subject, '25', signal),
+    byAuthor: (name, signal) => shelf('author', name, '10', signal),
+
+    async subjectsOf(title, author, signal) {
+      const params = { title, author, limit: '1' }
+      const [doc] = await query(params, 30 * DAY, signal)
+      return doc ? toDetails(doc).subjects : []
     },
 
     async getDetails(sourceId, signal) {

@@ -1,14 +1,14 @@
 import { Sparkles } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
+import { ModelPicker, ModelProblem, useLocalModel } from '../../../ai/LocalModel.tsx'
 import type { CategoryRef } from '../../library/library.ts'
 import { useFields, useLibrary, useLibraryVersion, useTags } from '../../library/LibraryContext.tsx'
 import { FLAGGED_GROUP } from '../../model/types.ts'
 import { inDesktopApp } from '../../storage/folderFileStore.ts'
 import { fieldClass } from '../../ui/controls.tsx'
-import { byCategory, keyOf, localModels, namesIn, sorter, useSorting } from './sorting.ts'
+import { byCategory, keyOf, namesIn, sorter, useSorting } from './sorting.ts'
 
-const MODEL_KEY = 'urdr.sort.model'
 const primary =
   'inline-flex items-center gap-1.5 rounded-md bg-[var(--accent)] px-4 py-2 text-sm font-medium text-[var(--accent-fg)] disabled:opacity-60'
 const quiet =
@@ -35,24 +35,16 @@ function Sort() {
   const { state } = useLocation()
   const chosen = (state as { ids?: string[] } | null)?.ids ?? []
   const sorting = useSorting()
-  const [models, setModels] = useState<string[] | null>(null)
-  const [problem, setProblem] = useState<string | null>(null)
-  const [model, setModel] = useState(() => localStorage.getItem(MODEL_KEY) ?? '')
+  const local = useLocalModel()
+  const using = local.model
   const [which, setWhich] = useState<'chosen' | 'new' | 'all'>(chosen.length ? 'chosen' : 'new')
   const [single, setSingle] = useState<{ group: string; one: boolean } | null>(null)
-
-  useEffect(() => {
-    localModels().then(setModels, (e: unknown) =>
-      setProblem(e instanceof Error ? e.message : String(e)),
-    )
-  }, [])
 
   const busy = sorting.doing !== undefined
   const waiting = sorting.suggestions.length > 0
   const asked = busy || waiting || sorting.applied ? (sorting.fieldId ?? '') : params.get('group')
   const field = fields.find((f) => f.id === asked)
   const fieldId = field?.id
-  const using = models?.includes(model) ? model : (models?.[0] ?? '')
 
   const all = library.allItems().filter((i) => i.type === 'book')
   // A loose category may be only on music, which isn't sorted.
@@ -83,12 +75,7 @@ function Sort() {
         is sent anywhere.
       </p>
 
-      {(problem ?? models?.length === 0) && (
-        <p role="alert" className="mt-4 rounded-md border border-[var(--border)] p-3 text-sm">
-          {problem ?? 'Ollama has no models yet.'} Sorting needs Ollama, with a model such as
-          qwen3:14b.
-        </p>
-      )}
+      <ModelProblem local={local} />
 
       <div className="mt-6 flex flex-wrap items-end gap-3 text-sm">
         <label className="grid gap-1">
@@ -112,24 +99,7 @@ function Sort() {
               ))}
           </select>
         </label>
-        {models && models.length > 1 && (
-          <label className="grid gap-1">
-            Model
-            <select
-              value={using}
-              disabled={busy}
-              onChange={(e) => {
-                setModel(e.target.value)
-                localStorage.setItem(MODEL_KEY, e.target.value)
-              }}
-              className={fieldClass}
-            >
-              {models.map((m) => (
-                <option key={m}>{m}</option>
-              ))}
-            </select>
-          </label>
-        )}
+        <ModelPicker local={local} disabled={busy} />
       </div>
 
       {!waiting && (

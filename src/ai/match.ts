@@ -26,7 +26,7 @@ export interface MatchAsk {
   one: boolean
 }
 
-const inShort = (text: string, most: number) => {
+export const inShort = (text: string, most: number) => {
   const line = text.replace(/\s+/g, ' ').trim()
   return line.length > most ? `${line.slice(0, most - 1)}…` : line
 }
@@ -62,7 +62,7 @@ Answer with one line for each work and nothing else: its number, a colon, and th
 }
 
 /** Each numbered line of an answer, by its number counted from 0. */
-function numbered(answer: string, count: number): Map<number, string> {
+export function numbered(answer: string, count: number): Map<number, string> {
   const lines = new Map<number, string>()
   for (const line of answer.split('\n')) {
     const [, n, rest] = /^[\s*#-]*(\d+)\**\s*[:.)]\**\s*(.*)$/.exec(line) ?? []

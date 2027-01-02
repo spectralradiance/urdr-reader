@@ -10,6 +10,7 @@ import { MEDIA_TYPES, type MediaType } from '../../model/types.ts'
 import { useTmdbKey } from '../../settings/tmdbKey.ts'
 import { MEDIA_LABELS, PROVIDERS } from '../../sources/index.ts'
 import { MissingKeyError, type Provider, type SearchResult } from '../../sources/provider.ts'
+import { inDesktopApp } from '../../storage/folderFileStore.ts'
 import { Cover } from '../../ui/Cover.tsx'
 import { ItemRows } from '../../ui/ItemRows.tsx'
 
@@ -59,6 +60,14 @@ export function AddBooksPage() {
         <Link to="/import" className="underline">
           import a list from Goodreads or a spreadsheet
         </Link>
+        {inDesktopApp() && (
+          <>
+            , or{' '}
+            <Link to="/suggest" className="underline">
+              have books suggested
+            </Link>
+          </>
+        )}
         .
       </p>
       <div role="tablist" aria-label="Media type" className="mb-3 flex gap-1">

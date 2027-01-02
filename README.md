@@ -27,6 +27,11 @@ write a description for a category (or have one drafted from its name and books)
 computer suggests which books go where (`src/ai/match.ts`, `desktop/ai.ts`). Nothing changes until you've looked
 through the suggestions, and it can be undone. Nothing is sent to anyone else.
 
+**Suggest with AI**, on a reading list, one of its sections, or a described category, has the same model choose
+what to read for it from what it's about (`src/ai/suggest.ts`, `src/fylgja/features/suggest/`): from what's in
+Urdr already, or new books. The model only chooses among books that are there: new ones come from Open Library,
+which is sent subjects, and some of the titles and authors there already, to look for more like them.
+
 The desktop app also plays music: the songs in your music folder, which it reads and never
 changes, by genre, album, artist, song or playlist, and Bandcamp albums in Bandcamp's own player. Music
 goes on while you read. It has foobar2000's 18-band equalizer, which also opens its presets, a few

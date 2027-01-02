@@ -47,6 +47,17 @@ describe('Open Library', () => {
     expect(url.searchParams.get('q')).toBe('dune')
   })
 
+  it('looks along a shelf, without the children’s books', async () => {
+    const fetch = mockFetch(
+      respond([doc, { ...doc, key: '/works/OL2W', subject: ['Water, juvenile literature'] }]),
+    )
+    const found = await provider().underSubject('Deep "time"')
+    expect(found.map((r) => [r.sourceId, r.subjects[0]])).toEqual([
+      ['OL893414W', 'Science fiction'],
+    ])
+    expect(urlOf(fetch).searchParams.get('q')).toBe('subject:"Deep  time " language:eng')
+  })
+
   it('goes by the English title of a translated book', () => {
     const title = (own: string, edition: string, query: string, language = ['eng']) =>
       englishTitle(

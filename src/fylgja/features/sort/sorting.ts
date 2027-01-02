@@ -1,6 +1,7 @@
-import type { HistoryEntry } from '@norn-apps/ai-core'
 import { useSyncExternalStore } from 'react'
 import { LOOSE_CATEGORIES, type Item } from '../../model/types.ts'
+import { ask, keep } from '../../../ai/client.ts'
+import { Job } from '../../../ai/job.ts'
 import type { MatchAsk, DescribeAsk, Work } from '../../../ai/match.ts'
 import { inCategory, type CategoryRef, type Library } from '../../library/library.ts'
 
@@ -48,18 +49,6 @@ const NOTHING: Sorting = {
   unplaced: 0,
 }
 
-async function ask<T>(path: string, body?: object, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(path, {
-    headers: { 'x-urdr': '1' },
-    signal,
-    ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
-  })
-  if (!response.ok) throw new Error(await response.text())
-  return (response.status === 204 ? undefined : await response.json()) as T
-}
-
-export const localModels = () => ask<string[]>('/ai/models')
-
 /** The books in a group's categories, or in the loose ones. */
 export const namesIn = (item: Item, fieldId?: string) =>
   (fieldId ? item.fields?.[fieldId] : item.tags) ?? []
@@ -74,63 +63,31 @@ export const workOf = (library: Library, item: Item): Work => ({
   about: item.notes,
 })
 
-/** Some of the books in it, from all through, as those added together are often alike. */
-function examplesIn(library: Library, category: CategoryRef) {
-  const all = library.allItems().filter((i) => i.type === 'book' && inCategory(i, category))
-  const step = Math.max(1, all.length / EXAMPLES)
-  return Array.from(
-    { length: Math.min(EXAMPLES, all.length) },
-    (_, i) => all[Math.floor(i * step)].title,
+/** Some of them, from all through, as those added together are often alike. */
+export const spread = <T>(all: readonly T[], most: number): T[] =>
+  Array.from(
+    { length: Math.min(most, all.length) },
+    (_, i) => all[Math.floor(i * Math.max(1, all.length / most))],
   )
-}
 
-/**
- * One run at a time, kept outside the page so that it goes on while the user looks at something
- * else. It only suggests: books go into categories when the user says so.
- */
-class Sorter {
-  private state = NOTHING
-  private readonly listeners = new Set<() => void>()
-  private stopping: AbortController | undefined
+export const examplesIn = (library: Library, category: CategoryRef) =>
+  spread(
+    library.allItems().filter((i) => i.type === 'book' && inCategory(i, category)),
+    EXAMPLES,
+  ).map((i) => i.title)
 
-  readonly now = () => this.state
-  readonly subscribe = (listener: () => void) => {
-    this.listeners.add(listener)
-    return () => void this.listeners.delete(listener)
-  }
-  private set(patch: Partial<Sorting>) {
-    this.state = { ...this.state, ...patch }
-    for (const listener of this.listeners) listener()
+/** It only suggests: books go into categories when the user says so. */
+class Sorter extends Job<Sorting> {
+  constructor() {
+    super(NOTHING)
   }
 
-  stop = () => this.stopping?.abort()
-  clear = () => {
-    this.stop()
-    this.set({ ...NOTHING, doing: undefined, error: undefined, applied: undefined })
-  }
   refuse = (keys: string[], on: boolean) => {
     const refused = new Set(this.state.refused)
     for (const k of keys)
       if (on) refused.add(k)
       else refused.delete(k)
     this.set({ refused })
-  }
-
-  private async run(
-    begin: Partial<Sorting>,
-    total: number,
-    work: (signal: AbortSignal) => Promise<void>,
-  ) {
-    if (this.state.doing) return
-    const stopping = (this.stopping = new AbortController())
-    this.set({ ...NOTHING, error: undefined, applied: undefined, ...begin, total })
-    try {
-      await work(stopping.signal)
-    } catch (e) {
-      if (!stopping.signal.aborted) this.set({ error: e instanceof Error ? e.message : String(e) })
-    } finally {
-      this.set({ doing: undefined })
-    }
   }
 
   /** Suggests where books go, among the group's categories that are described. */
@@ -150,7 +107,7 @@ class Sorter {
       one: boolean
     },
   ) {
-    return this.run({ doing: 'sorting', fieldId, model }, ids.length, async (signal) => {
+    return this.run({ doing: 'sorting', fieldId, model, total: ids.length }, async (signal) => {
       const things = names.map((name) => ({
         name,
         description: library.descriptionOf({ fieldId, name }),
@@ -193,31 +150,30 @@ class Sorter {
     },
   ) {
     const missing = names.filter((name) => !library.descriptionOf({ fieldId, name }))
-    return this.run({ doing: 'describing', fieldId, model }, missing.length, async (signal) => {
-      for (let at = 0; at < missing.length; at += DRAFTS) {
-        signal.throwIfAborted()
-        const these = missing.slice(at, at + DRAFTS)
-        const asked: DescribeAsk = {
-          group,
-          things: these.map((name) => ({ name, examples: examplesIn(library, { fieldId, name }) })),
-          others: names.filter((n) => !these.includes(n)),
+    return this.run(
+      { doing: 'describing', fieldId, model, total: missing.length },
+      async (signal) => {
+        for (let at = 0; at < missing.length; at += DRAFTS) {
+          signal.throwIfAborted()
+          const these = missing.slice(at, at + DRAFTS)
+          const asked: DescribeAsk = {
+            group,
+            things: these.map((name) => ({
+              name,
+              examples: examplesIn(library, { fieldId, name }),
+            })),
+            others: names.filter((n) => !these.includes(n)),
+          }
+          const found = await ask<(string | null)[]>('/ai/describe', { ...asked, model }, signal)
+          signal.throwIfAborted()
+          // Not over what the user has written meanwhile.
+          const texts = these.flatMap((name, i) =>
+            found[i] && !library.descriptionOf({ fieldId, name }) ? [[name, found[i]]] : [],
+          )
+          await library.describeCategories(fieldId, Object.fromEntries(texts))
+          this.set({ done: Math.min(at + DRAFTS, missing.length) })
         }
-        const found = await ask<(string | null)[]>('/ai/describe', { ...asked, model }, signal)
-        signal.throwIfAborted()
-        // Not over what the user has written meanwhile.
-        const texts = these.flatMap((name, i) =>
-          found[i] && !library.descriptionOf({ fieldId, name }) ? [[name, found[i]]] : [],
-        )
-        await library.describeCategories(fieldId, Object.fromEntries(texts))
-        this.set({ done: Math.min(at + DRAFTS, missing.length) })
-      }
-    })
-  }
-
-  /** Tells the history the Norn apps share. What was done stays done if it can't be reached. */
-  private keep(entry: Pick<HistoryEntry, 'did' | 'summary' | 'model' | 'changes'>) {
-    return ask('/ai/kept', entry).catch((e: unknown) =>
-      console.error('Keeping the AI history failed', e),
+      },
     )
   }
 
@@ -249,7 +205,7 @@ class Sorter {
     const after = read()
     this.set({ suggestions: [], refused: new Set(), applied: wanted, total: 0, error: undefined })
     const field = fieldId ?? LOOSE_CATEGORIES
-    await this.keep({
+    await keep({
       did: 'sort books into categories',
       summary: `Put ${ids.length === 1 ? 'a book' : `${ids.length} books`} in categories`,
       model,
@@ -268,7 +224,7 @@ class Sorter {
       await this.place(library, applied, false)
       this.set({ applied: undefined, suggestions: applied })
       const count = new Set(applied.map((s) => s.itemId)).size
-      await this.keep({
+      await keep({
         did: 'undo',
         summary: `Took ${count === 1 ? 'a book' : `${count} books`} back out of categories`,
       })

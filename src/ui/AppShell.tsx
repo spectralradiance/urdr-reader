@@ -1,4 +1,4 @@
-import { BookOpen, Headphones, Library, Settings, type LucideIcon } from 'lucide-react'
+import { Headphones, Library, Settings, type LucideIcon } from 'lucide-react'
 import { useEffect, useLayoutEffect, type CSSProperties } from 'react'
 import { Link, NavLink, Outlet, ScrollRestoration, useLocation, useMatch } from 'react-router'
 import { useLibrary, useLibraryVersion } from '../fylgja/library/LibraryContext.tsx'
@@ -10,6 +10,7 @@ import { useNotesWidth } from '../features/notes/panel.ts'
 import { SHELL_TOP, useFocused } from '../features/reader/focus.ts'
 import { useAppDark, useSettings } from '../features/reader/settings.ts'
 import { SectionNav } from './SectionNav.tsx'
+import { Mark } from './Mark.tsx'
 import { hasMusic, SECTION_HOME, SECTION_LABEL, sectionOf, type Section } from './sections.ts'
 import { NewTabButton, TabStrip } from './TabStrip.tsx'
 import { useTabKeeping } from './tabs.ts'
@@ -105,7 +106,7 @@ function Header({ section, beside }: { section: Section | null; beside: number }
       >
         <div className="window-drag header-inset flex h-14 items-center gap-6 tight:gap-3">
           <Link to="/library" className="flex items-center gap-2 text-fg touch:py-2">
-            <BookOpen className="size-6 text-accent" aria-hidden />
+            <Mark className="size-6" />
             <span className="font-serif text-xl font-semibold tracking-tight tight:max-[27rem]:sr-only">
               Urdr
             </span>

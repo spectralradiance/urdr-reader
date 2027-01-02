@@ -3,15 +3,16 @@ import { join } from 'node:path'
 import { modelFiles, sharedModels, speechModels } from '@norn-apps/speech-listen/models'
 import { app, BrowserWindow, dialog, Menu, protocol, screen, session, shell } from 'electron'
 import { serveBooks } from './books.ts'
-import { Devices } from './devices.ts'
-import { Exchange } from './exchange.ts'
 import { serveFile } from './files.ts'
+import { foldersOf } from './folders.ts'
 import { serveGoogleSignIn } from './googleSignIn.ts'
 import { serveLibrary } from './library.ts'
 import { Music } from './music.ts'
+import { pause, Place } from './place.ts'
 import { checkHost, localRelay } from './relay.ts'
 import { openResource } from './resources.ts'
-import { PORT, serveSharing, Share } from './share.ts'
+import { serveSharing } from './share.ts'
+import { sharingOf } from './sharing.ts'
 import { MODEL, Speech } from './speech.ts'
 
 /**
@@ -32,19 +33,16 @@ const start = devUrl ?? `${ORIGIN}/`
 const root = join(import.meta.dirname, '..', 'dist')
 
 app.setName('Urdr')
-app.setPath(
-  'userData',
-  // Lets a test run on a library of its own.
-  process.env.URDR_USER_DATA ?? join(app.getPath('appData'), devUrl ? 'Urdr Dev' : 'Urdr'),
+const folders = foldersOf(
+  {
+    appData: app.getPath('appData'),
+    documents: app.getPath('documents'),
+    music: app.getPath('music'),
+  },
+  devUrl ? 'Urdr Dev' : 'Urdr',
 )
-/** The user's own folder, not app data, so they can find it, copy it and back it up. */
-const libraryFolder = process.env.URDR_USER_DATA
-  ? join(process.env.URDR_USER_DATA, 'Library')
-  : join(app.getPath('documents'), 'Urdr')
-/** Every ebook, copied here whatever folder it was added from. */
-const booksFolder = join(libraryFolder, 'books')
-/** Copies of articles and papers the user saved to write from. */
-const resourcesFolder = join(libraryFolder, 'resources')
+app.setPath('userData', folders.userData)
+const { library: libraryFolder, books: booksFolder, resources: resourcesFolder } = folders
 const boundsFile = join(app.getPath('userData'), 'window.json')
 
 protocol.registerSchemesAsPrivileged([
@@ -65,7 +63,7 @@ let window: BrowserWindow | undefined
 
 const music = new Music({
   indexFile: join(app.getPath('userData'), 'music-index.json'),
-  defaultFolder: process.env.URDR_MUSIC ?? app.getPath('music'),
+  defaultFolder: folders.music,
   libraryFolder,
   chooseFolder: async () => {
     if (!window) return
@@ -88,21 +86,11 @@ app.on('will-quit', () => speech.close())
 /** The voices' model, in the folder the Norn apps on this computer share. */
 const models = modelFiles(speechModels())
 
-/** Syncing with the user's other devices, which is off until they turn it on. */
-const sharePort = Number(process.env.URDR_SHARE_PORT) || PORT
-const devices = new Devices(join(app.getPath('userData'), 'devices.json'))
-const exchange = new Exchange({ folder: join(app.getPath('userData'), 'exchange'), booksFolder })
-const share = new Share({
-  devices,
-  root,
-  port: sharePort,
-  exchange: (request) => exchange.serve(request),
-  music: (request) => music.serve(request),
-  resources: (request) =>
-    openResource(resourcesFolder, request, async () => 'Only on the computer itself'),
-  relay: localRelay,
-})
-app.on('will-quit', () => share.stop())
+const { devices, exchange, share, port: sharePort } = sharingOf(folders, root, music)
+app.on('will-quit', () => void share.stop())
+/** What shares while Urdr is closed (whileClosed.ts) stops when it's opened, which takes a moment. */
+const place = new Place(folders.userData)
+let isOurs: Promise<true> | undefined
 
 // Two copies can't share one library.
 if (app.requestSingleInstanceLock()) {
@@ -117,6 +105,7 @@ if (app.requestSingleInstanceLock()) {
   app.on('activate', () => {
     if (app.isReady() && !window) open()
   })
+  isOurs = place.hold('mine').then(() => true)
   void app.whenReady().then(() => {
     protocol.handle('urdr', async (request) => {
       const { host, pathname, searchParams } = new URL(request.url)
@@ -138,6 +127,11 @@ if (app.requestSingleInstanceLock()) {
       if (pathname.startsWith('/speech-models/') && request.method === 'GET')
         // One that isn't there yet is downloaded as it's handed over, so the page shows how far it is.
         return models.respond(pathname.slice('/speech-models/'.length), { fetching: true })
+      if (/^\/(exchange|sharing)(\/|$)/.test(pathname))
+        if (!(await Promise.race([isOurs, pause(10_000)])))
+          return new Response('Urdr is still sharing in the background. Try again in a moment.', {
+            status: 503,
+          })
       return (
         (await serveLibrary(libraryFolder, request)) ??
         (await serveBooks(booksFolder, request, (path) => shell.trashItem(path))) ??
@@ -145,7 +139,7 @@ if (app.requestSingleInstanceLock()) {
         (await serveGoogleSignIn(request, (url) => shell.openExternal(url))) ??
         (await music.serve(request)) ??
         (await exchange.serve(request)) ??
-        (await serveSharing(request, share, devices, sharePort)) ??
+        (await serveSharing(request, share, devices, sharePort, () => place.awaited)) ??
         (await speech.serve(request)) ??
         (await localRelay(request)) ??
         serveFile(root, pathname)
@@ -154,10 +148,11 @@ if (app.requestSingleInstanceLock()) {
     allowOnly(['clipboard-sanitized-write', 'fullscreen', 'persistent-storage'])
     if (process.platform !== 'darwin') Menu.setApplicationMenu(menu())
     open()
-    devices.isOn().then(
-      (on) => (on ? share.start() : undefined),
-      (e: unknown) => console.error('Sharing with other devices couldn’t start', e),
-    )
+    void isOurs!
+      .then(async () => {
+        if (await devices.isOn()) await share.start()
+      })
+      .catch((e: unknown) => console.error('Sharing with other devices couldn’t start', e))
   })
 } else app.quit()
 

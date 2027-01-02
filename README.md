@@ -124,8 +124,12 @@ its own, so one can be removed alone; `devices.json` in the app data holds only 
 cleared only once the computer is found to have it, and your place, notes and quotes stay. The computer
 itself has no such list: its files are the ones the others get.
 
-All of this needs Urdr open on the computer, and the computer awake. This is the only way to sync for
-now while it's on: turn it off to use a repository or a drive instead.
+The computer has to be awake. Where the apps are installed with `norns-kit/installer`, its updater goes on
+sharing while Urdr is closed (`desktop/background.ts`), which Settings can turn off; anywhere else, Urdr has
+to be open. What devices send meanwhile waits in the exchange until Urdr is opened. Only one of the two
+shares at a time: Urdr asks for it as it opens, and the other stops (`desktop/place.ts`).
+
+This is the only way to sync for now while it's on: turn it off to use a repository or a drive instead.
 
 ### Podcasts and recordings
 

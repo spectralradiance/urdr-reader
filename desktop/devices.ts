@@ -17,6 +17,8 @@ interface Kept extends Device {
 interface Saved {
   v: 1
   on: boolean
+  /** Whether it stops when Urdr is closed. */
+  onlyOpen?: boolean
   devices: Kept[]
 }
 
@@ -68,6 +70,17 @@ export class Devices {
   async turn(on: boolean) {
     if (!on) this.code = null
     ;(await this.load()).on = on
+    await this.save()
+  }
+
+  /** Whether to go on sharing while Urdr is closed, where something can (whileClosed.ts). */
+  async sharesWhenClosed() {
+    const { on, onlyOpen } = await this.load()
+    return on && !onlyOpen
+  }
+
+  async setOnlyOpen(onlyOpen: boolean) {
+    ;(await this.load()).onlyOpen = onlyOpen
     await this.save()
   }
 

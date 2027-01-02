@@ -10,20 +10,26 @@ import electron from 'electron'
 const root = join(import.meta.dirname, '..')
 const has = (flag: string) => process.argv.includes(flag)
 
-await build({
-  configFile: false,
-  root,
-  publicDir: false,
-  logLevel: 'warn',
-  // Everything goes in the one file, so the app doesn't need node_modules beside it.
-  ssr: { noExternal: true },
-  build: {
-    ssr: 'desktop/main.ts',
-    outDir: 'dist-desktop',
-    target: 'node24',
-    rolldownOptions: { external: ['electron'], output: { entryFileNames: 'main.js' } },
-  },
-})
+// The app, and what goes on while it's closed.
+for (const name of ['main', 'background'])
+  await build({
+    configFile: false,
+    root,
+    publicDir: false,
+    logLevel: 'warn',
+    // Everything goes in the one file, so the app doesn't need node_modules beside it.
+    ssr: { noExternal: true },
+    build: {
+      ssr: `desktop/${name}.ts`,
+      outDir: 'dist-desktop',
+      emptyOutDir: name === 'main',
+      target: 'node24',
+      rolldownOptions: {
+        external: ['electron'],
+        output: { entryFileNames: `${name}.js` },
+      },
+    },
+  })
 
 if (!has('--build')) {
   // A fixed port: the trial library is stored under this address.

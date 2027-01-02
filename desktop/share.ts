@@ -49,6 +49,8 @@ const ALLOWED: { path: RegExp; methods: string[]; of: keyof Options; most?: numb
 export class Share {
   private readonly options: Options
   private server: Server | undefined
+  /** What's being answered from this computer's own files. */
+  private readonly answering = new Set<Promise<unknown>>()
   error: string | undefined
 
   constructor(options: Options) {
@@ -77,16 +79,26 @@ export class Share {
     }
   }
 
-  stop() {
-    this.server?.close()
-    this.server?.closeAllConnections()
+  /** Cuts everyone off at once. Resolves when what they were having saved has been. */
+  async stop() {
+    const { server } = this
     this.server = undefined
+    server?.close()
+    server?.closeAllConnections()
+    await Promise.allSettled(this.answering)
   }
 
   private async answer(req: IncomingMessage, res: ServerResponse) {
     try {
       const head = req.method === 'HEAD'
-      await send(await this.respond(req), req, res, head)
+      const answer = this.respond(req)
+      // Another site's answer, which only passes through, is no reason to wait.
+      if (!req.url?.startsWith('/proxy/')) {
+        this.answering.add(answer)
+        const done = () => this.answering.delete(answer)
+        answer.then(done, done)
+      }
+      await send(await answer, req, res, head)
     } catch (e) {
       if (e instanceof TooLarge) res.writeHead(413).end('Too large')
       // The other side going away in the middle, as a player does when it's moved, is no error.
@@ -122,6 +134,8 @@ export class Share {
     if (rule) {
       const secret = secretOf(req)
       if (!(await devices.known(secret))) return new Response('Not let in', { status: 401 })
+      // It was let go of while the device was being looked up.
+      if (!this.server) return new Response('Closed', { status: 503 })
       const serve = this.options[rule.of] as Serve
       const response = await serve(toRequest(req, url, rule.most ?? 0))
       if (!response) return new Response('Not found', { status: 404 })
@@ -259,6 +273,8 @@ export async function serveSharing(
   share: Share,
   devices: Devices,
   port: number,
+  /** Whether there's something to go on sharing when Urdr is closed. */
+  canGoOn: () => boolean = () => false,
 ): Promise<Response | null> {
   const { pathname } = new URL(request.url)
   const [, top, what, id, ...rest] = pathname.split('/')
@@ -271,6 +287,7 @@ export async function serveSharing(
       error: share.error,
       port,
       devices: await devices.list(),
+      whenClosed: canGoOn() ? await devices.sharesWhenClosed() : null,
       network: await privateNetwork(port),
     })
   switch (`${request.method} ${what ?? ''}`) {
@@ -283,6 +300,10 @@ export async function serveSharing(
     case 'POST off':
       share.stop()
       await devices.turn(false)
+      return status()
+    case 'POST when-closed':
+      if (id !== 'on' && id !== 'off') break
+      await devices.setOnlyOpen(id === 'off')
       return status()
     case 'POST code':
       return Response.json(devices.newCode())

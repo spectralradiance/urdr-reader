@@ -9,6 +9,8 @@ interface Sharing {
   on: boolean
   error?: string
   port: number
+  /** Whether it goes on while Urdr is closed; null where nothing can do that. */
+  whenClosed: boolean | null
   devices: { id: string; name: string; added: string; seen: string }[]
   network: { installed: boolean; connected: boolean; address?: string; ready: boolean }
 }
@@ -82,8 +84,9 @@ export function OtherDevices() {
       <h2 className="text-base font-medium">Your other devices</h2>
       <p className={`mt-1 ${muted}`}>
         Use this library and your music on a phone or tablet, straight from this computer. Nothing
-        is stored anywhere else. They sync and play music while Urdr is open here and the computer
-        is awake; what’s downloaded to a device works without it.
+        is stored anywhere else. They sync and play music while{' '}
+        {data?.whenClosed ? 'the computer is awake' : 'Urdr is open here and the computer is awake'}
+        ; what’s downloaded to a device works without it.
       </p>
       {problem && (
         <p role="alert" className="mt-3 rounded-md border border-[var(--border)] p-3">
@@ -142,6 +145,26 @@ export function OtherDevices() {
                 </li>
               ))}
             </ul>
+          )}
+          {data.whenClosed !== null && (
+            <label className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={data.whenClosed}
+                disabled={busy}
+                onChange={(e) => {
+                  const to = e.target.checked ? 'on' : 'off'
+                  void act(() => ask(`/when-closed/${to}`, 'POST'))
+                }}
+              />
+              <span>
+                Keep this going while Urdr is closed
+                <span className={`block ${muted}`}>
+                  What your devices send is put in your library when you next open Urdr.
+                </span>
+              </span>
+            </label>
           )}
           <div>
             <button

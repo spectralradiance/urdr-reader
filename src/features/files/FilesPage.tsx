@@ -206,11 +206,11 @@ export function FilesPage() {
           <ul className="mt-8 grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
             {books.map((b) => (
               <li key={b.bookId}>
-                {/* The cover opens the book where it was left; the title, all there is about it. */}
+                {/* The cover and the title both open the book's page, which has Continue on it. */}
                 <Link
-                  to={progress.has(b.bookId) ? `/read/${b.bookId}` : `/book/${b.bookId}`}
+                  to={`/book/${b.bookId}`}
                   state={{ from: `/files${search}` }}
-                  aria-label={progress.has(b.bookId) ? `Continue ${b.title}` : b.title}
+                  aria-label={b.title}
                   className="block"
                 >
                   <Cover
